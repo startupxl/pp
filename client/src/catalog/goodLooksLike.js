@@ -1,6 +1,143 @@
 // "What good looks like" in the Guide tab. Plain checks a person can hold their
 // work against. Frameworks without an entry hide the section.
 export const GOOD_LOOKS_LIKE = {
+  swot: [
+    "The context names the decision you're making, not just the company.",
+    "Strengths and weaknesses are inside your control; opportunities and threats are outside it.",
+    "Each point is specific enough to act on, such as a number, a customer or a date.",
+    "At least one strategy pairs a strength with an opportunity.",
+  ],
+  first_principles: [
+    "Assumptions are the things everyone in your industry takes for granted.",
+    "Each truth is something you could prove with physics, maths or hard data.",
+    "Every truth says which assumption it replaces.",
+    "The solution is built only from the truths, not from how it's done today.",
+  ],
+  porter_five_forces: [
+    "You've named the industry narrowly, such as \u201cUK online grocery\u201d, not \u201cretail\u201d.",
+    "Each force has a note with the evidence behind its score.",
+    "Substitutes include ways customers solve the problem without buying anything.",
+    "You know which force hurts margins most, and what you'd do about it.",
+  ],
+  systems_thinking: [
+    "Stocks are things that build up, like cash or customers; flows change them.",
+    "Every arrow says whether more of one means more or less of the other.",
+    "You've found at least one loop that feeds itself.",
+    "Leverage points are places a small change shifts the whole system.",
+  ],
+  hypothesis: [
+    "The hypothesis names who will do what, by how much, by when.",
+    "Success criteria are set before you see any evidence.",
+    "The riskiest assumption is the one you test first.",
+    "Each piece of evidence says where it came from and how strong it is.",
+  ],
+  ge_mckinsey: [
+    "Every business unit or product line is on the grid, sized by revenue.",
+    "Attractiveness and strength use the same criteria for every unit.",
+    "Positions reflect data or customer feedback, not hopes.",
+    "Each unit has a clear call: invest, hold or harvest.",
+  ],
+  three_horizons: [
+    "Horizon 1 holds what pays the bills today.",
+    "Horizon 3 ideas are real options you're funding, not a wish list.",
+    "Your mix is close to 70/20/10, or you know why it isn't.",
+    "Each initiative has an owner and a next milestone.",
+  ],
+  porter: [
+    "You've picked one main way to win: lowest cost or clearly different.",
+    "You've said whether you serve the whole market or one niche.",
+    "Competitors are placed by what they actually do, not their slogans.",
+    "You can say why you won't get stuck in the middle.",
+  ],
+  strategic_cascade: [
+    "The winning aspiration says what winning looks like in numbers.",
+    "Where to play names customers, regions and channels, including what you'll skip.",
+    "How to win says why customers choose you over the alternatives.",
+    "Capabilities and systems are things you can build or measure.",
+  ],
+  core_competency: [
+    "Each competency is a skill or know-how, not a product.",
+    "Customers would notice if it disappeared.",
+    "Competitors would find it hard to copy within a year.",
+    "It could take you into at least one new market.",
+  ],
+  vrio: [
+    "Each resource is something specific you could name to an investor, not a value like \u201cquality\u201d.",
+    "Rare means few competitors have it today, not that it's good.",
+    "Hard to copy says what would stop a rival: cost, time, patents or culture.",
+    "Sustained advantages are the ones you protect and invest in first.",
+  ],
+  unit_economics: [
+    "Order value and churn come from the last 3 months of real data.",
+    "Marketing spend includes salaries and tools, not just ads.",
+    "LTV to CAC is at least 3 to 1, or you know what will move it.",
+    "You know how many months it takes to earn back what a customer costs.",
+  ],
+  competitive_benchmarking: [
+    "Competitors are the ones customers actually compare you with.",
+    "Scores come from customer reviews or tests, not from your own team alone.",
+    "Each area matters to buyers when they decide.",
+    "You know the one gap that costs you the most deals.",
+  ],
+  market_sizing: [
+    "Each number shows how it was worked out, such as customers \u00d7 price.",
+    "The serviceable market is the part you can reach with today's product.",
+    "The obtainable share is what you could win in 3 to 5 years.",
+    "Sources and dates are in the notes.",
+  ],
+  decision_sir: [
+    "The situation is facts everyone agrees on, without opinions.",
+    "The impact is in money or time, with how you worked it out.",
+    "The recommendation is one clear choice, not a list of options.",
+    "Next steps have phases and a time to value.",
+  ],
+  initiative_workshop: [
+    "What fits in one sentence a new hire would understand.",
+    "Why links to a goal the business already has.",
+    "How names the first three steps and who owns them.",
+  ],
+  gtm_strategy: [
+    "Funnel numbers are from the last full month.",
+    "Your ideal customer is narrow enough to build a list of 100 names.",
+    "You know the stage where most buyers drop out.",
+    "Each launch task has an owner and a status.",
+  ],
+  risk_assessment: [
+    "Each risk is an event that could happen, not a worry like \u201cthe market\u201d.",
+    "Likelihood and impact are scored the same way for every risk.",
+    "Every high risk has an owner and a mitigation in progress.",
+    "The register is reviewed on a set date.",
+  ],
+  stakeholder_mapping: [
+    "Stakeholders are named people or teams, not whole departments.",
+    "Power means the ability to stop or speed up the project.",
+    "Everyone in \u201cmanage closely\u201d has a regular meeting.",
+    "You've checked the map with someone who knows the politics.",
+  ],
+  balanced_scorecard: [
+    "Every perspective has 2 to 4 measures, no more.",
+    "Each measure has a current value and a target with a date.",
+    "Customer and process measures lead to the financial ones.",
+    "Someone owns each measure.",
+  ],
+  mckinsey_7s: [
+    "Each element describes how things work today, not the ideal.",
+    "Shared values are what people actually act on.",
+    "You've noted where two elements pull against each other.",
+    "The gaps point to a short list of changes.",
+  ],
+  pricing_packaging: [
+    "Each tier is built for a different kind of customer.",
+    "Customer counts and prices are current.",
+    "Competitor prices are for comparable plans.",
+    "Your best features sit in the tier most customers should pick.",
+  ],
+  innovation_sandbox: [
+    "Each idea is a testable bet, with a score you can explain.",
+    "Ideas move to promoted only with evidence from a test.",
+    "Killed ideas stay in the graveyard with the reason.",
+    "Research notes link to the idea they support.",
+  ],
   issue_tree: [
     "The question at the top is specific and has a number or date in it.",
     "Branches at the same level don't overlap, and together they cover every likely cause.",
