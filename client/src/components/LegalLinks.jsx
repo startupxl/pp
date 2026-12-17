@@ -1,11 +1,11 @@
 import { LEGAL_LINKS } from "../legal";
 
-const linkClass = "underline underline-offset-2 hover:text-on-surface";
+const linkClass = "underline underline-offset-2 hover:text-ink";
 
 /** "By creating an account, you agree to…" line for the sign-up and Google sign-in buttons. */
 export function TermsNotice({ action = "creating an account" }) {
   return (
-    <p className="text-xs text-on-surface-variant text-center leading-relaxed">
+    <p className="text-center text-xs leading-relaxed text-ink-3">
       By {action}, you agree to our{" "}
       <a href={LEGAL_LINKS.terms} target="_blank" rel="noopener" className={linkClass}>
         Terms of Service
@@ -29,7 +29,7 @@ export function LegalFooter() {
     ["Contact", LEGAL_LINKS.contact],
   ];
   return (
-    <footer className="mt-8 text-center text-outline text-xs">
+    <footer className="mt-8 text-center text-xs text-ink-3">
       <nav aria-label="Legal" className="flex flex-wrap justify-center gap-x-4 gap-y-2 mb-2">
         {items.map(([label, href]) => (
           <a key={label} href={href} target="_blank" rel="noopener" className={linkClass}>

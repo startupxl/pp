@@ -77,37 +77,37 @@ export default function Account() {
 
   return (
     <Layout>
-      <div className="max-w-[720px] mx-auto px-8 py-10">
-        <h1 className="text-2xl font-bold text-primary mb-1">Account & privacy</h1>
-        <p className="text-sm text-on-surface-variant mb-8">
-          Signed in as <span className="font-semibold text-on-surface">{user?.email}</span>
+      <div className="mx-auto w-full max-w-[720px] px-4 py-6 md:px-10 md:py-8">
+        <h1 className="mb-1 text-[28px] font-bold tracking-[-0.02em] text-ink">Account and privacy</h1>
+        <p className="mb-8 text-[15px] text-ink-2">
+          Signed in as <span className="font-semibold text-ink">{user?.email}</span>
           {usesGoogle ? " with Google" : ""}.
         </p>
 
-        <section className="mb-8 bg-white rounded-2xl border border-outline-variant p-6">
-          <h2 className="font-bold text-primary mb-2">Your data</h2>
-          <p className="text-sm text-on-surface-variant mb-3">
+        <section aria-labelledby="your-data" className="mb-6 rounded-[16px] border border-line bg-bg p-6">
+          <h2 id="your-data" className="mb-2 text-[17px] font-semibold text-ink">Your data</h2>
+          <p className="text-sm text-ink-2 mb-3">
             We keep your workspaces, your plan details and a count of your AI-assist use. We never use your data to
             train AI models. The <a href={LEGAL_LINKS.privacy} target="_blank" rel="noopener" className="underline">Privacy Policy</a>{" "}
             explains everything we collect and who processes it.
           </p>
-          <p className="text-sm text-on-surface-variant">
+          <p className="text-sm text-ink-2">
             For a copy of your data, or to correct it, email{" "}
             <a href="mailto:hello@principlepitch.com?subject=My%20data" className="underline">hello@principlepitch.com</a> from
             this account&apos;s email address. Your plan is on{" "}
-            <Link to="/billing" className="underline">Plan & billing</Link>.
+            <Link to="/billing" className="underline">Plan and billing</Link>.
           </p>
         </section>
 
-        <section className="bg-white rounded-2xl border border-error/40 p-6">
-          <h2 className="font-bold text-error mb-2 flex items-center gap-2">
+        <section aria-labelledby="delete-account" className="rounded-[16px] border border-[#fecdca] bg-bg p-6">
+          <h2 id="delete-account" className="mb-2 flex items-center gap-2 text-[17px] font-semibold text-flag">
             <Icon name="delete_forever" className="text-[20px]" />
             Delete your account
           </h2>
-          <p className="text-sm text-on-surface-variant mb-2">
+          <p className="text-sm text-ink-2 mb-2">
             This permanently deletes your sign-in, every workspace and your plan details. It can&apos;t be undone.
           </p>
-          <p className="text-sm text-on-surface-variant mb-4">
+          <p className="text-sm text-ink-2 mb-4">
             If you have Pro or Team, we cancel it first so you aren&apos;t charged again. Payments already made
             aren&apos;t refunded, except as our{" "}
             <a href={LEGAL_LINKS.refunds} target="_blank" rel="noopener" className="underline">Refund Policy</a> says.
@@ -116,7 +116,7 @@ export default function Account() {
           <form onSubmit={handleDelete} className="space-y-4">
             {usesPassword && (
               <div className="space-y-1.5">
-                <label htmlFor="delete-password" className="text-sm font-semibold text-on-surface">
+                <label htmlFor="delete-password" className="block text-sm font-medium text-ink">
                   Your password
                 </label>
                 <input
@@ -126,15 +126,15 @@ export default function Account() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-outline-variant rounded-lg"
+                  className="w-full rounded-[10px] border border-line-2 bg-bg px-3.5 py-2.5 text-[15px] text-ink focus:border-accent focus:shadow-[0_0_0_3px_var(--color-accent-tint)] focus:outline-none"
                 />
               </div>
             )}
             {!usesPassword && usesGoogle && (
-              <p className="text-sm text-on-surface-variant">We&apos;ll ask you to sign in with Google again to confirm.</p>
+              <p className="text-sm text-ink-2">We&apos;ll ask you to sign in with Google again to confirm.</p>
             )}
             <div className="space-y-1.5">
-              <label htmlFor="delete-confirm" className="text-sm font-semibold text-on-surface">
+              <label htmlFor="delete-confirm" className="block text-sm font-medium text-ink">
                 Type DELETE to confirm
               </label>
               <input
@@ -142,18 +142,18 @@ export default function Account() {
                 value={confirmText}
                 onChange={(e) => setConfirmText(e.target.value)}
                 autoComplete="off"
-                className="w-full px-4 py-2.5 border border-outline-variant rounded-lg"
+                className="w-full rounded-[10px] border border-line-2 bg-bg px-3.5 py-2.5 text-[15px] text-ink focus:border-accent focus:shadow-[0_0_0_3px_var(--color-accent-tint)] focus:outline-none"
               />
             </div>
             {error && (
-              <p role="alert" className="text-sm text-error">
+              <p role="alert" className="text-sm text-flag">
                 {error}
               </p>
             )}
             <button
               type="submit"
               disabled={busy || confirmText !== "DELETE" || (usesPassword && !password)}
-              className="px-4 py-2.5 rounded-lg bg-error text-white text-sm font-semibold disabled:opacity-50"
+              className="rounded-[10px] bg-flag px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#a52d17] disabled:opacity-50"
             >
               {busy ? "Deleting…" : "Delete my account"}
             </button>

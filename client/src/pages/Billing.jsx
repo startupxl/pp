@@ -4,6 +4,7 @@ import Layout from "../components/Layout";
 import Icon from "../components/Icon";
 import { api } from "../api";
 import { LEGAL_LINKS } from "../legal";
+import { btn, btnPrimary, card, page } from "../components/ui";
 
 function formatDate(value) {
   const d = value ? new Date(value) : null;
@@ -123,129 +124,126 @@ export default function Billing() {
   const cancelledUntil = status?.status === "cancelled" ? formatDate(status?.currentPeriodEnd) : null;
   const paidPlanActive = currentPlan !== "free" && (status?.status === "active" || status?.status === "cancelled");
 
+  const planName = PLANS.find((p) => p.key === currentPlan)?.name || "Free";
+  const allowance = usage ? usage.monthlyActions + (usage.addonBalance || 0) : 0;
+
   return (
     <Layout>
-      <div className="max-w-[1000px] mx-auto px-8 py-10">
-        <h1 className="text-2xl font-bold text-primary mb-1">Plan & billing</h1>
-        <p className="text-sm text-on-surface-variant mb-6">
-          Every plan includes the full deterministic scoring engine. The AI coach and AI-assist actions come
-          with Pro and Team, with allowances that reset each calendar month.
+      <div className={page}>
+        <h1 className="text-[28px] font-bold tracking-[-0.02em] text-ink">Plan and billing</h1>
+        <p className="mt-1 max-w-[640px] text-[15px] text-ink-2">
+          Every plan has all 74 frameworks. The AI coach and AI-assist actions come with Pro and Team, and the allowance
+          resets each calendar month.
         </p>
 
-        {!billingConfigured && (
-          <div className="mb-6 p-4 rounded-lg bg-primary-container/20 border border-primary/20 text-sm text-primary">
-            Billing isn't fully configured yet — checkout is temporarily unavailable. Contact support if
-            you'd like to upgrade in the meantime.
-          </div>
-        )}
-        {message && (
-          <div className="mb-6 p-4 rounded-lg bg-secondary-container/30 border border-secondary/20 text-sm text-on-surface">
-            {message}
-          </div>
-        )}
+        <div className="mt-6 flex flex-col gap-3">
+          {!billingConfigured && (
+            <p className="rounded-[10px] border border-[#fedf89] bg-warn-tint px-4 py-3 text-sm text-[#7a2e0e]">
+              Checkout is unavailable right now. Email hello@principlepitch.com if you want to upgrade and we'll set it up.
+            </p>
+          )}
+          {message && (
+            <p role="status" className="rounded-[10px] border border-glow-1 bg-accent-tint px-4 py-3 text-sm text-ink">
+              {message}
+            </p>
+          )}
+        </div>
 
-        {cancelledUntil && (
-          <div className="mb-6 p-4 rounded-lg bg-surface-container-low border border-outline-variant text-sm text-on-surface">
-            Your {currentPlan === "team" ? "Team" : "Pro"} plan is cancelled. You keep it until {cancelledUntil}, then
-            your account moves to Free. You won&apos;t be charged again.
+        <section aria-labelledby="your-plan" className={`${card} mt-6 flex flex-wrap items-center gap-x-8 gap-y-4 p-5`}>
+          <div>
+            <h2 id="your-plan" className="text-[13px] text-ink-3">Your plan</h2>
+            <p className="text-2xl font-bold tracking-[-0.02em] text-ink">{planName}</p>
+            {cancelledUntil ? (
+              <p className="text-sm text-ink-2">Cancelled. You keep it until {cancelledUntil}, then move to Free. You won't be charged again.</p>
+            ) : currentPlan !== "free" && formatDate(status?.currentPeriodEnd) ? (
+              <p className="text-sm text-ink-2">Renews on {formatDate(status.currentPeriodEnd)}.</p>
+            ) : currentPlan === "free" ? (
+              <p className="text-sm text-ink-2">No AI features. Upgrade for the AI coach.</p>
+            ) : null}
           </div>
-        )}
-
-        {usage && usage.aiIncluded !== false && (
-          <div className="mb-8 bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="font-bold text-primary">This month's AI-assist usage</h3>
-              <span className="text-xs font-semibold uppercase text-secondary">{currentPlan}</span>
+          {usage && usage.aiIncluded !== false && (
+            <div className="min-w-[220px] flex-1">
+              {usage.unlimited ? (
+                <p className="text-sm text-ink-2">Unlimited AI actions</p>
+              ) : (
+                <>
+                  <div className="mb-1.5 h-2 overflow-hidden rounded bg-bg-soft" aria-hidden="true">
+                    <div className="h-full rounded bg-accent" style={{ width: `${Math.min(100, (usage.used / (allowance || 1)) * 100)}%` }} />
+                  </div>
+                  <p className="mono text-[13px] text-ink-2">
+                    {usage.used} of {allowance} AI actions used this month
+                    {usage.addonBalance ? ` (includes ${usage.addonBalance} add-on)` : ""}
+                  </p>
+                </>
+              )}
             </div>
-            {usage.unlimited ? (
-              <p className="text-sm text-on-surface-variant">Unlimited (Enterprise)</p>
-            ) : (
-              <>
-                <div className="w-full h-2 rounded-full bg-surface-container-low overflow-hidden mb-1">
-                  <div
-                    className="h-full bg-secondary"
-                    style={{
-                      width: `${Math.min(100, (usage.used / (usage.monthlyActions + usage.addonBalance || 1)) * 100)}%`,
-                    }}
-                  />
-                </div>
-                <p className="text-xs text-on-surface-variant">
-                  {usage.used} of {usage.monthlyActions + usage.addonBalance} actions used
-                  {usage.addonBalance ? ` (includes ${usage.addonBalance} add-on)` : ""}
-                </p>
-              </>
-            )}
-          </div>
-        )}
+          )}
+        </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
+        <h2 className="mt-8 mb-3 text-[17px] font-semibold text-ink">Plans</h2>
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-3">
           {PLANS.map((p) => {
             const isCurrent = currentPlan === p.key && (p.key === "free" || paidPlanActive);
             return (
-              <div
+              <li
                 key={p.key}
-                className={`rounded-2xl border p-6 flex flex-col ${
-                  p.featured ? "border-secondary shadow-[0_12px_30px_rgba(0,105,112,0.15)]" : "border-outline-variant"
-                }`}
+                className={`flex flex-col rounded-[16px] border bg-bg p-5 ${p.featured ? "border-accent shadow-[0_0_0_3px_var(--color-accent-tint)]" : "border-line"}`}
               >
-                <h3 className="font-bold text-primary mb-1">{p.name}</h3>
-                <p className="text-2xl font-extrabold text-primary mb-2">{p.price}</p>
-                <p className="text-xs text-on-surface-variant mb-4">{p.blurb}</p>
-                <p className="text-sm flex items-center gap-1.5 mb-6">
-                  <Icon name="smart_toy" className="text-secondary text-[18px]" />
-                  {p.actions ? `AI coach + ${p.actions} AI-assist actions / month` : "No AI features"}
+                <h3 className="text-[15px] font-bold text-ink">{p.name}</h3>
+                <p className="mono mt-1 text-2xl font-bold text-ink">{p.price}</p>
+                <p className="mt-1 text-sm text-ink-2">{p.blurb}</p>
+                <p className="mt-3 mb-5 flex items-center gap-1.5 text-sm text-ink">
+                  <Icon name={p.actions ? "auto_awesome" : "block"} className={`text-[18px] ${p.actions ? "text-accent" : "text-ink-3"}`} />
+                  {p.actions ? `AI coach and ${p.actions} AI-assist actions a month` : "No AI features"}
                 </p>
                 <div className="mt-auto">
                   {isCurrent ? (
-                    <span className="block text-center text-xs font-semibold uppercase text-secondary py-2.5">
+                    <p className="rounded-[10px] bg-bg-soft py-2.5 text-center text-sm font-semibold text-ink-2">
                       {cancelledUntil && p.key !== "free" ? `Current plan, ends ${cancelledUntil}` : "Current plan"}
-                    </span>
-                  ) : p.key === "free" ? (
-                    <span className="block text-center text-xs text-on-surface-variant py-2.5">
-                      Default tier
-                    </span>
-                  ) : (
+                    </p>
+                  ) : p.key === "free" ? null : (
                     <button
+                      type="button"
                       onClick={() => handleSubscribe(p.key)}
                       disabled={!billingConfigured || busyPlan === p.key || paidPlanActive}
-                      className="w-full py-2.5 rounded-lg bg-primary text-white text-sm font-semibold disabled:opacity-50"
+                      className={`${p.featured ? btnPrimary : btn} w-full justify-center disabled:opacity-50`}
                     >
-                      {busyPlan === p.key ? "Redirecting…" : `Get ${p.name}`}
+                      {busyPlan === p.key ? "Opening PayPal…" : `Get ${p.name}`}
                     </button>
                   )}
                 </div>
-              </div>
+              </li>
             );
           })}
-        </div>
+        </ul>
 
-        <div className="mb-6 p-4 rounded-lg bg-surface-container-low border border-outline-variant text-xs text-on-surface-variant leading-relaxed">
+        <div className="mt-6 rounded-[16px] border border-line bg-bg-soft p-4 text-[13px] leading-relaxed text-ink-2">
           <p className="mb-1">
-            <span className="font-semibold text-on-surface">How paid plans work.</span> Prices are in US dollars. You pay
-            through PayPal, which shows the total, including any tax, before you confirm. Your plan renews automatically
-            each month until you cancel.
+            <b className="text-ink">How paid plans work.</b> Prices are in US dollars. You pay through PayPal, which shows the
+            total, including any tax, before you confirm. Your plan renews automatically each month until you cancel.
           </p>
           <p>
-            You can cancel here at any time. You keep your plan until the end of the period you&apos;ve paid for, and
-            you won&apos;t be charged again. See our{" "}
+            You can cancel here at any time. You keep your plan until the end of the period you&apos;ve paid for, and you
+            won&apos;t be charged again. See our{" "}
             <a href={LEGAL_LINKS.terms} target="_blank" rel="noopener" className="underline">Terms of Service</a> and{" "}
-            <a href={LEGAL_LINKS.refunds} target="_blank" rel="noopener" className="underline">Refund & Cancellation Policy</a>.
+            <a href={LEGAL_LINKS.refunds} target="_blank" rel="noopener" className="underline">Refund and Cancellation Policy</a>.
           </p>
         </div>
 
         {currentPlan !== "free" && status?.status === "active" && (
           <button
+            type="button"
             onClick={handleCancel}
             disabled={busyPlan === "cancel"}
-            className="text-sm font-semibold text-error hover:underline"
+            className="mt-5 text-sm font-semibold text-flag hover:underline disabled:opacity-60"
           >
             {busyPlan === "cancel" ? "Cancelling…" : "Cancel my subscription"}
           </button>
         )}
 
-        <p className="text-xs text-on-surface-variant mt-8">
-          Need more AI-assist actions without upgrading tiers? Add-on packs (+100 for $5, +500 for $20)
-          are available on Pro and Team — contact support to add one to your account.
+        <p className="mt-8 text-[13px] text-ink-3">
+          Need more AI-assist actions without changing plans? Add-on packs (+100 for $5, +500 for $20) are available on Pro
+          and Team. Email hello@principlepitch.com to add one.
         </p>
       </div>
     </Layout>
