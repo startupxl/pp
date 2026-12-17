@@ -155,8 +155,7 @@ app.get(
   requireAuth(),
   asyncRoute(async (req, res) => {
     const { type } = req.query;
-    if (!type) return res.status(400).json({ error: "type query param is required" });
-    const documents = await store.listDocuments(type, req.user.uid);
+    const documents = await store.listDocuments(type ? String(type) : null, req.user.uid);
     res.json({ documents });
   })
 );
