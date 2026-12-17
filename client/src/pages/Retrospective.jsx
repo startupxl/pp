@@ -1,282 +1,171 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint } from "../components/blocks";
+import { btnGhost, btnPrimary, btnSm, card } from "../components/ui";
+import { COLUMNS, analyzeRetro, vote } from "./retrospective/model";
 
-const COLUMNS = [
-  { key: "start", label: "Start", icon: "play_arrow", classes: "bg-secondary-container text-secondary" },
-  { key: "stop", label: "Stop", icon: "stop", classes: "bg-error-container text-error" },
-  { key: "continue", label: "Continue", icon: "sync", classes: "bg-surface-container-highest text-primary" },
+const COACH_ACTIONS = [
+  { type: "add_note", label: "Add to the board", payload: '{"column": one of ["start","stop","continue"], "text": "the note"}' },
+  { type: "add_action", label: "Add as an action", payload: '{"text": "the action"}' },
 ];
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const inline = "w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 py-0.5 hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none";
+const arr = (v) => (Array.isArray(v) ? v : []);
+const iconBtn = "grid h-7 w-7 flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft";
 
-function analyzeRetro(columns, actionItems) {
-  const totalNotes = COLUMNS.reduce((s, c) => s + (columns[c.key] || []).length, 0);
-  if (totalNotes === 0) {
-    return { insight: "Add sticky notes to Start, Stop, and Continue to begin the retrospective." };
-  }
-  const allNotes = COLUMNS.flatMap((c) => (columns[c.key] || []).map((n) => ({ ...n, column: c.label })));
-  const topVoted = [...allNotes].sort((a, b) => (b.votes || 0) - (a.votes || 0))[0];
-  const doneActions = actionItems.filter((a) => a.done).length;
-  const insight = `Most-voted item: "${topVoted.text}" (${topVoted.votes || 0} votes) in ${topVoted.column}. ${
-    actionItems.length > 0
-      ? `${doneActions}/${actionItems.length} action items completed so far.`
-      : "Convert top-voted items into action items to close the loop."
-  }`;
-  return { insight, topVoted };
+function Note({ note, onChange, onVote, onAction, onRemove }) {
+  const name = note.text || "this note";
+  return (
+    <li className="flex flex-col gap-1.5 rounded-[10px] border border-line bg-bg p-2.5">
+      <textarea aria-label={`Note, ${name}`} rows={2} value={note.text ?? ""} onChange={(e) => onChange({ text: e.target.value })} className={`${inline} resize-none text-sm text-ink`} />
+      <div className="flex flex-wrap items-center gap-1">
+        <button type="button" aria-label={`Remove a vote from ${name}`} onClick={() => onVote(-1)} className={iconBtn}>
+          <Icon name="remove" className="text-[17px]" />
+        </button>
+        <span className="mono min-w-[52px] text-center text-[13px] text-ink-2">{Number(note.votes) || 0} {Number(note.votes) === 1 ? "vote" : "votes"}</span>
+        <button type="button" aria-label={`Vote for ${name}`} onClick={() => onVote(1)} className={`${iconBtn} hover:text-accent`}>
+          <Icon name="add" className="text-[17px]" />
+        </button>
+        <button type="button" aria-label={`Make ${name} an action`} onClick={onAction} className={`${btnGhost} ${btnSm} ml-auto`}>
+          <Icon name="task_alt" className="text-[16px]" /> Action
+        </button>
+        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className={`${iconBtn} hover:text-flag`}>
+          <Icon name="close" className="text-[17px]" />
+        </button>
+      </div>
+    </li>
+  );
 }
 
 export default function Retrospective() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newNote, setNewNote] = useState({});
-  const [newAction, setNewAction] = useState("");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const [drafts, setDrafts] = useState({ start: "", stop: "", continue: "" });
+  const [action, setAction] = useState("");
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="retrospective" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
+  const columns = data.columns && typeof data.columns === "object" ? data.columns : {};
+  const actions = arr(data.actionItems);
+  const a = analyzeRetro(columns, actions);
+  const cols = (d) => (d.columns && typeof d.columns === "object" ? d.columns : {});
+  const setNotes = (key, fn) => update((d) => ({ ...d, columns: { ...cols(d), [key]: fn(arr(cols(d)[key])) } }));
+  const addNote = (key, text) => setNotes(key, (list) => [...list, { id: `n${Date.now()}`, text, votes: 0 }]);
+  const setActions = (fn) => update((d) => ({ ...d, actionItems: fn(arr(d.actionItems)) }));
+  const addAction = (text) => setActions((list) => [...list, { id: `a${Date.now()}`, text, done: false, priority: false }]);
+
+  function applySuggestion(s) {
+    const p = s.action?.payload || {};
+    const text = String(p.text || "").trim();
+    if (!text) return false;
+    if (s.action?.type === "add_note" && COLUMNS.some((c) => c.key === p.column)) {
+      addNote(p.column, text);
+      return true;
+    }
+    if (s.action?.type === "add_action") {
+      addAction(text);
+      return true;
+    }
+    return false;
   }
-
-  function updateData(patch) {
-    const nextData = { ...doc.data, ...patch };
-    setDoc((d) => ({ ...d, data: nextData }));
-    scheduleSave({ data: nextData });
-  }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading retrospective board…</div>
-      </Layout>
-    );
-  }
-
-  const columns = doc.data?.columns || { start: [], stop: [], continue: [] };
-  const actionItems = doc.data?.actionItems || [];
-
-  function addNote(colKey) {
-    const text = (newNote[colKey] || "").trim();
-    if (!text) return;
-    updateData({
-      columns: {
-        ...columns,
-        [colKey]: [...(columns[colKey] || []), { id: `n${Date.now()}`, text, votes: 0 }],
-      },
-    });
-    setNewNote((v) => ({ ...v, [colKey]: "" }));
-  }
-
-  function vote(colKey, noteId, delta) {
-    updateData({
-      columns: {
-        ...columns,
-        [colKey]: (columns[colKey] || []).map((n) =>
-          n.id === noteId ? { ...n, votes: Math.max(0, (n.votes || 0) + delta) } : n
-        ),
-      },
-    });
-  }
-
-  function removeNote(colKey, noteId) {
-    updateData({
-      columns: { ...columns, [colKey]: (columns[colKey] || []).filter((n) => n.id !== noteId) },
-    });
-  }
-
-  function addAction() {
-    if (!newAction.trim()) return;
-    updateData({
-      actionItems: [...actionItems, { id: `a${Date.now()}`, text: newAction.trim(), done: false, priority: false }],
-    });
-    setNewAction("");
-  }
-
-  function toggleAction(aid) {
-    updateData({ actionItems: actionItems.map((a) => (a.id === aid ? { ...a, done: !a.done } : a)) });
-  }
-
-  function togglePriority(aid) {
-    updateData({ actionItems: actionItems.map((a) => (a.id === aid ? { ...a, priority: !a.priority } : a)) });
-  }
-
-  function removeAction(aid) {
-    updateData({ actionItems: actionItems.filter((a) => a.id !== aid) });
-  }
-
-  const analysis = analyzeRetro(columns, actionItems);
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Retrospective Workshop
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
+    <FrameworkFrame tool="retrospective" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Most voted"
+          value={a.topVoted ? a.topVoted.text || "Untitled note" : "—"}
+          valueClassName="text-xl md:text-2xl leading-snug"
+          sub={a.topVoted ? `${a.topVoted.column}, ${Number(a.topVoted.votes) || 0} ${Number(a.topVoted.votes) === 1 ? "vote" : "votes"}. ${a.insight}` : a.insight}
+        />
 
-        <p className="text-on-surface-variant max-w-2xl mb-6">
-          Framework: Start, Stop, Continue. Vote on the notes that matter most, then convert them
-          into action items.
-        </p>
-
-        <div className="bg-white border border-secondary/20 rounded-xl p-4 mb-8 flex items-center gap-3">
-          <Icon name="auto_awesome" filled className="text-secondary" />
-          <p className="text-sm text-on-surface">{analysis.insight}</p>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          {COLUMNS.map((col) => (
-            <div key={col.key} className="flex flex-col gap-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className={`w-8 h-8 rounded-lg flex items-center justify-center ${col.classes}`}>
-                    <Icon name={col.icon} className="text-[20px]" />
-                  </div>
-                  <h3 className="text-lg font-bold text-primary">{col.label}</h3>
+        <div className="grid gap-3 lg:grid-cols-3">
+          {COLUMNS.map((c) => {
+            const notes = arr(columns[c.key]);
+            return (
+              <section key={c.key} aria-labelledby={`retro-${c.key}`} className={`${card} flex min-w-0 flex-col gap-3 p-3`}>
+                <div>
+                  <h2 id={`retro-${c.key}`} className="flex items-center gap-1.5 text-[15px] font-semibold text-ink">
+                    <Icon name={c.icon} className="text-[18px] text-accent" /> {c.label}
+                    <span className="mono text-[13px] font-normal text-ink-3">{notes.length}</span>
+                  </h2>
+                  <p className="text-[13px] text-ink-3">{c.hint}</p>
                 </div>
-                <span className="bg-surface-container-highest px-3 py-1 rounded-full text-xs font-semibold text-primary">
-                  {(columns[col.key] || []).length}
-                </span>
-              </div>
-              {(columns[col.key] || [])
-                .slice()
-                .sort((a, b) => (b.votes || 0) - (a.votes || 0))
-                .map((note) => (
-                  <div key={note.id} className="bg-white p-4 rounded-xl border border-outline-variant shadow-sm group">
-                    <p className="text-sm text-on-surface mb-3">{note.text}</p>
-                    <div className="flex justify-between items-center">
-                      <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => vote(col.key, note.id, -1)}
-                          className="text-on-surface-variant hover:text-error"
-                        >
-                          <Icon name="remove" className="text-[16px]" />
-                        </button>
-                        <span className="flex items-center gap-1 px-2 py-1 rounded-full border border-outline-variant text-xs">
-                          <Icon name="thumb_up" className="text-[14px]" />
-                          {note.votes || 0}
-                        </span>
-                        <button
-                          onClick={() => vote(col.key, note.id, 1)}
-                          className="text-on-surface-variant hover:text-secondary"
-                        >
-                          <Icon name="add" className="text-[16px]" />
-                        </button>
-                      </div>
-                      <button
-                        onClick={() => removeNote(col.key, note.id)}
-                        className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"
-                      >
-                        <Icon name="close" className="text-[14px]" />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              <div className="flex gap-2">
-                <input
-                  value={newNote[col.key] || ""}
-                  onChange={(e) => setNewNote((v) => ({ ...v, [col.key]: e.target.value }))}
-                  onKeyDown={(e) => e.key === "Enter" && addNote(col.key)}
-                  placeholder={`Add to ${col.label.toLowerCase()}...`}
-                  className="flex-1 text-sm border border-outline-variant rounded-md px-3 py-2 outline-none focus:border-secondary"
-                />
-                <button
-                  onClick={() => addNote(col.key)}
-                  disabled={!(newNote[col.key] || "").trim()}
-                  className="px-3 py-2 bg-secondary text-white rounded-md text-sm disabled:opacity-40"
+                {notes.length > 0 && (
+                  <ul aria-label={`${c.label} notes`} className="flex flex-col gap-2">
+                    {notes.map((n, i) => (
+                      <Note
+                        key={n.id ?? i}
+                        note={n}
+                        onChange={(patch) => setNotes(c.key, (list) => list.map((x, j) => (j === i ? { ...x, ...patch } : x)))}
+                        onVote={(delta) => setNotes(c.key, (list) => list.map((x, j) => (j === i ? vote(x, delta) : x)))}
+                        onAction={() => addAction(String(n.text || "").trim() || "Untitled action")}
+                        onRemove={() => setNotes(c.key, (list) => list.filter((_, j) => j !== i))}
+                      />
+                    ))}
+                  </ul>
+                )}
+                <form
+                  aria-label={`Add to ${c.label}`}
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    const t = drafts[c.key].trim();
+                    if (!t) return;
+                    addNote(c.key, t);
+                    setDrafts((v) => ({ ...v, [c.key]: "" }));
+                  }}
+                  className="mt-auto flex gap-2"
                 >
-                  <Icon name="add" className="text-[16px]" />
-                </button>
-              </div>
-            </div>
-          ))}
+                  <input aria-label={`New ${c.label} note`} placeholder="What happened, not who" value={drafts[c.key]} onChange={(e) => setDrafts((v) => ({ ...v, [c.key]: e.target.value }))} className={`${field} w-0 flex-1`} />
+                  <button type="submit" className={`${btnGhost} ${btnSm}`}>Add</button>
+                </form>
+              </section>
+            );
+          })}
         </div>
 
-        {/* Action Items */}
-        <div className="bg-white rounded-xl border border-outline-variant p-6 shadow-sm">
-          <div className="flex items-center gap-2 mb-4">
-            <Icon name="task_alt" className="text-secondary" />
-            <h4 className="text-sm font-semibold text-primary">Summary Action Items</h4>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
-            {actionItems.map((a) => (
-              <div
-                key={a.id}
-                className={`flex items-center gap-3 p-3 bg-surface-container-low rounded-xl border border-outline-variant/50 group ${a.done ? "opacity-60" : ""}`}
-              >
-                <input
-                  type="checkbox"
-                  checked={a.done}
-                  onChange={() => toggleAction(a.id)}
-                  className="w-4 h-4 rounded border-outline-variant text-secondary"
-                />
-                <span className={`text-sm flex-1 ${a.done ? "line-through" : ""}`}>{a.text}</span>
-                <button
-                  onClick={() => togglePriority(a.id)}
-                  className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                    a.priority ? "bg-secondary-container/40 text-secondary" : "bg-surface-container text-on-surface-variant"
-                  }`}
-                >
-                  {a.priority ? "PRIORITY" : "mark priority"}
-                </button>
-                <button
-                  onClick={() => removeAction(a.id)}
-                  className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"
-                >
-                  <Icon name="close" className="text-[14px]" />
-                </button>
-              </div>
-            ))}
-            {actionItems.length === 0 && (
-              <p className="text-sm text-on-surface-variant md:col-span-2">No action items yet.</p>
-            )}
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={newAction}
-              onChange={(e) => setNewAction(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addAction()}
-              placeholder="Add action item"
-              className="flex-1 text-sm border border-outline-variant rounded-md px-3 py-2 outline-none focus:border-secondary"
-            />
-            <button
-              onClick={addAction}
-              disabled={!newAction.trim()}
-              className="px-4 py-2 bg-primary text-white rounded-md text-sm disabled:opacity-40"
-            >
-              Add
-            </button>
-          </div>
-        </div>
+        <section aria-labelledby="retro-actions" className={`${card} p-4`}>
+          <h2 id="retro-actions" className="mb-2 text-[15px] font-semibold text-ink">Actions</h2>
+          {actions.length === 0 ? (
+            <EmptyHint example="Add a required reviewer rule for hotfix branches">Turn the top notes into small actions you'll finish before the next retro.</EmptyHint>
+          ) : (
+            <ul aria-label="Actions" className="flex flex-col gap-2">
+              {actions.map((x, i) => {
+                const name = x.text || `action ${i + 1}`;
+                return (
+                  <li key={x.id ?? i} className="flex items-center gap-2 rounded-[10px] border border-line px-2.5 py-2">
+                    <input type="checkbox" aria-label={`Done, ${name}`} checked={!!x.done} onChange={(e) => setActions((list) => list.map((y, j) => (j === i ? { ...y, done: e.target.checked } : y)))} className="accent-[var(--color-accent)]" />
+                    <input aria-label={`Action ${i + 1}`} value={x.text ?? ""} onChange={(e) => setActions((list) => list.map((y, j) => (j === i ? { ...y, text: e.target.value } : y)))} className={`${inline} flex-1 text-sm ${x.done ? "text-ink-3 line-through" : "text-ink"}`} />
+                    <button type="button" aria-pressed={!!x.priority} aria-label={`Priority, ${name}`} onClick={() => setActions((list) => list.map((y, j) => (j === i ? { ...y, priority: !y.priority } : y)))} className={`${iconBtn} ${x.priority ? "text-warn" : ""}`}>
+                      <Icon name="flag" filled={!!x.priority} className="text-[17px]" />
+                    </button>
+                    <button type="button" aria-label={`Remove ${name}`} onClick={() => setActions((list) => list.filter((_, j) => j !== i))} className={`${iconBtn} hover:text-flag`}>
+                      <Icon name="close" className="text-[17px]" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <form
+            aria-label="Add an action"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!action.trim()) return;
+              addAction(action.trim());
+              setAction("");
+            }}
+            className="mt-3 flex flex-wrap gap-2"
+          >
+            <input aria-label="New action" placeholder="Something small you'll finish before the next retro" value={action} onChange={(e) => setAction(e.target.value)} className={`${field} flex-[1_1_240px]`} />
+            <button type="submit" className={btnPrimary}>Add action</button>
+          </form>
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
