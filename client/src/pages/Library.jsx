@@ -60,7 +60,7 @@ export default function Library() {
     api.getFrameworks().then((r) => setFrameworks(r?.frameworks || [])).catch(() => setFrameworks([]));
   }, []);
 
-  const all = frameworks || [];
+  const all = useMemo(() => frameworks || [], [frameworks]);
   const counts = useMemo(() => {
     const c = {};
     for (const f of all) c[metaFor(f).goal] = (c[metaFor(f).goal] || 0) + 1;
