@@ -32,7 +32,7 @@ The app should look and feel like principlepitch.com (the marketing site rebuilt
 
 ## Constraints
 
-- **Saved data stays compatible.** Each page keeps the exact shape it stores today in `tool_documents.data` (and `sessions`/`analyses` for the SWOT workshop). A page may add new optional fields; it may not rename, drop or restructure existing ones. Opening and saving an untouched old document must produce identical `data`.
+- **Saved data stays compatible.** Each page keeps the exact shape it stores today in `tool_documents.data` (and `sessions`/`analyses` for the SWOT workshop). A page may add new optional fields; it may not rename, drop or restructure existing ones. *Decision:* pages may fill missing defaults in memory on load (as Pyramid does today), but opening a document without editing it sends **no save at all**; the first real edit may save the defaults with the change (current behaviour). Every original field and value survives that save unchanged.
 - **Routes stay the same** (`/issue-tree/:id`, `/burn-rate/:id`, …) so bookmarks and recent-work links keep working.
 - **AI is Pro/Team only.** The server answers 402 `AI_PAID_ONLY` for Free; the UI must never offer an AI action to Free users except as an upgrade note.
 - **Deploys:** pushing `main` of startupxl/pp deploys to Hostinger (the root `postinstall` builds the client). Each wave is pushed only when all tests pass.
@@ -75,9 +75,9 @@ Implementation: replace the Tailwind `@theme` palette in `client/src/index.css` 
 
 ### Home (`/`)
 
-As mocked: "What are you working on?" box with example chips → suggested frameworks (best fit highlighted). Free users get suggestions from local keyword/goal matching (no AI); Pro/Team get the existing `/api/ai/recommend` result, falling back to keyword matching on error. Then "Pick up where you left off" (3 most recent documents with progress and next step), then "Browse by goal" (6 goals).
+As mocked: "What are you working on?" box with example chips → suggested frameworks (best fit highlighted). Free users get suggestions from local keyword/goal matching (no AI); Pro/Team get the existing `/api/ai/recommend` result, falling back to keyword matching on error. Then "Pick up where you left off" (3 most recent documents with progress and next step), then "Browse by goal" (the 7 goals below; the mockup showed 6 for space).
 
-**Goals** replace consulting categories in navigation (categories remain the data): Find the root of a problem; Make a case people say yes to; Plan the money; Decide where to compete; Decide what comes first; Lead and grow a team; Customers and market. Each of the 74 frameworks is mapped to one primary goal in a client-side table. *(Builder's call: exact mapping, reviewed in the Wave 0 screenshots.)*
+**Goals** replace consulting categories in navigation (categories remain the data): Find the root of a problem; Make a case people say yes to; Plan the money; Decide where to compete; Decide what comes first; Lead and grow a team; Customers and market. Each of the 74 frameworks is mapped to one primary goal in a client-side table, which replaces Home's use of `/api/goals` (the endpoint stays, unused by the new UI). *(Builder's call: exact mapping, reviewed in the Wave 0 screenshots.)*
 
 ### Library (`/library`)
 
@@ -91,10 +91,14 @@ All the user's documents and SWOT sessions in one list: search, filter by framew
 
 - **Top bar:** back link + breadcrumb (Library / Framework name), click-to-rename title, save status in mono ("Saving…", "Saved", "Not saved: retrying" with a Retry button), Export, Present.
 - **Steps bar:** the framework's real steps, defined per page; current step underlined; done steps ticked. Steps are navigation and progress, not gates: users can jump between them. A page with no natural sequence shows no steps bar.
-- **Right panel (320 px, collapsible; bottom sheet on phones):** Guide tab for everyone (how to use, what good looks like, from the existing guide content); Coach tab: Pro/Team call `/api/ai/coach` with the document's data and show suggestions with Apply/Dismiss where an apply is possible; Free sees an upgrade note in the same spot.
+- **Right panel (320 px, collapsible; bottom sheet on phones):**
+  - **Guide tab, everyone:** what it is, when to use it, how to use it (existing `frameworkGuides.js`), plus new "What good looks like" copy for all 74 and the missing entries (`okr`, `star_framework`). New copy lives in a separate client file so the AI prompts built from `frameworkGuides.js` (server/frameworkGuideText.js) don't change. The owner reviews it in each wave's screenshots.
+  - **Coach tab, Pro/Team:** runs only when the user asks ("Check my work" or a typed question), never on its own, because each call uses an AI action. Server change: `POST /api/ai/coach` also accepts the document's `data` and returns `{ reply, suggestions: [{ id, title, body, action? }] }`; existing chat callers keep working. Each page declares which suggestion actions it can apply (e.g. "add item to list X"); suggestions without an action show Dismiss only. Quota and 402 handling as today.
+  - **Turn into a pitch, Pro/Team:** the existing Narrative feature (`/api/ai/narrative`, today on 7 pages + SWOT) moves into the frame and is available on every framework, in the Coach tab and the Export menu.
+  - **Free:** the same spot shows the Guide tab and a short upgrade note; no AI buttons.
 - **Export:** "Download PDF" via a print stylesheet that prints the work area cleanly; pages that already export something keep that as an extra option.
 - **Present:** full-screen, read-only view of the work area without chrome; Esc exits.
-- **Plumbing:** one `useFrameworkDoc(id)` hook does load, title, debounced autosave (current behaviour), save state and errors; one `<FrameworkFrame>` renders the chrome. Every page uses both, so the 74 pages stop duplicating it.
+- **Plumbing:** one `useFrameworkDoc(id)` hook does load, title, debounced autosave (current behaviour), save state and errors; one `<FrameworkFrame>` renders the chrome. Every page uses both, so the 74 pages stop duplicating it. The hook has two sources, tool documents and SWOT sessions, so the SWOT workshop (`/workshop/:id`, `/dashboard/:id`, stages, analysis) also gets the frame, rename and autosave, and appears in My work with rename and delete.
 
 ### Each framework's contents
 
@@ -127,7 +131,7 @@ Until a page is migrated it keeps working on the old layout with the new colours
 
 - Add Vitest + React Testing Library to the client.
 - Unit tests for `useFrameworkDoc` (load, debounce, save state, error/retry) and `FrameworkFrame` (rename, steps, coach gating Free vs Pro).
-- **Per page:** a fixture of a realistic saved document; a test that renders the page with it, and a round-trip test that load → save without edits sends identical `data` (protects saved work).
+- **Per page:** a fixture of a realistic saved document; a test that renders the page with it, a test that opening it without edits sends no save; and a test that one small edit saves data in which every original field and value is unchanged (protects saved work).
 - A dev-only gallery route (not in production builds) that renders any page with its fixture and a mocked API, used for screenshots without signing in.
 - Each wave: `npm test` (server + client), client build, screenshots at 1440 and 375 px of each changed page, Lighthouse accessibility ≥ 95 on Home, Library and one framework page.
 
