@@ -70,7 +70,7 @@ Add these under the app's **Environment Variables** section in hPanel:
 | `PAYPAL_ENV` | `sandbox` or `live` | Test against sandbox first |
 | `PAYPAL_CLIENT_ID` / `PAYPAL_CLIENT_SECRET` | from your PayPal Business app | Subscription billing |
 | `PAYPAL_PLAN_ID_PRO` / `PAYPAL_PLAN_ID_TEAM` | Plan IDs from PayPal's Subscriptions dashboard | One PayPal Product + Plan per paid tier — create these yourself in the PayPal dashboard, the app doesn't create them for you |
-| `PAYPAL_WEBHOOK_ID` | from the webhook you register at `https://<your-domain>/api/billing/webhook` | Required for the app to trust renewal/cancellation events from PayPal |
+| `PAYPAL_WEBHOOK_ID` | from the webhook you register at `https://<your-domain>/api/billing/webhook` | Required for the app to trust renewal/cancellation events from PayPal. Subscribe the webhook to: `BILLING.SUBSCRIPTION.CREATED`, `.ACTIVATED`, `.RE-ACTIVATED`, `.UPDATED`, `.CANCELLED`, `.SUSPENDED`, `.EXPIRED`, `.PAYMENT.FAILED` and `PAYMENT.SALE.COMPLETED` (renewals; keeps the paid-until date current so a cancel made inside PayPal keeps access to the period end) |
 
 The app auto-detects which data store to use: if `DB_HOST`, `DB_USER`, and `DB_NAME` are
 all set, it uses MySQL; otherwise it falls back to the local JSON file (useful for local

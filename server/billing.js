@@ -9,6 +9,7 @@ import * as store from "./store.js";
 import { planLimitsFor, hasPaidAccess } from "./plans.js";
 import * as paypal from "./paypal.js";
 import { PayPalConfigError } from "./paypal.js";
+import { applyWebhookEvent } from "./billingEvents.js";
 
 const router = express.Router();
 
@@ -153,66 +154,7 @@ router.post("/webhook", async (req, res, next) => {
       return res.status(400).json({ error: "Invalid webhook signature" });
     }
 
-    const event = req.body;
-    const resource = event.resource || {};
-    const paypalSubscriptionId = resource.id;
-    if (!paypalSubscriptionId) return res.status(200).json({ ok: true });
-
-    const sub = await store.getSubscriptionByPaypalId(paypalSubscriptionId);
-    const userId = sub?.userId || resource.custom_id;
-    if (!userId) return res.status(200).json({ ok: true });
-
-    switch (event.event_type) {
-      case "BILLING.SUBSCRIPTION.ACTIVATED":
-        await store.upsertSubscription(userId, {
-          status: "active",
-          paypalSubscriptionId,
-          currentPeriodEnd: resource.billing_info?.next_billing_time || null,
-        });
-        break;
-      case "BILLING.SUBSCRIPTION.RE-ACTIVATED":
-        await store.upsertSubscription(userId, {
-          status: "active",
-          paypalSubscriptionId,
-          currentPeriodEnd: resource.billing_info?.next_billing_time || null,
-        });
-        break;
-      case "BILLING.SUBSCRIPTION.UPDATED":
-        await store.upsertSubscription(userId, {
-          currentPeriodEnd: resource.billing_info?.next_billing_time || null,
-        });
-        break;
-      case "BILLING.SUBSCRIPTION.CREATED":
-        // Already recorded as "pending" by POST /subscribe before the user
-        // even reaches PayPal's approval page — nothing to do here, but
-        // handle it defensively in case the webhook ever arrives first.
-        await store.upsertSubscription(userId, {
-          status: sub?.status || "pending",
-          paypalSubscriptionId,
-          paypalPlanId: resource.plan_id || sub?.paypalPlanId || null,
-        });
-        break;
-      case "BILLING.SUBSCRIPTION.PAYMENT.FAILED":
-        // Don't downgrade on the first failed charge — PayPal retries
-        // automatically per its own dunning schedule and will send
-        // SUSPENDED or CANCELLED if it ultimately gives up. Just log it.
-        console.warn(`PayPal payment failed for subscription ${paypalSubscriptionId} (user ${userId})`);
-        break;
-      case "BILLING.SUBSCRIPTION.CANCELLED":
-        // Cancelled (here or in PayPal): access continues to currentPeriodEnd.
-        await store.upsertSubscription(userId, { status: "cancelled" });
-        break;
-      case "BILLING.SUBSCRIPTION.EXPIRED":
-        await store.upsertSubscription(userId, { status: "expired" });
-        break;
-      case "BILLING.SUBSCRIPTION.SUSPENDED":
-        // PayPal gave up collecting a payment: the account moves to Free.
-        await store.upsertSubscription(userId, { status: "suspended" });
-        break;
-      default:
-        break;
-    }
-
+    await applyWebhookEvent(req.body, { store, paypal });
     res.status(200).json({ ok: true });
   } catch (err) {
     next(err);
