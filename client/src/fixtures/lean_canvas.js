@@ -9,6 +9,8 @@ export const full = {
   costStructure: "",
   keyMetrics: "",
   unfairAdvantage: "",
+  existingAlternatives: "Hospital canteen (closed after 9 pm), vending machines",
+  earlyAdopters: "ICU nurses at St Mary's",
 };
 
 // An old document: created and never filled in.
