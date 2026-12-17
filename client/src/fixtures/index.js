@@ -1,6 +1,7 @@
 import * as issue_tree from "./issue_tree.js";
 import * as burn_rate from "./burn_rate.js";
 import * as lean_canvas from "./lean_canvas.js";
+import * as capacity_planning from "./capacity_planning.js";
 import * as project_workspace from "./project_workspace.js";
 import * as critical_path from "./critical_path.js";
 import * as sprint_planning from "./sprint_planning.js";
@@ -34,7 +35,7 @@ import * as stakeholder_mapping from "./stakeholder_mapping.js";
 import * as core_competency from "./core_competency.js";
 import * as vrio from "./vrio.js";
 
-export const FIXTURES = { issue_tree, burn_rate, lean_canvas, project_workspace, critical_path, sprint_planning, retrospective, skill_matrix, raci, project_charter, product_roadmap, okr, eisenhower_matrix, innovation_sandbox, systems_thinking, decision_sir, mckinsey_7s, balanced_scorecard, gtm_strategy, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
+export const FIXTURES = { issue_tree, burn_rate, lean_canvas, capacity_planning, project_workspace, critical_path, sprint_planning, retrospective, skill_matrix, raci, project_charter, product_roadmap, okr, eisenhower_matrix, innovation_sandbox, systems_thinking, decision_sir, mckinsey_7s, balanced_scorecard, gtm_strategy, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
 
 export const SAMPLE_WORK = [
   { id: 1, type: "issue_tree", title: "Why are trial sign-ups down 18% since July?", updatedAt: new Date(Date.now() - 2 * 3600e3).toISOString() },
