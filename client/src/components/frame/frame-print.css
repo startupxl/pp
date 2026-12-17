@@ -1,0 +1,25 @@
+/* Download PDF prints the work area only, with the title on top. */
+@media print {
+  @page {
+    margin: 14mm;
+  }
+  body {
+    background: #fff !important;
+  }
+  aside,
+  nav[aria-label="Sections"],
+  [data-print-hide],
+  .pp-legal-footer {
+    display: none !important;
+  }
+  [data-print-title] {
+    display: block !important;
+  }
+  [data-frame-body] {
+    display: block !important;
+  }
+  [data-work-area] {
+    overflow: visible !important;
+    min-height: 0 !important;
+  }
+}

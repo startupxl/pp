@@ -4,9 +4,10 @@ import { cleanup } from "@testing-library/react";
 
 afterEach(() => cleanup());
 
+// Tests run as a desktop-width screen: min-width queries match, reduced motion doesn't.
 if (!window.matchMedia) {
   window.matchMedia = (query) => ({
-    matches: false, media: query, onchange: null,
+    matches: /min-width/.test(query), media: query, onchange: null,
     addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; },
   });
 }

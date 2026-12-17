@@ -34,7 +34,7 @@ export default function AppShell({ collapsed: initial = false, children }) {
 
   return (
     <div
-      className="min-h-screen bg-bg-soft text-ink md:grid"
+      className="min-h-screen bg-bg-soft text-ink md:grid print:block"
       style={{ gridTemplateColumns: `${collapsed ? 64 : 232}px minmax(0, 1fr)` }}
     >
       <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-bg focus:px-3 focus:py-2 focus:shadow-[var(--shadow-card)]">
