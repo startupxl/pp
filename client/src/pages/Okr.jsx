@@ -1,270 +1,117 @@
-import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint, ProgressField } from "../components/blocks";
+import { btn, card } from "../components/ui";
+import { analyzeKeyResults, statusFor } from "./okr/model";
 
-function statusFor(avgProgress) {
-  if (avgProgress >= 70) return { label: "On Track", classes: "bg-green-100 text-green-700 border-green-200" };
-  if (avgProgress >= 40) return { label: "At Risk", classes: "bg-secondary-container/60 text-on-secondary-container border-secondary/20" };
-  return { label: "Off Track", classes: "bg-error-container text-error border-error/20" };
-}
+const COACH_ACTIONS = [{ type: "add_key_result", label: "Add this key result", payload: '{"title": "a number you can check", "owner": "who owns it"}' }];
+const CONFIDENCE = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1];
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const defaults = (stored) => ({ ...stored, keyResults: Array.isArray(stored.keyResults) ? stored.keyResults : [] });
 
-function analyzeKeyResults(keyResults) {
-  if (keyResults.length === 0) {
-    return { avgProgress: 0, insight: "Add key results to track progress against this objective." };
-  }
-  const avgProgress = Math.round(
-    keyResults.reduce((sum, kr) => sum + Number(kr.progress || 0), 0) / keyResults.length
+const newKr = (title = "", owner = "") => ({ id: `kr${Date.now()}`, title, owner, targetDate: "", progress: 0, confidence: 0.7, tags: [] });
+
+function KeyResultRow({ kr, index, onChange, onRemove }) {
+  const name = kr.title || `Key result ${index + 1}`;
+  const conf = kr.confidence;
+  const options = conf !== undefined && conf !== null && conf !== "" && !CONFIDENCE.includes(Number(conf)) ? [...CONFIDENCE, Number(conf)].sort((a, b) => a - b) : CONFIDENCE;
+  return (
+    <li className={`${card} flex flex-col gap-3 p-4`}>
+      <div className="flex items-start gap-2">
+        <input aria-label={`Key result ${index + 1}`} value={kr.title ?? ""} placeholder="A number you can check, e.g. 40 paying clinics by 30 September" onChange={(e) => onChange({ title: e.target.value })} className={`${field} flex-1 font-semibold`} />
+        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="grid h-9 w-9 flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+          <Icon name="close" className="text-[18px]" />
+        </button>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <input aria-label={`Owner, ${name}`} value={kr.owner ?? ""} placeholder="Owner" onChange={(e) => onChange({ owner: e.target.value })} className={`${field} flex-[1_1_120px]`} />
+        <input aria-label={`Target date, ${name}`} value={kr.targetDate ?? ""} placeholder="Target date, e.g. 30 Sep" onChange={(e) => onChange({ targetDate: e.target.value })} className={`${field} flex-[1_1_120px]`} />
+        <label className="flex items-center gap-2 text-[13px] text-ink-3">
+          Confidence
+          <select aria-label={`Confidence, ${name}`} value={conf === undefined || conf === null || conf === "" ? "" : Number(conf)} onChange={(e) => onChange({ confidence: Number(e.target.value) })} className={field}>
+            {(conf === undefined || conf === null || conf === "") && <option value="">Not set</option>}
+            {options.map((c) => (
+              <option key={c} value={c}>{Math.round(c * 100)}%</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <ProgressField label={`Progress, ${name}`} value={kr.progress ?? 0} onChange={(v) => onChange({ progress: v })} />
+      {Array.isArray(kr.tags) && kr.tags.length > 0 && (
+        <ul aria-label={`Tags, ${name}`} className="flex flex-wrap gap-1.5">
+          {kr.tags.map((t, i) => (
+            <li key={i} className="rounded-full bg-bg-soft px-2.5 py-0.5 text-xs text-ink-2">{t}</li>
+          ))}
+        </ul>
+      )}
+    </li>
   );
-  const weakest = [...keyResults].sort(
-    (a, b) => Number(a.progress || 0) * Number(a.confidence || 1) - Number(b.progress || 0) * Number(b.confidence || 1)
-  )[0];
-  let insight;
-  if (Number(weakest.progress || 0) < 50 || Number(weakest.confidence || 1) < 0.5) {
-    insight = `"${weakest.title || "This key result"}" is trailing at ${weakest.progress || 0}% with confidence ${weakest.confidence ?? "—"}. Consider reallocating effort from stronger key results to unblock it.`;
-  } else {
-    insight = "All key results are tracking well toward target — keep the current cadence of check-ins.";
-  }
-  return { avgProgress, insight, weakest };
 }
 
 export default function Okr() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="okr" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
+  const krs = data.keyResults;
+  const a = analyzeKeyResults(krs);
+  const status = statusFor(a.avgProgress);
+  const list = (d) => (Array.isArray(d.keyResults) ? d.keyResults : krs);
+  const setAt = (i, patch) => update((d) => ({ ...d, keyResults: list(d).map((k, j) => (j === i ? { ...k, ...patch } : k)) }));
+  const removeAt = (i) => update((d) => ({ ...d, keyResults: list(d).filter((_, j) => j !== i) }));
+  const addOne = (t, o) => update((d) => ({ ...d, keyResults: [...list(d), newKr(t, o)] }));
+
+  function applySuggestion(s) {
+    const p = s.action?.payload || {};
+    if (s.action?.type !== "add_key_result" || !String(p.title || "").trim()) return false;
+    addOne(String(p.title).trim(), String(p.owner || "").trim());
+    return true;
   }
-
-  function updateData(patch) {
-    const nextData = { ...doc.data, ...patch };
-    setDoc((d) => ({ ...d, data: nextData }));
-    scheduleSave({ data: nextData });
-  }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  const objective = doc?.data?.objective || "";
-  const keyResults = doc?.data?.keyResults || [];
-
-  function updateKr(krId, patch) {
-    updateData({ keyResults: keyResults.map((kr) => (kr.id === krId ? { ...kr, ...patch } : kr)) });
-  }
-
-  function addKr() {
-    updateData({
-      keyResults: [
-        ...keyResults,
-        {
-          id: `kr${Date.now()}`,
-          title: "",
-          owner: "",
-          targetDate: "",
-          progress: 0,
-          confidence: 0.7,
-          tags: [],
-        },
-      ],
-    });
-  }
-
-  function removeKr(krId) {
-    updateData({ keyResults: keyResults.filter((kr) => kr.id !== krId) });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading OKR workshop…</div>
-      </Layout>
-    );
-  }
-
-  const analysis = analyzeKeyResults(keyResults);
-  const status = statusFor(analysis.avgProgress);
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">OKR Workshop</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
+    <FrameworkFrame tool="okr" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <section aria-labelledby="okr-objective" className={`${card} p-4`}>
+          <h2 id="okr-objective" className="mb-1 text-[13px] font-semibold text-ink-3">Objective</h2>
+          <textarea
+            aria-label="Objective"
+            rows={2}
+            value={data.objective ?? ""}
+            placeholder="Where you want to be, in one line"
+            onChange={(e) => update((d) => ({ ...d, objective: e.target.value }))}
+            className="w-full resize-none border-0 bg-transparent text-xl font-semibold leading-snug text-ink outline-none placeholder:text-ink-3 md:text-2xl"
+          />
+          {!String(data.objective || "").trim() && (
+            <EmptyHint example="Become the default scheduling tool for UK dental clinics">Write where you want to be in one line.</EmptyHint>
+          )}
+        </section>
+
+        <AnswerCard label="Progress" value={krs.length ? `${a.avgProgress}%` : "—"} sub={a.insight}>
+          {krs.length > 0 && <span className={`mt-2 inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${status.tone}`}>{status.label}</span>}
+        </AnswerCard>
+
+        <section aria-labelledby="okr-krs" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="okr-krs" className="text-[15px] font-semibold text-ink">Key results</h2>
+            <button type="button" onClick={() => addOne("", "")} className={btn}>
+              <Icon name="add" className="text-[18px]" /> Add a key result
+            </button>
           </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-8">
-          <div className="flex flex-col gap-6">
-            {/* Objective */}
-            <div className="bg-white rounded-2xl p-8 border border-outline-variant shadow-sm">
-              <div className="flex justify-between items-start mb-4">
-                <div className="flex items-center gap-3">
-                  <span className="px-3 py-1 bg-secondary-container text-on-secondary-container rounded-full text-xs font-semibold">
-                    Objective
-                  </span>
-                </div>
-                <div className={`flex items-center gap-2 px-3 py-1 rounded-lg border text-xs font-semibold ${status.classes}`}>
-                  <span className="w-2 h-2 rounded-full bg-current" />
-                  {status.label}
-                </div>
-              </div>
-              <textarea
-                value={objective}
-                onChange={(e) => updateData({ objective: e.target.value })}
-                placeholder="What is your primary focus for this period?"
-                rows={2}
-                className="w-full text-2xl font-bold border-none outline-none bg-transparent resize-none placeholder:text-outline-variant/50"
-              />
-            </div>
-
-            {/* Key Results */}
-            <div className="flex items-center justify-between px-1">
-              <h2 className="text-lg font-bold text-primary">Key Results</h2>
-              <button
-                onClick={addKr}
-                className="flex items-center gap-2 text-secondary text-sm font-semibold hover:underline"
-              >
-                <Icon name="add_circle" className="text-[18px]" />
-                Add Key Result
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              {keyResults.map((kr) => (
-                <div
-                  key={kr.id}
-                  className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm hover:border-secondary transition-colors group"
-                >
-                  <div className="flex justify-between items-start mb-4 gap-3">
-                    <input
-                      value={kr.title}
-                      onChange={(e) => updateKr(kr.id, { title: e.target.value })}
-                      placeholder="Key result title..."
-                      className="flex-1 font-semibold text-lg bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-                    />
-                    <div className="flex flex-col items-end shrink-0">
-                      <span className="text-2xl font-bold text-primary">{kr.progress || 0}%</span>
-                      <button
-                        onClick={() => removeKr(kr.id)}
-                        className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error text-xs"
-                      >
-                        Remove
-                      </button>
-                    </div>
-                  </div>
-                  <div className="flex gap-3 mb-4">
-                    <input
-                      value={kr.owner}
-                      onChange={(e) => updateKr(kr.id, { owner: e.target.value })}
-                      placeholder="Owner"
-                      className="text-sm border border-outline-variant rounded-md px-2 py-1 outline-none focus:border-secondary flex-1"
-                    />
-                    <input
-                      value={kr.targetDate}
-                      onChange={(e) => updateKr(kr.id, { targetDate: e.target.value })}
-                      placeholder="Target date"
-                      className="text-sm border border-outline-variant rounded-md px-2 py-1 outline-none focus:border-secondary flex-1"
-                    />
-                    <div className="flex items-center gap-2 shrink-0">
-                      <span className="text-xs text-on-surface-variant">Confidence</span>
-                      <input
-                        type="number"
-                        min="0"
-                        max="1"
-                        step="0.1"
-                        value={kr.confidence}
-                        onChange={(e) => updateKr(kr.id, { confidence: Number(e.target.value) })}
-                        className="w-16 text-sm border border-outline-variant rounded-md px-2 py-1 outline-none focus:border-secondary"
-                      />
-                    </div>
-                  </div>
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={kr.progress || 0}
-                    onChange={(e) => updateKr(kr.id, { progress: Number(e.target.value) })}
-                    className="w-full accent-secondary"
-                  />
-                </div>
+          {krs.length === 0 ? (
+            <EmptyHint example="40 paying clinics by 30 September">Add two to four numbers that would prove you got there.</EmptyHint>
+          ) : (
+            <ul aria-label="Key results" className="flex flex-col gap-3">
+              {krs.map((kr, i) => (
+                <KeyResultRow key={kr.id ?? i} kr={kr} index={i} onChange={(patch) => setAt(i, patch)} onRemove={() => removeAt(i)} />
               ))}
-              {keyResults.length === 0 && (
-                <p className="text-sm text-on-surface-variant px-1">
-                  No key results yet — add your first above.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <aside className="bg-primary text-white rounded-2xl p-6 flex flex-col h-fit sticky top-24">
-            <div className="flex items-center gap-3 mb-6">
-              <div className="w-10 h-10 bg-secondary rounded-xl flex items-center justify-center">
-                <Icon name="bolt" filled className="text-white" />
-              </div>
-              <div>
-                <h3 className="text-sm font-semibold">AI Strategy Advisor</h3>
-                <p className="text-white/50 text-xs">Live</p>
-              </div>
-            </div>
-
-            <div className="bg-white/5 p-4 rounded-xl border border-white/10 mb-4">
-              <p className="text-sm text-white/90 leading-relaxed">{analysis.insight}</p>
-            </div>
-
-            <div className="pt-4 border-t border-white/10">
-              <div className="flex items-center gap-2 mb-3">
-                <Icon name="bar_chart" className="text-secondary-fixed text-[18px]" />
-                <span className="text-xs uppercase tracking-wide text-white/60">
-                  Key Result Progress
-                </span>
-              </div>
-              <div className="flex justify-between items-end h-20 gap-1.5">
-                {keyResults.length === 0 ? (
-                  <p className="text-xs text-white/40">No data yet</p>
-                ) : (
-                  keyResults.map((kr) => (
-                    <div key={kr.id} className="flex-1 flex flex-col items-center gap-1">
-                      <div
-                        className={`w-full rounded-t-sm ${Number(kr.progress || 0) >= 70 ? "bg-secondary" : "bg-white/20"}`}
-                        style={{ height: `${Math.max(4, Number(kr.progress || 0))}%` }}
-                      />
-                    </div>
-                  ))
-                )}
-              </div>
-              <p className="text-xs text-white/50 mt-3">
-                Average progress across {keyResults.length} key result{keyResults.length === 1 ? "" : "s"}:{" "}
-                <span className="font-bold text-white">{analysis.avgProgress}%</span>
-              </p>
-            </div>
-          </aside>
-        </div>
+            </ul>
+          )}
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
