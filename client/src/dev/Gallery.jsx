@@ -13,6 +13,8 @@ import MyWork from "../pages/MyWork";
 import IssueTree from "../pages/IssueTree";
 import BurnRate from "../pages/BurnRate";
 import LeanCanvas from "../pages/LeanCanvas";
+import PricingPackaging from "../pages/PricingPackaging";
+import CompetitiveBenchmarking from "../pages/CompetitiveBenchmarking";
 import MarketSizing from "../pages/MarketSizing";
 import UnitEconomics from "../pages/UnitEconomics";
 import Porter from "../pages/Porter";
@@ -24,7 +26,7 @@ import StakeholderMapping from "../pages/StakeholderMapping";
 import CoreCompetency from "../pages/CoreCompetency";
 import Vrio from "../pages/Vrio";
 
-const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, market_sizing: MarketSizing, unit_economics: UnitEconomics, porter: Porter, porter_five_forces: PorterFiveForces, three_horizons: ThreeHorizons, ge_mckinsey: GeMcKinsey, risk_assessment: RiskAssessment, stakeholder_mapping: StakeholderMapping, core_competency: CoreCompetency, vrio: Vrio };
+const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, pricing_packaging: PricingPackaging, competitive_benchmarking: CompetitiveBenchmarking, market_sizing: MarketSizing, unit_economics: UnitEconomics, porter: Porter, porter_five_forces: PorterFiveForces, three_horizons: ThreeHorizons, ge_mckinsey: GeMcKinsey, risk_assessment: RiskAssessment, stakeholder_mapping: StakeholderMapping, core_competency: CoreCompetency, vrio: Vrio };
 const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
 
 function installMockApi(screen, variant, plan) {
