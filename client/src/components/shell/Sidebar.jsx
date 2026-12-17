@@ -24,8 +24,8 @@ export default function Sidebar({ collapsed, onToggle }) {
       className={`sticky top-0 hidden h-screen flex-col gap-1 border-r border-line bg-bg py-4 md:flex ${collapsed ? "px-2" : "px-3"}`}
     >
       <div className={`flex items-center pb-4 ${collapsed ? "flex-col gap-3" : "justify-between pl-2"}`}>
-        <Link to="/" className="flex items-center gap-2.5 font-extrabold tracking-tight text-ink" aria-label="Principle Pitch home">
-          <span className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[15px] font-extrabold text-white">P</span>
+        <Link to="/" className="flex items-center gap-2.5 font-extrabold tracking-tight text-ink" aria-label={collapsed ? "Principle Pitch home" : undefined}>
+          <span aria-hidden="true" className="grid h-7 w-7 place-items-center rounded-lg bg-accent text-[15px] font-extrabold text-white">P</span>
           {!collapsed && <span>Principle Pitch</span>}
         </Link>
         <button

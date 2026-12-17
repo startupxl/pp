@@ -196,7 +196,7 @@ export default function BurnRate() {
                       <span className="h-2.5 overflow-hidden rounded-md bg-bg-soft" aria-hidden="true">
                         <i className="block h-full rounded-md bg-success" style={{ width: `${Number.isFinite(m.gainMonths) ? Math.max(6, (m.gainMonths / maxGain) * 100) : 100}%` }} />
                       </span>
-                      <span className="mono text-right text-[13px] font-medium text-success">
+                      <span className="mono text-right text-[13px] font-medium text-success-ink">
                         {Number.isFinite(m.gainMonths) ? `+${fmtMonths(m.gainMonths)}` : "No run-out"}
                       </span>
                     </li>

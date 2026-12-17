@@ -19,6 +19,7 @@
   --color-accent-tint: #eef2ff;
   --color-success: #12b76a;
   --color-success-tint: #ecfdf3;
+  --color-success-ink: #067647; /* success as small text: 4.5:1 on white */
   --color-flag: #c8361c;
   --color-flag-tint: #fef3f2;
   --color-warn: #b54708;
@@ -61,6 +62,12 @@
   --color-on-error: #ffffff;
   --color-error-container: #fef3f2;
   --color-on-error-container: #c8361c;
+  --color-primary-fixed: #eef2ff;
+  --color-primary-fixed-dim: #c7d7fe;
+  --color-secondary-fixed: #eef2ff;
+  --color-secondary-fixed-dim: #c7d7fe;
+  --color-on-secondary-fixed: #101828;
+  --color-on-secondary-fixed-variant: #3538cd;
   --color-background: #f9fafb;
   --color-on-background: #101828;
 

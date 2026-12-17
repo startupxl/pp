@@ -206,12 +206,12 @@ export default function Home() {
             <h2 id="goals-heading" className="text-lg font-bold tracking-[-0.01em]">Browse by goal</h2>
             <Link to="/library" className="text-[13px] font-semibold text-accent">Open the library</Link>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {GOALS.map((g) => (
               <Link
                 key={g.key}
                 to={`/library?goal=${g.key}`}
-                className={`${card} flex items-center gap-3 p-3.5 hover:border-line-2`}
+                className={`${card} flex min-w-0 items-center gap-3 p-3.5 hover:border-line-2`}
               >
                 <Icon name={g.icon} className="rounded-lg bg-accent-tint p-2 text-[20px] text-accent" />
                 <span className="min-w-0">

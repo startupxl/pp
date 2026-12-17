@@ -305,9 +305,9 @@ export default function TreeCanvas({
                 onDoubleClick={() => setEditingId(node.id)}
                 onKeyDown={(e) => onNodeKeyDown(e, node)}
                 style={{ left: node.x, top: node.y, width: isRoot ? NODE_W + 10 : NODE_W, minHeight: NODE_H }}
-                className={`absolute select-none rounded-xl bg-bg px-3 py-2.5 text-[13px] leading-snug ${
+                className={`absolute select-none rounded-xl px-3 py-2.5 text-[13px] leading-snug ${
                   isRoot ? "border-[1.5px] border-accent font-semibold shadow-[var(--shadow-card)]" : "border border-line-2 shadow-[0_1px_2px_rgba(16,24,40,.05)]"
-                } ${selected ? `ring-2 ring-accent/30 ${isRoot ? "" : accentClass}` : ""} ${node.status === "ruled" ? "opacity-60" : ""}`}
+                } ${selected ? `ring-2 ring-accent/30 ${isRoot ? "" : accentClass}` : ""} ${node.status === "ruled" ? "border-dashed bg-bg-soft text-ink-2" : "bg-bg"}`}
               >
                 {isRoot && <small className="mono mb-1 block text-[11px] font-medium text-accent">The question</small>}
                 {editingId === node.id ? (

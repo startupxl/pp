@@ -18,7 +18,7 @@ function SaveStatus({ state, onRetry }) {
   }
   const saving = state === "saving";
   return (
-    <span role="status" className={`mono flex items-center gap-1 whitespace-nowrap text-xs ${saving ? "text-ink-3" : "text-success"}`}>
+    <span role="status" className={`mono flex items-center gap-1 whitespace-nowrap text-xs ${saving ? "text-ink-3" : "text-success-ink"}`}>
       <Icon name={saving ? "progress_activity" : "check_circle"} className={`text-[16px] ${saving ? "motion-safe:animate-spin" : ""}`} />
       {saving ? "Saving…" : "Saved"}
     </span>

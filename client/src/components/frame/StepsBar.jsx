@@ -3,7 +3,7 @@ import Icon from "../Icon";
 /** Where you are in the framework. Navigational only: any step can be opened. */
 export default function StepsBar({ steps, currentStep, onStepChange }) {
   return (
-    <nav aria-label="Steps" data-print-hide className="overflow-x-auto border-b border-line bg-bg px-4 md:px-5">
+    <nav aria-label="Steps" data-print-hide className="relative overflow-x-auto border-b border-line bg-bg px-4 md:px-5">
       <ol className="flex min-w-max">
         {steps.map((step, i) => {
           const current = step.key === currentStep;

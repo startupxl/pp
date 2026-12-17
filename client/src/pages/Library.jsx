@@ -27,7 +27,7 @@ function FrameworkCard({ framework, aiIncluded, onStart, onPreview, busy }) {
         </span>
         {!aiIncluded && <span className="rounded-full bg-bg-soft px-2 py-0.5 text-[11px] font-medium text-ink-3">Coach on Pro</span>}
       </div>
-      <h3 className="text-[15px] font-bold tracking-[-0.01em] text-ink">{framework.name}</h3>
+      <h2 className="text-[15px] font-bold tracking-[-0.01em] text-ink">{framework.name}</h2>
       <p className="line-clamp-3 text-[13px] text-ink-2">{whenToUse(framework)}</p>
       <div className="flex gap-2 md:opacity-0 md:transition-opacity md:group-hover:opacity-100 md:group-focus-within:opacity-100">
         <button type="button" className={`${btnPrimary} ${btnSm}`} onClick={onStart} disabled={busy} aria-label={`Start ${framework.name}`}>
