@@ -13,6 +13,7 @@ import MyWork from "../pages/MyWork";
 import IssueTree from "../pages/IssueTree";
 import BurnRate from "../pages/BurnRate";
 import LeanCanvas from "../pages/LeanCanvas";
+import ThreeSixtyFeedback from "../pages/ThreeSixtyFeedback";
 import CapacityPlanning from "../pages/CapacityPlanning";
 import ProjectWorkspace from "../pages/ProjectWorkspace";
 import CriticalPath from "../pages/CriticalPath";
@@ -50,7 +51,7 @@ import Workshop from "../pages/Workshop";
 import Dashboard from "../pages/Dashboard";
 import * as swotFixture from "../fixtures/swot";
 
-const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, capacity_planning: CapacityPlanning, project_workspace: ProjectWorkspace, critical_path: CriticalPath, sprint_planning: SprintPlanning, retrospective: Retrospective, skill_matrix: SkillMatrix, raci: Raci, project_charter: ProjectCharter, product_roadmap: ProductRoadmap, okr: Okr, eisenhower_matrix: EisenhowerMatrix, innovation_sandbox: InnovationSandbox, systems_thinking: SystemsThinking, decision_sir: SirWorkshop, mckinsey_7s: Mckinsey7s, balanced_scorecard: BalancedScorecard, gtm_strategy: GtmStrategy, first_principles: FirstPrinciples, hypothesis: Hypothesis, initiative_workshop: InitiativeWorkshop, strategic_cascade: StrategicCascade, pricing_packaging: PricingPackaging, competitive_benchmarking: CompetitiveBenchmarking, market_sizing: MarketSizing, unit_economics: UnitEconomics, porter: Porter, porter_five_forces: PorterFiveForces, three_horizons: ThreeHorizons, ge_mckinsey: GeMcKinsey, risk_assessment: RiskAssessment, stakeholder_mapping: StakeholderMapping, core_competency: CoreCompetency, vrio: Vrio, swot: Workshop, swot_results: Dashboard };
+const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, three_sixty_feedback: ThreeSixtyFeedback, capacity_planning: CapacityPlanning, project_workspace: ProjectWorkspace, critical_path: CriticalPath, sprint_planning: SprintPlanning, retrospective: Retrospective, skill_matrix: SkillMatrix, raci: Raci, project_charter: ProjectCharter, product_roadmap: ProductRoadmap, okr: Okr, eisenhower_matrix: EisenhowerMatrix, innovation_sandbox: InnovationSandbox, systems_thinking: SystemsThinking, decision_sir: SirWorkshop, mckinsey_7s: Mckinsey7s, balanced_scorecard: BalancedScorecard, gtm_strategy: GtmStrategy, first_principles: FirstPrinciples, hypothesis: Hypothesis, initiative_workshop: InitiativeWorkshop, strategic_cascade: StrategicCascade, pricing_packaging: PricingPackaging, competitive_benchmarking: CompetitiveBenchmarking, market_sizing: MarketSizing, unit_economics: UnitEconomics, porter: Porter, porter_five_forces: PorterFiveForces, three_horizons: ThreeHorizons, ge_mckinsey: GeMcKinsey, risk_assessment: RiskAssessment, stakeholder_mapping: StakeholderMapping, core_competency: CoreCompetency, vrio: Vrio, swot: Workshop, swot_results: Dashboard };
 const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
 
 function installMockApi(screen, variant, plan) {
