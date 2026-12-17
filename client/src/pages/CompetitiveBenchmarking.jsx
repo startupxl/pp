@@ -1,344 +1,145 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint, Stat } from "../components/blocks";
+import { btnPrimary, card } from "../components/ui";
+import { analyzeBenchmark, defaultBenchmark, leaderFor, scoreFor } from "./competitiveBenchmarking/model";
 
-function defaultData() {
-  return {
-    us: "Us",
-    competitors: [
-      { id: "comp1", name: "Competitor A" },
-      { id: "comp2", name: "Competitor B" },
-    ],
-    axes: [
-      { id: "pricing", label: "Pricing" },
-      { id: "speed", label: "Speed" },
-      { id: "depth", label: "Depth" },
-      { id: "security", label: "Security" },
-      { id: "support", label: "Support" },
-      { id: "ux", label: "UX" },
-    ],
-    scores: {},
-    features: [],
-  };
-}
-
-function scoreFor(scores, axisId, key) {
-  return Number(scores?.[axisId]?.[key] ?? 3);
-}
-
-// Deterministic heuristic — no external LLM call.
-function analyzeBenchmark(data) {
-  const { axes, scores, competitors, features } = data;
-  if (axes.length === 0) {
-    return { hasContent: false, summary: "Add axes and score yourself vs. competitors to see the gap analysis." };
-  }
-  const deltas = axes.map((axis) => {
-    const us = scoreFor(scores, axis.id, "us");
-    const competitorScores = competitors.map((c) => scoreFor(scores, axis.id, c.id));
-    const avgCompetitor = competitorScores.length
-      ? competitorScores.reduce((a, b) => a + b, 0) / competitorScores.length
-      : 0;
-    return { axis, us, avgCompetitor, delta: us - avgCompetitor };
-  });
-  const biggestLead = [...deltas].sort((a, b) => b.delta - a.delta)[0];
-  const biggestGap = [...deltas].sort((a, b) => a.delta - b.delta)[0];
-  const avgDelta = deltas.reduce((s, d) => s + d.delta, 0) / deltas.length;
-
-  let summary;
-  if (biggestLead && biggestLead.delta > 0.5) {
-    summary = `Your strongest lead is "${biggestLead.axis.label}" (+${biggestLead.delta.toFixed(1)} vs. competitor average) — lean on this in sales positioning.`;
-  } else {
-    summary = "No axis currently shows a clear lead over competitor average — differentiation strategy needs sharpening.";
-  }
-  if (biggestGap && biggestGap.delta < -0.3) {
-    summary += ` Watch "${biggestGap.axis.label}" — you're trailing by ${Math.abs(biggestGap.delta).toFixed(1)} points there.`;
-  }
-
-  const featureLeads = features.filter((f) => f.tier === "leader").length;
-  const featureGaps = features.filter((f) => f.tier === "gap").length;
-
-  return {
-    hasContent: true,
-    summary,
-    avgDelta: Math.round(avgDelta * 10) / 10,
-    biggestLead,
-    biggestGap,
-    featureLeads,
-    featureGaps,
-  };
-}
-
-const TIER_META = {
-  leader: { label: "Leading", cls: "text-secondary", icon: "check_circle", fill: true },
-  parity: { label: "Parity", cls: "text-on-surface-variant", icon: "check_circle", fill: false },
-  gap: { label: "Behind", cls: "text-error", icon: "cancel", fill: false },
+const defaults = (stored) => ({ ...defaultBenchmark(), ...stored });
+const TIER = {
+  leader: { label: "You lead", tone: "bg-success-tint text-success-ink" },
+  parity: { label: "On par", tone: "bg-bg-soft text-ink-2" },
+  gap: { label: "Behind", tone: "bg-flag-tint text-flag" },
 };
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
 export default function CompetitiveBenchmarking() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newCompetitor, setNewCompetitor] = useState("");
-  const [newFeature, setNewFeature] = useState({ name: "", ourNote: "", tier: "parity" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const [rival, setRival] = useState("");
+  const [feat, setFeat] = useState({ name: "", ourNote: "", tier: "parity" });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="competitive_benchmarking" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
-
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading competitive benchmarking…</div>
-      </Layout>
-    );
-  }
-
-  const { us, competitors, axes, scores, features } = doc.data;
-  const analysis = analyzeBenchmark(doc.data);
-
-  function setScore(axisId, key, value) {
-    updateData({
-      scores: { ...scores, [axisId]: { ...(scores[axisId] || {}), [key]: Number(value) } },
-    });
-  }
-
-  function addCompetitor() {
-    if (!newCompetitor.trim()) return;
-    updateData({ competitors: [...competitors, { id: `comp${Date.now()}`, name: newCompetitor.trim() }] });
-    setNewCompetitor("");
-  }
-
-  function removeCompetitor(cid) {
-    updateData({ competitors: competitors.filter((c) => c.id !== cid) });
-  }
-
-  function addFeature() {
-    if (!newFeature.name.trim()) return;
-    updateData({
-      features: [
-        ...features,
-        { id: `feat${Date.now()}`, name: newFeature.name.trim(), ourNote: newFeature.ourNote.trim(), tier: newFeature.tier },
-      ],
-    });
-    setNewFeature({ name: "", ourNote: "", tier: "parity" });
-  }
-
-  function removeFeature(fid) {
-    updateData({ features: features.filter((f) => f.id !== fid) });
-  }
+  const axes = Array.isArray(data.axes) ? data.axes : [];
+  const competitors = Array.isArray(data.competitors) ? data.competitors : [];
+  const features = Array.isArray(data.features) ? data.features : [];
+  const scores = data.scores && typeof data.scores === "object" ? data.scores : {};
+  const usName = data.us || "Us";
+  const a = analyzeBenchmark(data);
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setScore = (axisId, key, v) => update((d) => ({ ...d, scores: { ...(d.scores || {}), [axisId]: { ...(d.scores?.[axisId] || {}), [key]: v } } }));
+  const columns = [{ key: "us", name: usName }, ...competitors.map((c, i) => ({ key: c.id, name: c.name, index: i }))];
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Competitive Benchmarking</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+    <FrameworkFrame tool="competitive_benchmarking" title={title} saveState={saveState} onRename={rename} onRetry={retry} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+          <AnswerCard label="Areas you lead" value={`${a.leads} of ${axes.length}`} sub={a.summary} className="sm:col-span-2 xl:col-span-1" />
+          <Stat label="Biggest gap" value={a.hasContent && a.biggestGap.delta < 0 ? a.biggestGap.axis.label : "None"} sub={a.hasContent && a.biggestGap.delta < 0 ? `${Math.abs(a.biggestGap.delta).toFixed(1)} points behind the average` : "You're level or ahead everywhere"} />
+          <Stat label="Features" value={`${a.featureLeads || 0} ahead, ${a.featureGaps || 0} behind`} sub={`of ${features.length} compared`} />
         </div>
-        <p className="text-on-surface-variant max-w-2xl mb-8">
-          Score yourself against competitors across strategic axes, then track feature-by-feature
-          parity and gaps.
-        </p>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-8">
-          <div className="flex flex-col gap-8">
-            {/* Advantage Matrix */}
-            <div className="bg-white rounded-xl p-8 border border-outline-variant shadow-sm">
-              <div className="flex justify-between items-center mb-6">
-                <div>
-                  <h3 className="text-lg font-bold text-primary">Advantage Matrix</h3>
-                  <p className="text-xs text-on-surface-variant">
-                    Score {us} vs. each competitor per axis (0-5)
-                  </p>
-                </div>
-                <Icon name="analytics" className="text-secondary" />
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="text-left border-b border-outline-variant">
-                      <th className="py-2 pr-4">Axis</th>
-                      <th className="py-2 px-3 text-secondary">{us}</th>
-                      {competitors.map((c) => (
-                        <th key={c.id} className="py-2 px-3 text-on-surface-variant">
-                          {c.name}
-                        </th>
+        <section aria-labelledby="cb-scores" className={`${card} min-w-0 p-4`}>
+          <h2 id="cb-scores" className="mb-1 text-[15px] font-semibold text-ink">Scores, 1 to 5</h2>
+          <p className="mb-3 text-[13px] text-ink-3">Score each area as buyers would. The top score in each row is highlighted.</p>
+          <div className="relative -mx-4 overflow-x-auto px-4">
+            <table className="w-full min-w-[480px] border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-line text-left text-xs text-ink-3">
+                  <th scope="col" className="py-2 pr-2 font-medium">Area</th>
+                  {columns.map((c) => (
+                    <th key={c.index ?? "us"} scope="col" className={`px-1 py-2 text-center font-medium ${c.key === "us" ? "text-accent" : ""}`}>
+                      <span className="inline-flex items-center gap-1">
+                        {c.name}
+                        {c.key !== "us" && (
+                          <button type="button" aria-label={`Remove ${c.name}`} onClick={() => set({ competitors: competitors.filter((_, j) => j !== c.index) })} className="text-ink-3 hover:text-flag">
+                            <Icon name="close" className="text-[14px]" />
+                          </button>
+                        )}
+                      </span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {axes.map((axis) => {
+                  const lead = leaderFor({ ...data, competitors, scores }, axis.id);
+                  return (
+                    <tr key={axis.id} className="border-b border-line last:border-0">
+                      <th scope="row" className="py-2 pr-2 text-left font-medium text-ink">{axis.label}</th>
+                      {columns.map((c) => (
+                        <td key={c.key} className="px-1 py-1.5 text-center">
+                          <select
+                            aria-label={`${axis.label}, ${c.name}`}
+                            value={scoreFor(scores, axis.id, c.key)}
+                            onChange={(e) => setScore(axis.id, c.key, Number(e.target.value))}
+                            className={`mono rounded-[8px] border px-2 py-1 text-sm ${lead === c.key ? (c.key === "us" ? "border-success bg-success-tint font-bold text-success-ink" : "border-ink bg-bg-soft font-bold text-ink") : "border-line-2 bg-bg text-ink-2"}`}
+                          >
+                            {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                          </select>
+                        </td>
                       ))}
                     </tr>
-                  </thead>
-                  <tbody>
-                    {axes.map((axis) => (
-                      <tr key={axis.id} className="border-b border-outline-variant/50">
-                        <td className="py-3 pr-4 font-medium">{axis.label}</td>
-                        <td className="py-3 px-3">
-                          <input
-                            type="number"
-                            min="0"
-                            max="5"
-                            step="0.5"
-                            value={scoreFor(scores, axis.id, "us")}
-                            onChange={(e) => setScore(axis.id, "us", e.target.value)}
-                            className="w-16 border border-outline-variant rounded px-2 py-1 text-center"
-                          />
-                        </td>
-                        {competitors.map((c) => (
-                          <td key={c.id} className="py-3 px-3">
-                            <input
-                              type="number"
-                              min="0"
-                              max="5"
-                              step="0.5"
-                              value={scoreFor(scores, axis.id, c.id)}
-                              onChange={(e) => setScore(axis.id, c.id, e.target.value)}
-                              className="w-16 border border-outline-variant rounded px-2 py-1 text-center"
-                            />
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              <div className="mt-4 flex gap-2 items-center">
-                <input
-                  value={newCompetitor}
-                  onChange={(e) => setNewCompetitor(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && addCompetitor()}
-                  placeholder="Add competitor name"
-                  className="text-sm border border-outline-variant rounded-md px-3 py-2 outline-none focus:border-secondary flex-1 max-w-xs"
-                />
-                <button onClick={addCompetitor} className="px-3 py-2 bg-secondary text-white rounded-md text-sm font-semibold">
-                  Add Competitor
-                </button>
-                {competitors.map((c) => (
-                  <button
-                    key={c.id}
-                    onClick={() => removeCompetitor(c.id)}
-                    className="text-xs text-on-surface-variant hover:text-error flex items-center gap-1"
-                    title={`Remove ${c.name}`}
-                  >
-                    <Icon name="close" className="text-[14px]" /> {c.name}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Feature Matrix */}
-            <div className="bg-white rounded-xl p-8 border border-outline-variant shadow-sm">
-              <h3 className="text-lg font-bold text-primary mb-5">Feature-by-Feature Matrix</h3>
-              <div className="space-y-3 mb-5">
-                {features.map((f) => {
-                  const meta = TIER_META[f.tier];
-                  return (
-                    <div key={f.id} className="flex items-center justify-between p-3 rounded-lg border border-outline-variant group">
-                      <div>
-                        <p className="font-medium text-sm">{f.name}</p>
-                        {f.ourNote && <p className="text-xs text-on-surface-variant">{f.ourNote}</p>}
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <span className={`flex items-center gap-1 text-sm font-semibold ${meta.cls}`}>
-                          <Icon name={meta.icon} className="text-[18px]" filled={meta.fill} />
-                          {meta.label}
-                        </span>
-                        <button onClick={() => removeFeature(f.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error">
-                          <Icon name="close" className="text-[16px]" />
-                        </button>
-                      </div>
-                    </div>
                   );
                 })}
-                {features.length === 0 && <p className="text-sm text-on-surface-variant">No features tracked yet.</p>}
-              </div>
-              <div className="flex flex-col md:flex-row gap-2">
-                <input
-                  value={newFeature.name}
-                  onChange={(e) => setNewFeature((v) => ({ ...v, name: e.target.value }))}
-                  placeholder="Feature name"
-                  className="flex-1 text-sm border border-outline-variant rounded-md px-3 py-2 outline-none focus:border-secondary"
-                />
-                <input
-                  value={newFeature.ourNote}
-                  onChange={(e) => setNewFeature((v) => ({ ...v, ourNote: e.target.value }))}
-                  placeholder="Our differentiator (optional)"
-                  className="flex-1 text-sm border border-outline-variant rounded-md px-3 py-2 outline-none focus:border-secondary"
-                />
-                <select
-                  value={newFeature.tier}
-                  onChange={(e) => setNewFeature((v) => ({ ...v, tier: e.target.value }))}
-                  className="text-sm border border-outline-variant rounded-md px-3 py-2 outline-none focus:border-secondary"
-                >
-                  <option value="leader">Leading</option>
-                  <option value="parity">Parity</option>
-                  <option value="gap">Behind</option>
-                </select>
-                <button onClick={addFeature} className="px-4 py-2 bg-primary text-white rounded-md text-sm font-semibold">
-                  Add
-                </button>
-              </div>
-            </div>
+              </tbody>
+            </table>
           </div>
+          <form
+            aria-label="Add a competitor"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!rival.trim()) return;
+              set({ competitors: [...competitors, { id: `comp${Date.now()}`, name: rival.trim() }] });
+              setRival("");
+            }}
+            className="mt-3 flex flex-wrap gap-2"
+          >
+            <input aria-label="Competitor name" placeholder="Add a competitor" value={rival} onChange={(e) => setRival(e.target.value)} className={`${field} flex-[1_1_200px]`} />
+            <button type="submit" className={btnPrimary}>Add</button>
+          </form>
+        </section>
 
-          <aside className="bg-white border border-outline-variant rounded-xl p-6 flex flex-col h-fit sticky top-24">
-            <div className="flex items-center gap-2 mb-5">
-              <Icon name="auto_awesome" className="text-secondary" filled />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-primary">Differentiation Strategy</h3>
-            </div>
-            <div className="p-4 bg-surface-container rounded-xl border border-secondary-container mb-4">
-              <p className="text-sm text-on-surface">{analysis.summary}</p>
-            </div>
-            {analysis.hasContent && (
-              <div className="grid grid-cols-2 gap-3">
-                <div className="p-3 bg-surface-container-low rounded-lg text-center">
-                  <p className="text-xs text-on-surface-variant uppercase">Avg Delta</p>
-                  <p className={`text-lg font-bold ${analysis.avgDelta >= 0 ? "text-secondary" : "text-error"}`}>
-                    {analysis.avgDelta >= 0 ? "+" : ""}
-                    {analysis.avgDelta}
-                  </p>
+        <section aria-labelledby="cb-feat" className={`${card} p-4`}>
+          <h2 id="cb-feat" className="mb-3 text-[15px] font-semibold text-ink">Feature comparison</h2>
+          {features.length === 0 && <EmptyHint example="“Offline mode: we lead”" className="mb-3">Add a feature buyers ask about and say where you stand.</EmptyHint>}
+          <ul className="flex flex-col gap-2">
+            {features.map((f, i) => (
+              <li key={i} className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line px-3 py-2">
+                <div className="min-w-0 flex-[1_1_200px]">
+                  <p className="text-sm font-semibold text-ink">{f.name}</p>
+                  {f.ourNote && <p className="text-xs text-ink-3">{f.ourNote}</p>}
                 </div>
-                <div className="p-3 bg-surface-container-low rounded-lg text-center">
-                  <p className="text-xs text-on-surface-variant uppercase">Feature Gaps</p>
-                  <p className="text-lg font-bold text-error">{analysis.featureGaps}</p>
-                </div>
-              </div>
-            )}
-          </aside>
-        </div>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${(TIER[f.tier] || TIER.parity).tone}`}>{(TIER[f.tier] || TIER.parity).label}</span>
+                <button type="button" aria-label={`Remove ${f.name || "feature"}`} onClick={() => set({ features: features.filter((_, j) => j !== i) })} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                  <Icon name="close" className="text-[17px]" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <form
+            aria-label="Add a feature"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!feat.name.trim()) return;
+              set({ features: [...features, { id: `feat${Date.now()}`, name: feat.name.trim(), ourNote: feat.ourNote.trim(), tier: feat.tier }] });
+              setFeat({ name: "", ourNote: "", tier: "parity" });
+            }}
+            className="mt-3 flex flex-wrap gap-2"
+          >
+            <input aria-label="Feature name" placeholder="Feature" value={feat.name} onChange={(e) => setFeat((v) => ({ ...v, name: e.target.value }))} className={`${field} flex-[2_1_160px]`} />
+            <input aria-label="Feature note" placeholder="Note (optional)" value={feat.ourNote} onChange={(e) => setFeat((v) => ({ ...v, ourNote: e.target.value }))} className={`${field} flex-[2_1_160px]`} />
+            <select aria-label="Where you stand" value={feat.tier} onChange={(e) => setFeat((v) => ({ ...v, tier: e.target.value }))} className={`${field} flex-[1_1_120px]`}>
+              {Object.entries(TIER).map(([k, t]) => <option key={k} value={k}>{t.label}</option>)}
+            </select>
+            <button type="submit" className={btnPrimary}>Add feature</button>
+          </form>
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

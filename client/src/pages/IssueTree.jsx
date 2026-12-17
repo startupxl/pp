@@ -44,7 +44,7 @@ export function treeSteps(nodes) {
   ];
 }
 
-const COACH_ACTIONS = [{ type: "add_branch", label: "Add as a branch" }];
+const COACH_ACTIONS = [{ type: "add_branch", label: "Add as a branch", payload: '{"text": "the branch", "parentText": "exact text of the branch it goes under, or leave out for the top"}' }];
 
 const withRoot = (data) => ({ ...data, nodes: Array.isArray(data?.nodes) && data.nodes.length ? data.nodes : [ROOT] });
 
@@ -77,9 +77,9 @@ export default function IssueTree() {
   }
 
   function applySuggestion(s) {
-    if (s.action?.type !== "add_branch") return;
+    if (s.action?.type !== "add_branch") return false;
     const text = String(s.action.payload?.text || s.title || "").trim();
-    if (!text) return;
+    if (!text) return false;
     update((d) => {
       const root = d.nodes.find((n) => !n.parentId);
       const wanted = String(s.action.payload?.parentText || "").trim().toLowerCase();
@@ -92,6 +92,7 @@ export default function IssueTree() {
         nodes: [...d.nodes, { id: `n${Date.now()}`, text, parentId: parent.id, x: px + 260, y: py + siblings.length * 110 }],
       };
     });
+    return true;
   }
 
   const statusButtons = selected?.parentId ? (

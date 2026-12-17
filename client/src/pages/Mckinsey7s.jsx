@@ -1,189 +1,124 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, Stat } from "../components/blocks";
+import { card } from "../components/ui";
+import { ELEMENTS, analyze7s, elementsFor, sample7s } from "./mckinsey7s/model";
 
-const ELEMENTS = [
-  { key: "strategy", label: "Strategy", icon: "map", hard: true },
-  { key: "structure", label: "Structure", icon: "account_tree", hard: true },
-  { key: "systems", label: "Systems", icon: "settings_input_component", hard: true },
-  { key: "shared_values", label: "Shared Values", icon: "diversity_3", hard: false, core: true },
-  { key: "style", label: "Style", icon: "palette", hard: false },
-  { key: "staff", label: "Staff", icon: "groups", hard: false },
-  { key: "skills", label: "Skills", icon: "bolt", hard: false },
-];
-
-function defaultData() {
-  return {
-    elements: ELEMENTS.map((e) => ({ key: e.key, assessment: "", complete: false })),
-  };
-}
-
-// Deterministic heuristic — no external LLM call.
-function analyze7s(data) {
-  const elements = data.elements || [];
-  const completeCount = elements.filter((e) => e.complete).length;
-  const harmony = elements.length ? Math.round((completeCount / elements.length) * 100) : 0;
-  const hardComplete = elements.filter((e) => ELEMENTS.find((m) => m.key === e.key)?.hard && e.complete).length;
-  const softComplete = elements.filter((e) => !ELEMENTS.find((m) => m.key === e.key)?.hard && e.complete).length;
-  const gaps = elements.filter((e) => !e.complete).map((e) => ELEMENTS.find((m) => m.key === e.key)?.label);
-  let tier = "Fragmented";
-  if (harmony >= 85) tier = "Fully Aligned";
-  else if (harmony >= 50) tier = "Emerging Alignment";
-  return { harmony, hardComplete, softComplete, gaps, tier };
-}
+const defaults = (stored) => ({ ...sample7s(), ...stored });
+const COACH_ACTIONS = [{ type: "set_assessment", label: "Add to this element", payload: `{"element": one of ${JSON.stringify(ELEMENTS.map((e) => e.key))}, "text": "the text to add"}` }];
+// Six around the centre, clockwise from the top; shared values in the middle.
+const RING = ["strategy", "structure", "systems", "style", "staff", "skills"];
+const pos = (i) => {
+  const a = (i / 6) * 2 * Math.PI - Math.PI / 2;
+  return { left: `${50 + Math.cos(a) * 36}%`, top: `${50 + Math.sin(a) * 36}%` };
+};
 
 export default function Mckinsey7s() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [activeKey, setActiveKey] = useState(null);
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const [active, setActive] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="mckinsey_7s" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const list = elementsFor(data);
+  const a = analyze7s(data);
+  const selected = list.find((e) => e.key === active) || list.find((e) => !e.complete) || list[0];
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
+  function setElement(key, patch) {
+    setActive(key); // keep the editor on this element after it's marked assessed
+    update((d) => {
+      const stored = Array.isArray(d.elements) ? d.elements : [];
+      const i = stored.findIndex((e) => e?.key === key);
+      const elements = i >= 0 ? stored.map((e, j) => (j === i ? { ...e, ...patch } : e)) : [...stored, { key, assessment: "", complete: false, ...patch }];
+      return { ...d, elements };
     });
   }
 
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
+  function applySuggestion(s) {
+    const { element, text } = s.action?.payload || {};
+    const t = String(text || "").trim();
+    const el = list.find((e) => e.key === element);
+    if (s.action?.type !== "set_assessment" || !el || !t) return false;
+    setElement(el.key, { assessment: el.assessment ? `${el.assessment}\n${t}` : t });
+    return true;
   }
 
-  if (!doc) {
+  function Node({ e, style, centre }) {
+    const on = selected.key === e.key;
     return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading McKinsey 7S workshop…</div>
-      </Layout>
+      <button
+        type="button"
+        aria-pressed={on}
+        onClick={() => setActive(e.key)}
+        style={style}
+        className={`absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center gap-0.5 rounded-full border-2 text-center text-[11px] font-semibold leading-tight shadow-[var(--shadow-card)] sm:text-xs ${
+          centre ? "h-[30%] w-[30%]" : "h-[24%] w-[24%]"
+        } ${on ? "border-accent ring-4 ring-accent-tint" : "border-transparent"} ${e.complete ? "bg-ink text-white" : "bg-bg text-ink ring-1 ring-line-2"}`}
+      >
+        <Icon name={e.complete ? "check" : e.icon} className="text-[18px]" />
+        {e.label}
+        <span className="sr-only">{e.complete ? ", assessed" : ", not assessed yet"}</span>
+      </button>
     );
   }
 
-  const data = doc.data;
-  const analysis = analyze7s(data);
-  const active = activeKey ? data.elements.find((e) => e.key === activeKey) : null;
-  const activeMeta = activeKey ? ELEMENTS.find((e) => e.key === activeKey) : null;
-
-  function updateElement(key, patch) {
-    updateData({ elements: data.elements.map((e) => (e.key === key ? { ...e, ...patch } : e)) });
-  }
+  const centre = list.find((e) => e.key === "shared_values");
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">McKinsey 7S Workshop</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
+    <FrameworkFrame tool="mckinsey_7s" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+          <AnswerCard label="Assessed" value={`${a.complete} of 7`} sub={a.gaps.length ? `${a.tier}. Still to assess: ${a.gaps.join(", ").toLowerCase()}.` : `${a.tier}. All seven assessed.`} className="sm:col-span-2 xl:col-span-1" />
+          <Stat label="Hard elements" value={`${a.hardComplete} of 3`} sub="strategy, structure, systems" />
+          <Stat label="Soft elements" value={`${a.softComplete} of 4`} sub="shared values, style, staff, skills" />
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
+          <section aria-labelledby="s7-map" className={`${card} p-4`}>
+            <h2 id="s7-map" className="mb-1 text-[15px] font-semibold text-ink">The seven elements</h2>
+            <p className="mb-2 text-[13px] text-ink-3">Select one to assess it. Dark means assessed.</p>
+            <div className="relative mx-auto aspect-square w-full max-w-[380px]">
+              <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full" aria-hidden="true">
+                {RING.map((k, i) => {
+                  const p = { x: 50 + Math.cos((i / 6) * 2 * Math.PI - Math.PI / 2) * 36, y: 50 + Math.sin((i / 6) * 2 * Math.PI - Math.PI / 2) * 36 };
+                  return RING.slice(i + 1).map((_, j) => {
+                    const q = { x: 50 + Math.cos(((i + j + 1) / 6) * 2 * Math.PI - Math.PI / 2) * 36, y: 50 + Math.sin(((i + j + 1) / 6) * 2 * Math.PI - Math.PI / 2) * 36 };
+                    return <line key={`${k}-${j}`} x1={p.x} y1={p.y} x2={q.x} y2={q.y} stroke="var(--color-line)" strokeWidth="0.4" />;
+                  }).concat(<line key={`${k}-c`} x1={p.x} y1={p.y} x2="50" y2="50" stroke="var(--color-line-2)" strokeWidth="0.5" />);
+                })}
+              </svg>
+              {RING.map((k, i) => <Node key={k} e={list.find((e) => e.key === k)} style={pos(i)} />)}
+              <Node e={centre} style={{ left: "50%", top: "50%" }} centre />
+            </div>
+          </section>
+
+          <section aria-labelledby="s7-edit" className={`${card} flex flex-col gap-3 p-4`}>
+            <div className="flex items-start gap-2">
+              <Icon name={selected.icon} className="mt-0.5 text-[20px] text-accent" />
+              <div className="min-w-0 flex-1">
+                <h2 id="s7-edit" className="text-[15px] font-semibold text-ink">{selected.label} <span className="text-[13px] font-normal text-ink-3">{selected.hard ? "hard element" : "soft element"}</span></h2>
+                <p className="text-[13px] text-ink-3">{selected.question}</p>
+              </div>
+            </div>
+            <textarea
+              aria-label={`How ${selected.label.toLowerCase()} work today`}
+              value={selected.assessment}
+              onChange={(e) => setElement(selected.key, { assessment: e.target.value })}
+              rows={8}
+              placeholder="Describe how it works today, not the ideal. Note where it pulls against another element."
+              className="w-full resize-y rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
             />
-          </div>
-          <div className="flex items-center gap-4">
-            <div className="text-right">
-              <div className="text-xs uppercase text-on-surface-variant">Harmony Score</div>
-              <div className="text-2xl font-bold text-secondary">{analysis.harmony}%</div>
-            </div>
-            <span className="text-sm text-on-surface-variant">{saveState}</span>
-          </div>
-        </div>
-        <p className="text-on-surface-variant mb-6 max-w-2xl">{analysis.tier} — {analysis.gaps.length ? `${analysis.gaps.length} element(s) still need review: ${analysis.gaps.join(", ")}.` : "All elements have been reviewed."}</p>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-white rounded-3xl border border-outline-variant shadow-sm p-6">
-            <div className="grid grid-cols-3 gap-4">
-              {ELEMENTS.map((meta) => {
-                const el = data.elements.find((e) => e.key === meta.key);
-                const isActive = activeKey === meta.key;
-                return (
-                  <button
-                    key={meta.key}
-                    onClick={() => setActiveKey(meta.key)}
-                    className={`aspect-square rounded-full flex flex-col items-center justify-center gap-2 border-2 transition-all ${
-                      meta.core
-                        ? "bg-primary text-white border-primary"
-                        : el?.complete
-                        ? "bg-secondary-container/30 border-secondary text-secondary"
-                        : "bg-white border-outline-variant text-primary hover:border-secondary"
-                    } ${isActive ? "scale-105 shadow-lg" : ""}`}
-                  >
-                    <Icon name={meta.icon} className="text-2xl" />
-                    <span className="text-xs font-semibold">{meta.label}</span>
-                    {el?.complete && <Icon name="check_circle" className="text-[14px]" filled />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 bg-white rounded-3xl border border-outline-variant shadow-sm p-6">
-            {!active ? (
-              <div className="h-full flex flex-col items-center justify-center text-center py-16">
-                <div className="w-16 h-16 bg-surface-container rounded-full flex items-center justify-center mb-4">
-                  <Icon name="touch_app" className="text-3xl text-on-surface-variant" />
-                </div>
-                <h3 className="font-bold text-primary mb-1">Diagnostic Mode</h3>
-                <p className="text-sm text-on-surface-variant max-w-xs">Select an element from the 7S web to begin the alignment audit.</p>
-              </div>
-            ) : (
-              <div>
-                <div className="flex items-center gap-3 mb-4">
-                  <div className="w-12 h-12 bg-secondary/10 rounded-xl flex items-center justify-center">
-                    <Icon name={activeMeta.icon} className="text-secondary text-2xl" />
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-primary">{activeMeta.label}</h3>
-                    <p className="text-xs text-secondary">{activeMeta.hard ? "Hard Element" : "Soft Element"}</p>
-                  </div>
-                </div>
-                <label className="block text-xs font-semibold text-on-surface-variant mb-2">Current State Assessment</label>
-                <textarea
-                  value={active.assessment}
-                  onChange={(e) => updateElement(active.key, { assessment: e.target.value })}
-                  className="w-full h-28 p-3 bg-surface-container-lowest border border-outline-variant rounded-xl text-sm outline-none focus:border-secondary resize-none mb-4"
-                  placeholder={`Describe the current ${activeMeta.label.toLowerCase()}...`}
-                />
-                <button
-                  onClick={() => updateElement(active.key, { complete: !active.complete })}
-                  className={`w-full py-3 rounded-xl font-semibold text-sm transition-all ${
-                    active.complete ? "bg-secondary-container text-on-secondary-container" : "bg-primary text-white hover:opacity-90"
-                  }`}
-                >
-                  {active.complete ? "Marked Complete ✓" : "Mark as Complete & Update Harmony"}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="mt-6 bg-secondary-container/10 border border-secondary/10 rounded-2xl p-6 flex items-center gap-3">
-          <Icon name="lightbulb" className="text-secondary" />
-          <p className="text-sm text-on-surface-variant">
-            Hard elements reviewed: <strong className="text-primary">{analysis.hardComplete}/3</strong> · Soft elements reviewed: <strong className="text-primary">{analysis.softComplete}/4</strong>. Strong alignment on Shared Values tends to reduce operational friction the most.
-          </p>
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input type="checkbox" checked={selected.complete} onChange={(e) => setElement(selected.key, { complete: e.target.checked })} className="h-4 w-4 accent-[var(--color-accent)]" />
+              Assessed
+            </label>
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

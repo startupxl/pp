@@ -1,273 +1,127 @@
-import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import { useState } from "react";
+import { Link, useNavigate, useParams } from "react-router-dom";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import AIAssistPanel from "../components/AIAssistPanel";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { btn, btnPrimary, card } from "../components/ui";
 import { api } from "../api";
+import SwotGrid from "./swot/SwotGrid";
 
-const STEPS = [
-  { key: "context", label: "Context" },
-  { key: "analysis", label: "Analysis" },
-  { key: "strategy", label: "Strategy" },
-];
+// Only the context is the user's working data; stage, committed and the analysis
+// belong to the server, so autosave sends nothing but contextText.
+const defaults = (stored) => ({ contextText: typeof stored.contextText === "string" ? stored.contextText : "" });
 
-const QUADRANTS = [
-  {
-    key: "strengths",
-    label: "Strengths",
-    kind: "Internal",
-    icon: "trending_up",
-    iconColor: "text-emerald-600",
-    bg: "bg-emerald-50",
-    itemIcon: "check_circle",
-  },
-  {
-    key: "weaknesses",
-    label: "Weaknesses",
-    kind: "Internal",
-    icon: "trending_down",
-    iconColor: "text-red-600",
-    bg: "bg-red-50",
-    itemIcon: "warning",
-  },
-  {
-    key: "opportunities",
-    label: "Opportunities",
-    kind: "External",
-    icon: "rocket_launch",
-    iconColor: "text-on-surface",
-    bg: "bg-surface-container",
-    itemIcon: "add_circle",
-  },
-  {
-    key: "threats",
-    label: "Threats",
-    kind: "External",
-    icon: "cancel",
-    iconColor: "text-on-surface",
-    bg: "bg-surface-container",
-    itemIcon: "cancel",
-  },
-];
+export function swotSteps(session, analysis) {
+  return [
+    { key: "context", label: "Context", done: Boolean(String(session?.contextText || "").trim()) },
+    { key: "analysis", label: "Analysis", done: Boolean(analysis) },
+    { key: "strategy", label: "Strategy", done: Boolean(session?.committed) },
+  ];
+}
 
 export default function Workshop() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [session, setSession] = useState(null);
-  const [contextText, setContextText] = useState("");
-  const [analysis, setAnalysis] = useState(null);
-  const [generating, setGenerating] = useState(false);
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, doc, data, title, saveState, update, rename, retry } = useFrameworkDoc({ source: "session", id, defaults });
+  const [live, setLive] = useState(null); // session as the last generate/commit returned it
+  const [result, setResult] = useState(undefined);
+  const [busy, setBusy] = useState(null);
+  const [failed, setFailed] = useState("");
 
-  useEffect(() => {
-    api.getSession(id).then((s) => {
-      setSession(s);
-      setContextText(s.contextText || "");
-      setAnalysis(s.analysis);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="swot" loading={loading} />;
 
-  function onChangeText(value) {
-    setContextText(value);
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateSession(id, { contextText: value });
-      setSaveState("Saved");
-    }, 600);
-  }
+  const session = { ...doc, ...live, contextText: data.contextText };
+  const analysis = result !== undefined ? result : doc?.analysis || null;
+  const stage = session.stage || "context";
+  const context = data.contextText;
 
   async function generate() {
-    setGenerating(true);
+    setBusy("generate");
+    setFailed("");
     try {
-      const res = await api.generateAnalysis(id, contextText);
-      setSession(res.session);
-      setAnalysis(res.analysis);
+      const res = await api.generateAnalysis(id, context);
+      setLive(res.session || null);
+      setResult(res.analysis || null);
+    } catch {
+      setFailed("The analysis couldn't be generated. Check your connection and try again.");
     } finally {
-      setGenerating(false);
+      setBusy(null);
     }
   }
 
   async function commit() {
-    const s = await api.commitSession(id);
-    setSession(s);
-    navigate(`/dashboard/${id}`);
+    setBusy("commit");
+    setFailed("");
+    try {
+      const s = await api.commitSession(id);
+      setLive(s || null);
+      navigate(`/dashboard/${id}`);
+    } catch {
+      setFailed("Couldn't commit to strategy. Try again.");
+      setBusy(null);
+    }
   }
-
-  if (!session) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading session…</div>
-      </Layout>
-    );
-  }
-
-  const currentStepIndex = STEPS.findIndex((s) => s.key === session.stage);
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
-          <div className="flex items-center gap-4">
-            {STEPS.map((step, i) => (
-              <div key={step.key} className="flex items-center gap-4">
-                <div className="flex items-center gap-2">
-                  <div
-                    className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${
-                      i <= currentStepIndex
-                        ? "bg-primary text-white"
-                        : "bg-surface-container-high text-on-surface-variant"
-                    }`}
-                  >
-                    {i + 1}
-                  </div>
-                  <span
-                    className={`text-sm font-semibold ${
-                      i === currentStepIndex ? "text-on-surface" : "text-on-surface-variant"
-                    }`}
-                  >
-                    {step.label}
-                  </span>
-                </div>
-                {i < STEPS.length - 1 && (
-                  <div className="w-10 h-px bg-outline-variant" />
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="flex items-center gap-3">
-            {session.stage !== "strategy" ? (
-              <button
-                onClick={generate}
-                disabled={generating || !contextText.trim()}
-                className="flex items-center gap-2 bg-primary text-white px-5 py-3 rounded-md font-semibold disabled:opacity-40 hover:opacity-90"
-              >
-                <Icon name="auto_awesome" className="text-[18px]" />
-                {generating ? "Generating…" : "Generate SWOT Analysis"}
-              </button>
-            ) : (
-              <button
-                onClick={() => navigate(`/dashboard/${id}`)}
-                className="flex items-center gap-2 bg-primary text-white px-5 py-3 rounded-md font-semibold hover:opacity-90"
-              >
-                <Icon name="dashboard" className="text-[18px]" />
-                View Dashboard
-              </button>
-            )}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,420px)_1fr] gap-6">
+    <FrameworkFrame
+      tool="swot"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={swotSteps(session, analysis)}
+      currentStep={stage}
+      onStepChange={(k) => {
+        if (k === "strategy" && session.committed) navigate(`/dashboard/${id}`);
+        else document.getElementById(`swot-${k}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      data={{ contextText: context, quadrants: analysis?.quadrants }}
+    >
+      <div className="grid gap-4 p-4 md:p-5 xl:grid-cols-[minmax(300px,400px)_minmax(0,1fr)]">
+        <section id="swot-context" aria-labelledby="swot-ctx-h" className={`${card} flex flex-col gap-3 p-4`}>
           <div>
-            <div className="flex items-center justify-between mb-3">
-              <h1 className="text-2xl font-bold">Describe your situation</h1>
-              <span className="text-sm text-on-surface-variant">{saveState}</span>
-            </div>
-            <div className="bg-white border border-outline-variant rounded-lg overflow-hidden flex flex-col h-[720px]">
-              <div className="flex items-center gap-2 bg-surface-container-low px-4 py-3 border-b border-outline-variant text-sm text-secondary font-medium">
-                <Icon name="tips_and_updates" className="text-[18px]" />
-                AI Co-pilot active
-              </div>
-              <textarea
-                value={contextText}
-                onChange={(e) => onChangeText(e.target.value)}
-                placeholder={`Paste your business plan, meeting notes, or describe the challenge you're facing. For example: 'We are a boutique coffee roaster looking to expand into subscription services but facing rising logistics costs...'`}
-                className="flex-1 p-5 outline-none resize-none text-sm leading-relaxed"
-              />
-              <div className="flex items-center gap-6 px-5 py-4 border-t border-outline-variant text-sm text-on-surface-variant">
-                <button className="flex items-center gap-2 hover:text-on-surface">
-                  <Icon name="attach_file" className="text-[18px]" />
-                  Upload context
-                </button>
-                <button className="flex items-center gap-2 hover:text-on-surface">
-                  <Icon name="mic" className="text-[18px]" />
-                  Voice note
-                </button>
-              </div>
-            </div>
+            <h2 id="swot-ctx-h" className="text-[15px] font-semibold text-ink">Describe your situation</h2>
+            <p className="text-[13px] text-ink-3">What you do, for whom, and the decision in front of you. Notes or a plan excerpt work too.</p>
           </div>
+          <textarea
+            aria-label="Describe your situation"
+            value={context}
+            onChange={(e) => update({ contextText: e.target.value })}
+            rows={14}
+            placeholder="e.g. We roast specialty coffee and sell through two cafes. We're deciding whether to launch home subscriptions next quarter."
+            className="w-full flex-1 resize-y rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm leading-relaxed text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+          />
+          <button type="button" onClick={generate} disabled={busy !== null || !context.trim()} className={`${btnPrimary} justify-center disabled:opacity-50`}>
+            <Icon name="grid_view" className="text-[18px]" />
+            {busy === "generate" ? "Generating…" : analysis ? "Generate again" : "Generate the analysis"}
+          </button>
+        </section>
 
-          <div>
-            <div className="flex items-center justify-between mb-3">
-              <h1 className="text-2xl font-bold">Real-time SWOT</h1>
-              <div className="flex items-center gap-3 text-on-surface-variant">
-                <Icon name="open_in_full" />
-                <Icon name="ios_share" />
-              </div>
+        <div id="swot-analysis" className="flex flex-col gap-3">
+          {failed && <p role="alert" className="rounded-[10px] bg-flag-tint px-3 py-2 text-sm text-flag">{failed}</p>}
+          <SwotGrid analysis={analysis} empty={busy === "generate" ? "Working it out…" : "Describe your situation, then generate the analysis."} />
+          {analysis && (
+            <div className="flex flex-wrap items-center justify-end gap-2">
+              {session.committed ? (
+                <Link to={`/dashboard/${id}`} className={btnPrimary}>
+                  <Icon name="flag" className="text-[18px]" /> See your strategy
+                </Link>
+              ) : (
+                <>
+                  <p className="mr-auto text-[13px] text-ink-3">Happy with this? Commit it to see the strategies it points to.</p>
+                  <button type="button" onClick={commit} disabled={busy !== null} className={`${btnPrimary} disabled:opacity-50`}>
+                    <Icon name="check_circle" className="text-[18px]" /> Commit to strategy
+                  </button>
+                </>
+              )}
             </div>
-            <div className="grid grid-cols-2 gap-4">
-              {QUADRANTS.map((q) => {
-                const items = analysis?.quadrants?.[q.key] || [];
-                return (
-                  <div
-                    key={q.key}
-                    className="bg-white border border-outline-variant rounded-lg p-5 min-h-[320px] flex flex-col"
-                  >
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex items-center gap-2">
-                        <span className={`${q.bg} rounded-md p-1.5 flex items-center justify-center`}>
-                          <Icon name={q.icon} className={`text-[18px] ${q.iconColor}`} />
-                        </span>
-                        <span className="font-bold text-sm tracking-wide">
-                          {q.label.toUpperCase()}
-                        </span>
-                      </div>
-                      <span
-                        className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-                          q.kind === "Internal"
-                            ? "bg-secondary-container text-on-secondary-container"
-                            : "bg-surface-container-high text-on-surface-variant"
-                        }`}
-                      >
-                        {q.kind}
-                      </span>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      {items.length === 0 && (
-                        <div className="text-sm text-on-surface-variant italic">
-                          {generating
-                            ? "Analyzing…"
-                            : "Add context and generate to populate this quadrant."}
-                        </div>
-                      )}
-                      {items.map((item, idx) => (
-                        <div
-                          key={idx}
-                          className="flex items-start gap-2 bg-surface-container-low rounded-md px-3 py-2.5 text-sm"
-                        >
-                          <Icon name={q.itemIcon} className={`text-[16px] mt-0.5 ${q.iconColor}`} />
-                          <span>{item.text}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {analysis && session.stage !== "strategy" && (
-              <div className="mt-6 flex justify-end">
-                <button
-                  onClick={commit}
-                  className="flex items-center gap-2 bg-secondary text-white px-5 py-3 rounded-md font-semibold hover:opacity-90"
-                >
-                  <Icon name="check_circle" className="text-[18px]" />
-                  Commit to Strategy
-                </button>
-              </div>
-            )}
-          </div>
+          )}
+          {!analysis && stage === "strategy" && (
+            <Link to={`/dashboard/${id}`} className={`${btn} self-end`}>See your strategy</Link>
+          )}
         </div>
-
-        <AIAssistPanel
-          toolKey="swot"
-          frameworkName="SWOT Analysis"
-          documentData={analysis ? { contextText, quadrants: analysis.quadrants } : null}
-          documentTitle={session.title}
-          className="mt-6 max-w-3xl"
-        />
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

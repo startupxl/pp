@@ -50,3 +50,15 @@ test("what good looks like is written for the three sample pages", () => {
     expect(GOOD_LOOKS_LIKE[t].length).toBeGreaterThanOrEqual(3);
   }
 });
+
+const STRATEGY = "swot first_principles porter_five_forces systems_thinking hypothesis ge_mckinsey three_horizons porter strategic_cascade core_competency vrio unit_economics competitive_benchmarking market_sizing decision_sir initiative_workshop gtm_strategy risk_assessment stakeholder_mapping balanced_scorecard mckinsey_7s pricing_packaging innovation_sandbox lean_canvas burn_rate".split(" ");
+
+test("every Strategy framework has 3–5 'what good looks like' points", () => {
+  for (const t of STRATEGY) {
+    const points = GOOD_LOOKS_LIKE[t];
+    expect(Array.isArray(points), t).toBe(true);
+    expect(points.length, t).toBeGreaterThanOrEqual(3);
+    expect(points.length, t).toBeLessThanOrEqual(5);
+    for (const p of points) expect(p.length, `${t}: ${p}`).toBeLessThan(140);
+  }
+});

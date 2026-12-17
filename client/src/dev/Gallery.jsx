@@ -13,8 +13,33 @@ import MyWork from "../pages/MyWork";
 import IssueTree from "../pages/IssueTree";
 import BurnRate from "../pages/BurnRate";
 import LeanCanvas from "../pages/LeanCanvas";
+import InnovationSandbox from "../pages/InnovationSandbox";
+import SystemsThinking from "../pages/SystemsThinking";
+import SirWorkshop from "../pages/SirWorkshop";
+import Mckinsey7s from "../pages/Mckinsey7s";
+import BalancedScorecard from "../pages/BalancedScorecard";
+import GtmStrategy from "../pages/GtmStrategy";
+import FirstPrinciples from "../pages/FirstPrinciples";
+import Hypothesis from "../pages/Hypothesis";
+import InitiativeWorkshop from "../pages/InitiativeWorkshop";
+import StrategicCascade from "../pages/StrategicCascade";
+import PricingPackaging from "../pages/PricingPackaging";
+import CompetitiveBenchmarking from "../pages/CompetitiveBenchmarking";
+import MarketSizing from "../pages/MarketSizing";
+import UnitEconomics from "../pages/UnitEconomics";
+import Porter from "../pages/Porter";
+import PorterFiveForces from "../pages/PorterFiveForces";
+import ThreeHorizons from "../pages/ThreeHorizons";
+import GeMcKinsey from "../pages/GeMcKinsey";
+import RiskAssessment from "../pages/RiskAssessment";
+import StakeholderMapping from "../pages/StakeholderMapping";
+import CoreCompetency from "../pages/CoreCompetency";
+import Vrio from "../pages/Vrio";
+import Workshop from "../pages/Workshop";
+import Dashboard from "../pages/Dashboard";
+import * as swotFixture from "../fixtures/swot";
 
-const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas };
+const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, innovation_sandbox: InnovationSandbox, systems_thinking: SystemsThinking, decision_sir: SirWorkshop, mckinsey_7s: Mckinsey7s, balanced_scorecard: BalancedScorecard, gtm_strategy: GtmStrategy, first_principles: FirstPrinciples, hypothesis: Hypothesis, initiative_workshop: InitiativeWorkshop, strategic_cascade: StrategicCascade, pricing_packaging: PricingPackaging, competitive_benchmarking: CompetitiveBenchmarking, market_sizing: MarketSizing, unit_economics: UnitEconomics, porter: Porter, porter_five_forces: PorterFiveForces, three_horizons: ThreeHorizons, ge_mckinsey: GeMcKinsey, risk_assessment: RiskAssessment, stakeholder_mapping: StakeholderMapping, core_competency: CoreCompetency, vrio: Vrio, swot: Workshop, swot_results: Dashboard };
 const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
 
 function installMockApi(screen, variant, plan) {
@@ -24,8 +49,13 @@ function installMockApi(screen, variant, plan) {
     getFrameworks: async () => ({ frameworks }),
     listDocuments: async () => ({ documents: variant === "empty" ? [] : SAMPLE_WORK }),
     getSessions: async () => ({ sessions: [] }),
+    getSession: async () =>
+      structuredClone(variant !== "full" ? swotFixture.fresh : screen === "swot_results" ? swotFixture.committed : swotFixture.full),
+    updateSession: async (id, patch) => ({ ...patch }),
+    generateAnalysis: async (id, contextText) => ({ session: { ...swotFixture.full, contextText }, analysis: swotFixture.analysis }),
+    commitSession: async () => swotFixture.committed,
     getBillingStatus: async () => ({ plan, aiIncluded: ai }),
-    getDocument: async () => ({ id: 1, type: screen, title: TITLES[screen] || "Sample", data }),
+    getDocument: async () => ({ id: 1, type: screen, title: TITLES[screen] || FIXTURES[screen]?.title || "Sample", data }),
     updateDocument: async (id, patch) => ({ id, type: screen, ...patch }),
     aiCoach: async () => ({
       reply: "Two things to look at.",

@@ -8,34 +8,10 @@ import { project, levers, runOutLabel } from "./burnRate/model";
 import CashChart from "./burnRate/CashChart";
 import { money, months as fmtMonths } from "./burnRate/format";
 import { card } from "../components/ui";
+import { AnswerCard, NumberField, Stat } from "../components/blocks";
 
 const LIST_KEY = { fixed: "fixedCosts", variable: "variableCosts" };
 const newCostId = () => `c${Date.now()}${Math.floor(Math.random() * 1000)}`;
-
-/** A number input that lets the person clear and retype without snapping to 0. */
-function NumberField({ value, onChange, label, prefix, suffix, className = "", ...rest }) {
-  const [text, setText] = useState(null); // null: show the stored value
-  const shown = text ?? (value === undefined || value === null ? "" : String(value));
-  return (
-    <span className={`flex items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--color-accent-tint)] ${className}`}>
-      {prefix && <span className="mono text-sm text-ink-3">{prefix}</span>}
-      <input
-        type="number"
-        inputMode="decimal"
-        aria-label={label}
-        value={shown}
-        onChange={(e) => {
-          setText(e.target.value);
-          if (e.target.value !== "" && Number.isFinite(Number(e.target.value))) onChange(Number(e.target.value));
-        }}
-        onBlur={() => setText(null)}
-        className="mono w-full min-w-0 border-0 bg-transparent text-right text-sm text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
-        {...rest}
-      />
-      {suffix && <span className="mono text-sm text-ink-3">{suffix}</span>}
-    </span>
-  );
-}
 
 function CostList({ kind, title, items, onChange }) {
   const [draft, setDraft] = useState({ label: "", amount: "" });
@@ -97,16 +73,6 @@ function CostList({ kind, title, items, onChange }) {
   );
 }
 
-function Stat({ label, value, sub }) {
-  return (
-    <section aria-label={label} className={`${card} p-4`}>
-      <p className="text-[13px] text-ink-3">{label}</p>
-      <p className="mono mt-0.5 text-[26px] font-bold tracking-[-0.02em] text-ink">{value}</p>
-      <p className="mt-0.5 text-xs text-ink-3">{sub}</p>
-    </section>
-  );
-}
-
 export default function BurnRate() {
   const { id } = useParams();
   const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
@@ -127,25 +93,20 @@ export default function BurnRate() {
     <FrameworkFrame tool="burn_rate" title={title} saveState={saveState} onRename={rename} onRetry={retry} data={data}>
       <div className="p-4 md:p-5">
         <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_1fr_1fr]">
-          <section aria-label="Runway" className="relative overflow-hidden rounded-[16px] border border-ink bg-ink p-4 text-white sm:col-span-2 xl:col-span-1">
-            <span aria-hidden="true" className="absolute -right-16 -top-16 h-52 w-52 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(68,76,231,.55), transparent)" }} />
-            <p className="relative text-[13px] text-glow-1">Runway</p>
-            {burning ? (
-              <>
-                <p className="relative mt-0.5 text-[40px] font-extrabold leading-tight tracking-[-0.03em]">
-                  {p.runwayMonths.toFixed(1)} <span className="text-lg font-semibold">months</span>
-                </p>
-                <p className="relative text-xs text-line-2">
-                  Cash runs out in <b className="text-white">{runOut}</b> at today's numbers
-                </p>
-              </>
-            ) : (
-              <>
-                <p className="relative mt-1 text-2xl font-extrabold tracking-[-0.02em]">You're not burning cash</p>
-                <p className="relative text-xs text-line-2">Revenue covers your monthly costs.</p>
-              </>
-            )}
-          </section>
+          {burning ? (
+            <AnswerCard
+              label="Runway"
+              value={p.runwayMonths.toFixed(1)}
+              unit="months"
+              sub={<>Cash runs out in <b className="text-white">{runOut}</b> at today's numbers</>}
+              className="sm:col-span-2 xl:col-span-1"
+            />
+          ) : (
+            <AnswerCard label="Runway" className="sm:col-span-2 xl:col-span-1">
+              <p className="text-2xl font-extrabold tracking-[-0.02em]">You're not burning cash</p>
+              <p className="text-xs text-line-2">Revenue covers your monthly costs.</p>
+            </AnswerCard>
+          )}
           <Stat label="Net burn" value={money(Math.max(0, p.netBurn))} sub="a month" />
           <Stat label="Revenue" value={money(p.revenue)} sub={p.growthPct ? `a month, +${p.growthPct}% each month` : "a month"} />
           <Stat label="Costs" value={money(p.costs)} sub="a month" />

@@ -1,362 +1,136 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, NumberField, Stat } from "../components/blocks";
+import { card } from "../components/ui";
+import { CHURN_LEVELS, analyzeSir, normalizeSir } from "./decisionSir/model";
 
-function defaultData() {
-  return {
-    situation: "",
-    situationPoints: ["", "", ""],
-    financialRiskPerHour: "",
-    churnRisk: "Medium",
-    opexWasteMonthly: "",
-    impactNarrative: "",
-    recommendation: "",
-    steps: [
-      { label: "", phase: "Phase 1" },
-      { label: "", phase: "Phase 2" },
-    ],
-    timeToValueMonths: "",
-  };
-}
+const COACH_ACTIONS = [{ type: "set_recommendation", label: "Add to the recommendation", payload: '{"text": "the recommendation text"}' }];
+const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const str = (v) => (v === undefined || v === null ? "" : String(v));
 
-const CHURN_LEVELS = ["Low", "Medium", "High"];
-
-// Deterministic heuristic — no external LLM call.
-function analyzeSir(data) {
-  const fields = [
-    data.situation,
-    data.impactNarrative,
-    data.recommendation,
-    data.financialRiskPerHour,
-    data.opexWasteMonthly,
-    data.timeToValueMonths,
-  ];
-  const filledCount = fields.filter((f) => String(f || "").trim().length > 0).length;
-  const pointsFilled = data.situationPoints.filter((p) => p.trim()).length;
-  const stepsFilled = data.steps.filter((s) => s.label.trim()).length;
-
-  const completeness = (filledCount / fields.length) * 55;
-  const pointsScore = Math.min(20, pointsFilled * 7);
-  const stepsScore = Math.min(15, stepsFilled * 7.5);
-  const numericBonus =
-    (Number(data.financialRiskPerHour) > 0 ? 5 : 0) + (Number(data.opexWasteMonthly) > 0 ? 5 : 0);
-
-  const confidence = Math.max(5, Math.min(99, Math.round(completeness + pointsScore + stepsScore + numericBonus)));
-
-  const riskPerHour = Number(data.financialRiskPerHour) || 0;
-  const opexWaste = Number(data.opexWasteMonthly) || 0;
-  const monthsToValue = Number(data.timeToValueMonths) || 0;
-
-  // Simple ROI heuristic: annualized avoided downtime cost (assume 8hrs/yr risk exposure)
-  // plus annualized opex waste eliminated, relative to a modeled implementation cost proxy
-  // (opex waste x 6 months as a stand-in "cost of change").
-  const annualizedRiskAvoided = riskPerHour * 8;
-  const annualizedOpexSaved = opexWaste * 12;
-  const modeledCost = Math.max(1, opexWaste * 6 || annualizedRiskAvoided * 0.1 || 1000);
-  const roi = Math.round(((annualizedRiskAvoided + annualizedOpexSaved) / modeledCost) * 100);
-
-  const churnScoreMap = { Low: 20, Medium: 55, High: 85 };
-  const riskFactor = confidence >= 70 && churnScoreMap[data.churnRisk] < 70 ? "Low (Managed)" : churnScoreMap[data.churnRisk] >= 70 ? "Elevated" : "Moderate";
-
-  let summary = "Fill in Situation, Impact, and Recommendation to generate an executive summary.";
-  if (filledCount >= 3) {
-    const riskText = riskPerHour > 0 ? `an estimated $${riskPerHour.toLocaleString()}/hr exposure` : "meaningful operational exposure";
-    const opexText = opexWaste > 0 ? ` and $${opexWaste.toLocaleString()}/mo in avoidable OpEx` : "";
-    summary = `The data suggests ${data.churnRisk.toLowerCase()} churn risk alongside ${riskText}${opexText}. ${
-      data.recommendation ? data.recommendation.trim() : "A recommendation has not yet been finalized."
-    } ${monthsToValue > 0 ? `Time to value is estimated at ${monthsToValue} month${monthsToValue === 1 ? "" : "s"}.` : ""}`.trim();
-  }
-
-  return {
-    confidence,
-    roi: Number.isFinite(roi) && roi > 0 ? roi : 0,
-    riskFactor,
-    summary,
-    monthsToValue,
-  };
+function Part({ id, n, title, hint, active, children }) {
+  return (
+    <section id={`sir-${id}`} aria-labelledby={`sir-${id}-h`} className={`${card} flex flex-col gap-3 p-4 ${active ? "border-accent" : ""}`}>
+      <div>
+        <div className="flex items-baseline gap-2">
+          <span className="mono text-[13px] text-ink-3">{n}</span>
+          <h2 id={`sir-${id}-h`} className="text-[15px] font-semibold text-ink">{title}</h2>
+        </div>
+        <p className="text-[13px] text-ink-3">{hint}</p>
+      </div>
+      {children}
+    </section>
+  );
 }
 
 export default function SirWorkshop() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: normalizeSir });
+  const [picked, setPicked] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      const merged = { ...defaultData(), ...(d.data || {}) };
-      if (!Array.isArray(merged.situationPoints) || merged.situationPoints.length === 0) {
-        merged.situationPoints = ["", "", ""];
-      }
-      if (!Array.isArray(merged.steps) || merged.steps.length === 0) {
-        merged.steps = [
-          { label: "", phase: "Phase 1" },
-          { label: "", phase: "Phase 2" },
-        ];
-      }
-      setDoc({ ...d, data: merged });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="decision_sir" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeSir(data);
+  const set = (key, v) => update((d) => ({ ...d, [key]: v }));
+  const steps = [
+    { key: "situation", label: "Situation", done: Boolean(str(data.situation).trim()) },
+    { key: "impact", label: "Impact", done: Boolean(str(data.impactNarrative).trim() || Number(data.financialRiskPerHour) > 0 || Number(data.opexWasteMonthly) > 0) },
+    { key: "recommendation", label: "Recommendation", done: Boolean(str(data.recommendation).trim()) },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || "recommendation";
+  const months = a.monthsToValue;
+
+  function applySuggestion(s) {
+    const t = String(s.action?.payload?.text || "").trim();
+    if (s.action?.type !== "set_recommendation" || !t) return false;
+    const cur = str(data.recommendation).trim();
+    set("recommendation", cur ? `${cur}\n${t}` : t);
+    return true;
   }
-
-  function updateField(key, value) {
-    setDoc((d) => {
-      const data = { ...d.data, [key]: value };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function updatePoint(idx, value) {
-    setDoc((d) => {
-      const situationPoints = [...d.data.situationPoints];
-      situationPoints[idx] = value;
-      const data = { ...d.data, situationPoints };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function addPoint() {
-    updateField("situationPoints", [...doc.data.situationPoints, ""]);
-  }
-
-  function updateStep(idx, value) {
-    setDoc((d) => {
-      const steps = d.data.steps.map((s, i) => (i === idx ? { ...s, label: value } : s));
-      const data = { ...d.data, steps };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function addStep() {
-    const nextPhase = `Phase ${doc.data.steps.length + 1}`;
-    updateField("steps", [...doc.data.steps, { label: "", phase: nextPhase }]);
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading SIR workspace…</div>
-      </Layout>
-    );
-  }
-
-  const analysis = analyzeSir(doc.data);
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-6 mb-8">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Executive Decision: SIR Analysis</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-            <p className="text-on-surface-variant max-w-2xl mt-2">
-              A structured Situation → Impact → Recommendation breakdown for high-stakes decisions.
-            </p>
-          </div>
-          <div className="bg-white border border-outline-variant rounded-xl p-5 min-w-[260px] flex flex-col gap-2">
-            <div className="flex justify-between items-center">
-              <span className="text-xs uppercase tracking-wider text-on-surface-variant">Decision Confidence</span>
-              <span className="text-secondary font-bold text-xl">{analysis.confidence}%</span>
-            </div>
-            <div className="w-full bg-surface-container h-2 rounded-full overflow-hidden">
-              <div className="bg-secondary h-full rounded-full transition-all duration-500" style={{ width: `${analysis.confidence}%` }} />
-            </div>
-            <div className="flex items-center gap-2 text-xs text-on-secondary-container">
-              <Icon name="verified" className="text-[16px]" />
-              Based on completeness &amp; quantified risk data
-            </div>
-            <span className="text-xs text-on-surface-variant">{saveState}</span>
-          </div>
+    <FrameworkFrame
+      tool="decision_sir"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(k) => {
+        setPicked(k);
+        document.getElementById(`sir-${k}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.6fr_1fr_1fr]">
+          <AnswerCard label="Your recommendation" className="sm:col-span-2 xl:col-span-1">
+            <p className="text-lg font-semibold leading-snug">{str(data.recommendation).trim() || "Fill in the situation and impact, then write one clear recommendation."}</p>
+            {months > 0 && <p className="mt-1 text-xs text-line-2"><b className="mono text-white">{months}</b> {months === 1 ? "month" : "months"} to value</p>}
+          </AnswerCard>
+          <Stat
+            label="Cost of waiting"
+            value={Number(data.opexWasteMonthly) > 0 ? `$${Number(data.opexWasteMonthly).toLocaleString("en-US")} a month` : "—"}
+            sub={Number(data.financialRiskPerHour) > 0 ? `plus $${Number(data.financialRiskPerHour).toLocaleString("en-US")} for every hour it fails` : "from the figures you enter under Impact"}
+          />
+          <Stat label="Confidence" value={`${a.confidence} of 100`} sub={`Risk: ${a.riskFactor.toLowerCase()}`} />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
-          {/* Situation */}
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-6 flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-surface-container-high rounded-lg flex items-center justify-center">
-                <Icon name="contextual_token" className="text-primary" />
-              </div>
-              <h3 className="font-bold text-primary">Situation</h3>
-            </div>
-            <textarea
-              value={doc.data.situation}
-              onChange={(e) => updateField("situation", e.target.value)}
-              rows={4}
-              placeholder="What's the current state? What triggered this decision?"
-              className="w-full text-sm border border-outline-variant rounded-lg p-3 outline-none focus:border-secondary resize-none"
-            />
-            <div className="space-y-2">
-              {doc.data.situationPoints.map((p, i) => (
-                <div key={i} className="flex items-start gap-2">
-                  <Icon name="check_circle" className="text-secondary text-[18px] mt-1" />
-                  <input
-                    value={p}
-                    onChange={(e) => updatePoint(i, e.target.value)}
-                    placeholder="Supporting fact…"
-                    className="w-full text-sm border-b border-outline-variant/40 bg-transparent outline-none focus:border-secondary py-1"
-                  />
-                </div>
-              ))}
-              <button onClick={addPoint} className="text-xs text-secondary font-semibold hover:underline">+ Add fact</button>
-            </div>
-          </div>
+        <p className="rounded-[10px] bg-bg-soft px-3 py-2 text-sm text-ink-2">{a.summary}</p>
 
-          {/* Impact */}
-          <div className="bg-white rounded-xl border border-outline-variant border-l-4 border-l-error shadow-sm p-6 flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-error-container rounded-lg flex items-center justify-center">
-                <Icon name="priority_high" className="text-error" />
-              </div>
-              <h3 className="font-bold text-primary">Impact</h3>
-            </div>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase text-on-surface-variant">Financial risk ($/hour of inaction)</span>
-              <input
-                type="number"
-                value={doc.data.financialRiskPerHour}
-                onChange={(e) => updateField("financialRiskPerHour", e.target.value)}
-                placeholder="e.g. 450"
-                className="w-full mt-1 text-sm border border-outline-variant rounded-lg p-2.5 outline-none focus:border-secondary"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase text-on-surface-variant">OpEx waste ($/month)</span>
-              <input
-                type="number"
-                value={doc.data.opexWasteMonthly}
-                onChange={(e) => updateField("opexWasteMonthly", e.target.value)}
-                placeholder="e.g. 12000"
-                className="w-full mt-1 text-sm border border-outline-variant rounded-lg p-2.5 outline-none focus:border-secondary"
-              />
-            </label>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase text-on-surface-variant">Churn risk</span>
-              <select
-                value={doc.data.churnRisk}
-                onChange={(e) => updateField("churnRisk", e.target.value)}
-                className="w-full mt-1 text-sm border border-outline-variant rounded-lg p-2.5 outline-none focus:border-secondary bg-white"
-              >
+        <div className="grid gap-4 xl:grid-cols-3">
+          <Part id="situation" n="1" title="Situation" hint="The facts everyone agrees on, without opinions." active={current === "situation"}>
+            <textarea aria-label="The situation" value={str(data.situation)} onChange={(e) => set("situation", e.target.value)} onFocus={() => setPicked("situation")} rows={3} placeholder="e.g. The order system fails about twice a month, for 3 hours each time." className={`${field} resize-y`} />
+            <ol className="flex flex-col gap-2">
+              {data.situationPoints.map((p, i) => (
+                <li key={i}>
+                  <input aria-label={`Key fact ${i + 1}`} value={str(p)} onChange={(e) => set("situationPoints", data.situationPoints.map((x, j) => (j === i ? e.target.value : x)))} placeholder={`Key fact ${i + 1}`} className={field} />
+                </li>
+              ))}
+            </ol>
+            <button type="button" onClick={() => set("situationPoints", [...data.situationPoints, ""])} className="inline-flex items-center gap-1.5 self-start rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint">
+              <Icon name="add" className="text-[18px]" /> Add a fact
+            </button>
+          </Part>
+
+          <Part id="impact" n="2" title="Impact" hint="What it costs, in money or time, and how you worked it out." active={current === "impact"}>
+            <label className="flex flex-col gap-1 text-xs text-ink-3">Money at risk per hour of failure<NumberField label="Money at risk per hour" prefix="$" keepString value={str(data.financialRiskPerHour)} onChange={(v) => set("financialRiskPerHour", v)} /></label>
+            <label className="flex flex-col gap-1 text-xs text-ink-3">Wasted running costs a month<NumberField label="Wasted running costs a month" prefix="$" keepString value={str(data.opexWasteMonthly)} onChange={(v) => set("opexWasteMonthly", v)} /></label>
+            <div className="flex flex-col gap-1 text-xs text-ink-3">
+              Customer churn risk
+              <div role="radiogroup" aria-label="Customer churn risk" className="flex gap-1.5">
                 {CHURN_LEVELS.map((l) => (
-                  <option key={l} value={l}>{l}</option>
+                  <button key={l} type="button" role="radio" aria-checked={data.churnRisk === l} onClick={() => set("churnRisk", l)} className={`rounded-full border px-3 py-1 text-sm ${data.churnRisk === l ? "border-accent bg-accent-tint font-semibold text-accent" : "border-line-2 text-ink-2"}`}>{l}</button>
                 ))}
-              </select>
-            </label>
-            <textarea
-              value={doc.data.impactNarrative}
-              onChange={(e) => updateField("impactNarrative", e.target.value)}
-              rows={3}
-              placeholder="Describe the downstream consequences of inaction…"
-              className="w-full text-sm border border-outline-variant rounded-lg p-3 outline-none focus:border-secondary resize-none"
-            />
-          </div>
-
-          {/* Recommendation */}
-          <div className="bg-white rounded-xl border border-outline-variant border-l-4 border-l-secondary shadow-sm p-6 flex flex-col gap-4">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-secondary-container rounded-lg flex items-center justify-center">
-                <Icon name="rocket_launch" className="text-secondary" />
               </div>
-              <h3 className="font-bold text-primary">Recommendation</h3>
             </div>
-            <textarea
-              value={doc.data.recommendation}
-              onChange={(e) => updateField("recommendation", e.target.value)}
-              rows={3}
-              placeholder="What do you recommend, and why?"
-              className="w-full text-sm border border-outline-variant rounded-lg p-3 outline-none focus:border-secondary resize-none"
-            />
-            <div className="space-y-2">
-              {doc.data.steps.map((s, i) => (
-                <div key={i} className="flex items-center justify-between p-2.5 bg-secondary/5 rounded-lg border border-secondary/20 gap-2">
-                  <input
-                    value={s.label}
-                    onChange={(e) => updateStep(i, e.target.value)}
-                    placeholder={`Step: ${s.phase}`}
-                    className="w-full text-sm bg-transparent outline-none"
-                  />
-                  <span className="text-xs text-secondary bg-secondary-fixed px-2 py-1 rounded-full whitespace-nowrap">{s.phase}</span>
-                </div>
+            <textarea aria-label="What the impact means" value={str(data.impactNarrative)} onChange={(e) => set("impactNarrative", e.target.value)} onFocus={() => setPicked("impact")} rows={3} placeholder="e.g. Each outage stops 40 depots taking orders." className={`${field} resize-y`} />
+          </Part>
+
+          <Part id="recommendation" n="3" title="Recommendation" hint="One clear choice, with phased next steps." active={current === "recommendation"}>
+            <textarea aria-label="What you recommend" value={str(data.recommendation)} onChange={(e) => set("recommendation", e.target.value)} onFocus={() => setPicked("recommendation")} rows={3} placeholder="e.g. Move to a hosted platform in two phases, busiest depots first." className={`${field} resize-y`} />
+            <ol className="flex flex-col gap-2">
+              {data.steps.map((s, i) => (
+                <li key={i} className="flex items-center gap-2">
+                  <span className="w-16 flex-none text-xs text-ink-3">{s?.phase || `Phase ${i + 1}`}</span>
+                  <input aria-label={`Next step, ${s?.phase || `phase ${i + 1}`}`} value={str(s?.label)} onChange={(e) => set("steps", data.steps.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)))} placeholder="What happens" className={field} />
+                </li>
               ))}
-              <button onClick={addStep} className="text-xs text-secondary font-semibold hover:underline">+ Add step</button>
-            </div>
-            <label className="block">
-              <span className="text-xs font-semibold uppercase text-on-surface-variant">Time to value (months)</span>
-              <input
-                type="number"
-                value={doc.data.timeToValueMonths}
-                onChange={(e) => updateField("timeToValueMonths", e.target.value)}
-                placeholder="e.g. 4"
-                className="w-full mt-1 text-sm border border-outline-variant rounded-lg p-2.5 outline-none focus:border-secondary"
-              />
-            </label>
-          </div>
-        </div>
-
-        {/* AI-style deterministic executive summary */}
-        <div className="bg-gradient-to-br from-white to-surface-container-low border-t-4 border-primary rounded-xl shadow-sm p-8">
-          <div className="flex items-center gap-3 mb-5">
-            <div className="w-9 h-9 bg-primary-container rounded-full flex items-center justify-center">
-              <Icon name="auto_awesome" className="text-secondary text-[20px]" />
-            </div>
-            <h4 className="text-xs font-semibold uppercase tracking-[2px] text-on-surface-variant">Executive Summary</h4>
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-            <div className="md:col-span-3">
-              <p className="text-primary italic leading-relaxed mb-4">{analysis.summary}</p>
-              <div className="flex flex-wrap gap-2">
-                <span className="px-3 py-1 bg-secondary-fixed text-on-secondary-fixed text-xs rounded-full">ROI: {analysis.roi}%</span>
-                <span className="px-3 py-1 bg-secondary-fixed text-on-secondary-fixed text-xs rounded-full">Risk Factor: {analysis.riskFactor}</span>
-                <span className="px-3 py-1 bg-secondary-fixed text-on-secondary-fixed text-xs rounded-full">
-                  Time to Value: {analysis.monthsToValue > 0 ? `${analysis.monthsToValue} Months` : "TBD"}
-                </span>
-              </div>
-            </div>
-            <div className="flex flex-col justify-center items-center border-l border-outline-variant pl-8 gap-3">
-              <p className="text-xs text-on-surface-variant font-bold uppercase text-center">Confidence</p>
-              <div className="relative w-24 h-24">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 36 36">
-                  <path d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="#E2E8F0" strokeWidth="3" />
-                  <path
-                    d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
-                    fill="none"
-                    stroke="#006970"
-                    strokeDasharray={`${analysis.confidence}, 100`}
-                    strokeWidth="3"
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-lg font-bold text-primary">{analysis.confidence}</span>
-                  <span className="text-[8px] uppercase font-bold text-on-surface-variant">Score</span>
-                </div>
-              </div>
-            </div>
-          </div>
+            </ol>
+            <button type="button" onClick={() => set("steps", [...data.steps, { label: "", phase: `Phase ${data.steps.length + 1}` }])} className="inline-flex items-center gap-1.5 self-start rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint">
+              <Icon name="add" className="text-[18px]" /> Add a step
+            </button>
+            <label className="flex flex-col gap-1 text-xs text-ink-3">Months until it pays off<NumberField label="Months to value" keepString value={str(data.timeToValueMonths)} onChange={(v) => set("timeToValueMonths", v)} /></label>
+          </Part>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

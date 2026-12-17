@@ -53,7 +53,7 @@ function FreeCoach() {
   );
 }
 
-function Suggestion({ s, actionLabel, onApply, onDismiss }) {
+function Suggestion({ s, actionLabel, failed, onApply, onDismiss }) {
   return (
     <article className="rounded-[10px] border border-glow-1 bg-gradient-to-b from-[#f5f7ff] to-bg p-3 text-[13px] text-ink-2">
       <h4 className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold text-ink">
@@ -61,6 +61,7 @@ function Suggestion({ s, actionLabel, onApply, onDismiss }) {
         {s.title}
       </h4>
       <p>{s.body}</p>
+      {failed && <p className="mt-1.5 text-[12px] text-flag">This one couldn't be added automatically. Add it yourself, or check again.</p>}
       <div className="mt-2.5 flex gap-1.5">
         {actionLabel && (
           <button type="button" className={`${btnPrimary} ${btnSm}`} onClick={onApply}>{actionLabel}</button>
@@ -81,6 +82,7 @@ function ProCoach({ tool, title, data, coachActions = [], onApplySuggestion, pit
   const [limit, setLimit] = useState(null);
   const [error, setError] = useState("");
   const allowed = new Map(coachActions.map((a) => [a.type, a.label]));
+  const [failedIds, setFailedIds] = useState([]);
 
   async function run(kind, fn) {
     if (busy) return;
@@ -98,7 +100,8 @@ function ProCoach({ tool, title, data, coachActions = [], onApplySuggestion, pit
 
   const check = () =>
     run("check", async () => {
-      const res = await api.aiCoach({ tool, mode: "check", data, title, allowedActions: coachActions.map((a) => a.type) });
+      const res = await api.aiCoach({ tool, mode: "check", data, title, allowedActions: coachActions.map((a) => (a.payload ? { type: a.type, payload: a.payload } : a.type)) });
+      setFailedIds([]);
       setReview({ reply: res.reply ?? res.text ?? "", suggestions: res.suggestions || [] });
     });
 
@@ -156,9 +159,11 @@ function ProCoach({ tool, title, data, coachActions = [], onApplySuggestion, pit
             key={s.id}
             s={s}
             actionLabel={s.action && allowed.get(s.action.type)}
+            failed={failedIds.includes(s.id)}
             onApply={() => {
-              onApplySuggestion?.(s);
-              drop(s.id);
+              // Pages return false when the suggestion doesn't fit; keep it on screen then.
+              if (onApplySuggestion?.(s) === false) setFailedIds((f) => (f.includes(s.id) ? f : [...f, s.id]));
+              else drop(s.id);
             }}
             onDismiss={() => drop(s.id)}
           />

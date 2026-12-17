@@ -1,148 +1,91 @@
-import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
-import Icon from "../components/Icon";
-import FrameworkGuide from "../components/FrameworkGuide";
-import AIAssistPanel from "../components/AIAssistPanel";
-import { api } from "../api";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard } from "../components/blocks";
+import { card } from "../components/ui";
+import { FORCE_INFO, analyzeForces, intensityLabel, nameOf, sampleForces } from "./porterFiveForces/model";
 
-function defaultData() {
-  return {
-    forces: [
-      { id: "rivalry", label: "Competitive Rivalry", intensity: 65, note: "3-4 well-funded direct competitors, feature parity is common." },
-      { id: "suppliers", label: "Supplier Power", intensity: 30, note: "Cloud infra and APIs are commoditized; low switching cost." },
-      { id: "buyers", label: "Buyer Power", intensity: 55, note: "Enterprise buyers can negotiate hard; SMB buyers are price-sensitive." },
-      { id: "substitutes", label: "Threat of Substitution", intensity: 45, note: "Spreadsheets and manual process are the default substitute." },
-      { id: "newEntrants", label: "Threat of New Entry", intensity: 40, note: "Moderate technical barrier, low capital barrier." },
-    ],
-  };
-}
+const COACH_ACTIONS = [{ type: "set_note", label: "Add to the note", payload: `{"force": one of ${JSON.stringify(Object.keys(FORCE_INFO))}, "text": "the note to add"}` }];
+const defaults = (stored) => ({ ...stored, forces: Array.isArray(stored.forces) ? stored.forces : sampleForces() });
+const TONE = { High: "bg-flag-tint text-flag", Medium: "bg-warn-tint text-warn", Low: "bg-success-tint text-success-ink" };
+const AREA = { newEntrants: "md:[grid-area:top]", suppliers: "md:[grid-area:left]", rivalry: "md:[grid-area:mid]", buyers: "md:[grid-area:right]", substitutes: "md:[grid-area:bottom]" };
 
-function intensityLabel(v) {
-  if (v >= 70) return { label: "High Pressure", color: "text-error" };
-  if (v >= 40) return { label: "Moderate", color: "text-secondary" };
-  return { label: "Low Pressure", color: "text-primary" };
-}
-
-// Deterministic heuristic — no external LLM call.
-function analyzeForces(data) {
-  const forces = data.forces || [];
-  const avg = forces.length ? forces.reduce((s, f) => s + Number(f.intensity || 0), 0) / forces.length : 0;
-  const attractiveness = Math.round(100 - avg);
-  const strongest = [...forces].sort((a, b) => Number(b.intensity) - Number(a.intensity))[0];
-  return { avg, attractiveness, strongest };
+function ForceCard({ force, onChange, centre }) {
+  const name = nameOf(force);
+  const level = intensityLabel(force.intensity);
+  const v = Number(force.intensity) || 0;
+  return (
+    <section aria-label={name} className={`${card} flex flex-col gap-2 p-4 ${centre ? "border-ink shadow-[var(--shadow-lift)]" : ""}`}>
+      <div className="flex items-start gap-2">
+        <h2 className="flex-1 text-[15px] font-semibold text-ink">{name}</h2>
+        <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${TONE[level]}`}>{level}</span>
+      </div>
+      {FORCE_INFO[force.id] && <p className="text-[13px] text-ink-3">{FORCE_INFO[force.id].question}</p>}
+      <div className="flex items-center gap-2">
+        <span className="text-xs text-ink-3">Low</span>
+        <input
+          type="range"
+          min="0"
+          max="100"
+          step="5"
+          aria-label={`Pressure, ${name}`}
+          aria-valuetext={`${v} of 100, ${level}`}
+          value={v}
+          onChange={(e) => onChange({ intensity: Number(e.target.value) })}
+          className="flex-1 accent-[var(--color-accent)]"
+        />
+        <span className="text-xs text-ink-3">High</span>
+        <span className="mono w-8 text-right text-sm text-ink">{v}</span>
+      </div>
+      <textarea
+        aria-label={`Evidence, ${name}`}
+        value={force.note || ""}
+        onChange={(e) => onChange({ note: e.target.value })}
+        rows={2}
+        placeholder="Why this score? e.g. five national grocers, all discounting"
+        className="resize-y rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none"
+      />
+    </section>
+  );
 }
 
 export default function PorterFiveForces() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="porter_five_forces" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const forces = data.forces;
+  const a = analyzeForces(data);
+  const setAt = (i, patch) => update((d) => ({ ...d, forces: forces.map((f, j) => (j === i ? { ...f, ...patch } : f)) }));
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading Porter's Five Forces…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeForces(data);
-
-  function updateForce(fid, patch) {
-    updateData({ forces: data.forces.map((f) => (f.id === fid ? { ...f, ...patch } : f)) });
+  function applySuggestion(s) {
+    const p = s.action?.payload || {};
+    const i = forces.findIndex((f) => f.id === p.force);
+    const text = String(p.text || "").trim();
+    if (s.action?.type !== "set_note" || i < 0 || !text) return false;
+    const note = forces[i].note ? `${forces[i].note}\n${text}` : text;
+    setAt(i, { note });
+    return true;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1100px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Porter's Five Forces</div>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={onTitleBlur} className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant" />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-sm text-on-surface-variant mb-4 max-w-2xl">Rate the pressure each competitive force puts on your industry's profitability. Higher pressure across the board means a less attractive market.</p>
-        <FrameworkGuide toolKey="porter_five_forces" className="mb-6 max-w-2xl" />
-        <AIAssistPanel
-          toolKey="porter_five_forces"
-          frameworkName="Porter's Five Forces"
-          documentData={data}
-          documentTitle={title}
-          className="mb-6 max-w-2xl"
+    <FrameworkFrame tool="porter_five_forces" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Industry attractiveness"
+          value={forces.length ? a.verdict : "—"}
+          sub={forces.length ? `Scores ${a.attractiveness} of 100. The strongest pressure is ${nameOf(a.strongest).toLowerCase()} at ${Number(a.strongest?.intensity) || 0}.` : "Score each force to see how attractive the industry is."}
         />
-
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Industry Attractiveness</p>
-            <p className="text-3xl font-bold text-primary">{analysis.attractiveness}/100</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Avg. Force Intensity</p>
-            <p className="text-3xl font-bold text-primary">{Math.round(analysis.avg)}/100</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Strongest Force</p>
-            <p className="text-lg font-bold text-error truncate">{analysis.strongest?.label || "—"}</p>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          {data.forces.map((f) => {
-            const meta = intensityLabel(f.intensity);
-            return (
-              <div key={f.id} className="bg-white rounded-2xl border border-outline-variant shadow-sm p-5">
-                <div className="flex items-center justify-between mb-2">
-                  <h3 className="font-bold text-primary">{f.label}</h3>
-                  <span className={`text-xs font-bold uppercase ${meta.color}`}>{meta.label}</span>
-                </div>
-                <div className="flex items-center gap-3 mb-3">
-                  <input type="range" min="0" max="100" value={f.intensity} onChange={(e) => updateForce(f.id, { intensity: Number(e.target.value) })} className="flex-1 accent-secondary" />
-                  <span className="w-10 text-right text-sm font-bold">{f.intensity}</span>
-                </div>
-                <textarea
-                  value={f.note}
-                  onChange={(e) => updateForce(f.id, { note: e.target.value })}
-                  rows={2}
-                  placeholder="Why is this force at this level?"
-                  className="w-full text-xs text-on-surface-variant bg-surface-container-low rounded-lg p-2 outline-none resize-none"
-                />
-              </div>
-            );
-          })}
+        <div className="grid gap-3 md:grid-cols-3 md:[grid-template-areas:'._top_.''left_mid_right''._bottom_.']">
+          {forces.map((f, i) => (
+            <div key={i} className={AREA[f.id] || ""}>
+              <ForceCard force={f} centre={f.id === "rivalry"} onChange={(patch) => setAt(i, patch)} />
+            </div>
+          ))}
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

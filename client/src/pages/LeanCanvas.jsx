@@ -46,7 +46,7 @@ export function boxStatus(value) {
   return t.length < 40 ? "draft" : "strong";
 }
 
-const COACH_ACTIONS = [{ type: "set_box", label: "Use this" }];
+const COACH_ACTIONS = [{ type: "set_box", label: "Use this", payload: `{"key": one of ${JSON.stringify(BOXES.map((b) => b.key))}, "text": "the text to add"}` }];
 
 function Box({ box, order, value, extraValue, onChange, onExtraChange }) {
   const status = boxStatus(value);
@@ -120,11 +120,12 @@ export default function LeanCanvas() {
 
   function applySuggestion(s) {
     const { key, text: value } = s.action?.payload || {};
-    if (s.action?.type !== "set_box" || !BOX_KEYS.has(key) || !text(value).trim()) return;
+    if (s.action?.type !== "set_box" || !BOX_KEYS.has(key) || !text(value).trim()) return false;
     update((d) => {
       const current = text(d[key]).trim();
       return { ...d, [key]: current ? `${current}\n${value}` : value };
     });
+    return true;
   }
 
   return (

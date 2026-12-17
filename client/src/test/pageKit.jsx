@@ -5,9 +5,9 @@
 //   vi.mock("../AuthContext", async () => ({ useAuth: (await import("../test/pageKit")).mockUseAuth }));
 //
 // then calls renderFrameworkPage(Page, { route, type, fixture }).
-import { render } from "@testing-library/react";
+import { render, screen, act } from "@testing-library/react";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
-import { expect, vi } from "vitest";
+import { expect, vi, test, afterEach } from "vitest";
 
 export const mockApi = {
   getDocument: vi.fn(),
@@ -16,6 +16,8 @@ export const mockApi = {
   updateSession: vi.fn(),
   listDocuments: vi.fn(),
   getSessions: vi.fn(),
+  generateAnalysis: vi.fn(),
+  commitSession: vi.fn(),
   aiCoach: vi.fn(),
   aiNarrative: vi.fn(),
 };
@@ -77,5 +79,58 @@ export function expectOriginalFieldsKept(original, saved, edited = []) {
     if (!Object.is(before, after) && JSON.stringify(before) !== JSON.stringify(after)) {
       throw new Error(`Saved data lost or changed "${path}": was ${JSON.stringify(before)}, now ${JSON.stringify(after)}`);
     }
+  }
+}
+
+/** Waits until the frame has loaded the document (its breadcrumb is on screen). */
+export const frameReady = () => screen.findByRole("navigation", { name: "Breadcrumb" });
+
+function expectNoBrokenNumbers() {
+  const text = document.body.textContent;
+  expect(text).not.toMatch(/\bNaN\b/);
+  expect(text).not.toMatch(/Infinity/);
+}
+
+/**
+ * The spec's three tests for every framework page:
+ * renders a full and an empty/old document (no NaN or Infinity on screen),
+ * opening saves nothing, and one small edit saves data that keeps every
+ * original field. `edit = { name, run: async (screen) => {}, paths: [...] }`.
+ */
+export function standardPageTests({ Page, route, type, full, sparse = {}, edit }) {
+  const open = (fixture) => renderFrameworkPage(Page, { route, type, fixture });
+  afterEach(() => vi.useRealTimers());
+
+  test(`${type}: renders a full document`, async () => {
+    open(full);
+    await frameReady();
+    expectNoBrokenNumbers();
+  });
+
+  test(`${type}: renders an empty or old document`, async () => {
+    open(sparse);
+    await frameReady();
+    expectNoBrokenNumbers();
+  });
+
+  test(`${type}: opening saves nothing`, async () => {
+    open(full);
+    await frameReady();
+    await act(() => new Promise((r) => setTimeout(r, 700)));
+    expectNoSaveOnOpen();
+  });
+
+  if (edit) {
+    test(`${type}: ${edit.name || "one edit"} saves and keeps every other field`, async () => {
+      open(full);
+      await frameReady();
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await edit.run(screen);
+      await act(() => vi.advanceTimersByTimeAsync(600));
+      const saved = lastSavedData();
+      expect(saved).toBeDefined();
+      expectOriginalFieldsKept(full, saved, edit.paths || []);
+      if (edit.expect) edit.expect(saved);
+    });
   }
 }

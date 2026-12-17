@@ -52,3 +52,13 @@ test("chat mode without data keeps today's shape: system prompt, history, then t
   assert.doesNotMatch(msgs[0].content, /"suggestions"/);
   assert.deepEqual(msgs.slice(1), [{ role: "assistant", content: "Hi" }, { role: "user", content: "How do I start?" }]);
 });
+
+test("check mode tells the coach each action's payload shape", () => {
+  const msgs = buildCoachMessages({
+    framework, guide, data: {}, mode: "check",
+    allowedActions: [{ type: "set_note", payload: '{"force": one of ["rivalry","buyers"], "text": "the note"}' }, "add_branch"],
+  });
+  const system = msgs[0].content;
+  assert.match(system, /"set_note" with payload \{"force": one of \["rivalry","buyers"\], "text": "the note"\}/);
+  assert.match(system, /"add_branch"/);
+});

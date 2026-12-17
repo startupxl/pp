@@ -1,220 +1,154 @@
-import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint, Stat } from "../components/blocks";
+import { card } from "../components/ui";
+import { analyzeRisk, sampleRisks, severityFor } from "./riskAssessment/model";
 
-function defaultData() {
-  return {
-    risks: [
-      { id: "r1", description: "Cloud Infrastructure Latency", detail: "Scaling failure during Series B launch period.", likelihood: 4, impact: 5, mitigation: 85, owner: "David Chen", category: "Technical" },
-      { id: "r2", description: "Key Customer Churn", detail: "Largest account renegotiating contract terms.", likelihood: 3, impact: 4, mitigation: 40, owner: "Sales Lead", category: "Commercial" },
-    ],
-  };
-}
-
-function severityFor(score) {
-  if (score >= 20) return { label: "Critical", color: "text-error", bg: "bg-error" };
-  if (score >= 12) return { label: "High", color: "text-error", bg: "bg-[#e67e22]" };
-  if (score >= 6) return { label: "Medium", color: "text-secondary", bg: "bg-secondary" };
-  return { label: "Low", color: "text-on-surface-variant", bg: "bg-secondary-fixed-dim" };
-}
-
-// Deterministic heuristic — no external LLM call.
-function analyzeRisk(data) {
-  const risks = (data.risks || []).map((r) => {
-    const score = Number(r.likelihood) * Number(r.impact);
-    return { ...r, score, severity: severityFor(score) };
-  });
-  const sorted = [...risks].sort((a, b) => b.score - a.score);
-  const topRisk = sorted[0] || null;
-  const avgMitigation = risks.length ? risks.reduce((s, r) => s + Number(r.mitigation || 0), 0) / risks.length : 0;
-
-  const byCategory = {};
-  risks.forEach((r) => {
-    const cat = r.category || "Uncategorized";
-    byCategory[cat] = (byCategory[cat] || 0) + r.score;
-  });
-  const totalScore = Object.values(byCategory).reduce((s, v) => s + v, 0);
-  const topCategory = Object.entries(byCategory).sort((a, b) => b[1] - a[1])[0];
-  const concentration = topCategory && totalScore > 0 ? Math.round((topCategory[1] / totalScore) * 100) : 0;
-
-  const criticalCount = risks.filter((r) => r.severity.label === "Critical").length;
-
-  return { risks, topRisk, avgMitigation, topCategory: topCategory?.[0], concentration, criticalCount };
-}
+const COACH_ACTIONS = [{ type: "add_risk", label: "Add to the register", payload: '{"description": "the risk", "detail": "one sentence", "likelihood": 1-5, "impact": 1-5, "category": "a short category"}' }];
+const SCALE = [1, 2, 3, 4, 5];
+const input = "w-full min-w-0 rounded-[8px] border border-transparent bg-transparent px-1.5 py-1 text-sm text-ink placeholder:text-ink-3 hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none";
+const defaults = (stored) => ({ ...stored, risks: Array.isArray(stored.risks) ? stored.risks : sampleRisks() });
+const cellTone = (score) => (score >= 20 ? "bg-flag/25" : score >= 12 ? "bg-flag-tint" : score >= 6 ? "bg-warn-tint" : "bg-bg-soft");
+const clamp5 = (v) => Math.max(1, Math.min(5, Math.round(Number(v) || 3)));
 
 export default function RiskAssessment() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="risk_assessment" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeRisk(data);
+  const list = data.risks;
+  const setList = (next) => update((d) => ({ ...d, risks: next }));
+  const setAt = (i, patch) => setList(list.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const addRisk = (patch = {}) => setList([...list, { id: `r${Date.now()}`, description: "", detail: "", likelihood: 3, impact: 3, mitigation: 0, owner: "", category: "", ...patch }]);
+
+  function applySuggestion(s) {
+    const p = s.action?.payload || {};
+    if (s.action?.type !== "add_risk" || !String(p.description || "").trim()) return false;
+    addRisk({ description: String(p.description).trim(), detail: String(p.detail || ""), likelihood: clamp5(p.likelihood), impact: clamp5(p.impact), category: String(p.category || "") });
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading risk workspace…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeRisk(data);
-
-  function updateRisk(rid, patch) {
-    updateData({ risks: data.risks.map((r) => (r.id === rid ? { ...r, ...patch } : r)) });
-  }
-
-  function addRisk() {
-    updateData({ risks: [...data.risks, { id: `r${Date.now()}`, description: "New risk", detail: "", likelihood: 3, impact: 3, mitigation: 0, owner: "", category: "Uncategorized" }] });
-  }
-
-  function removeRisk(rid) {
-    updateData({ risks: data.risks.filter((r) => r.id !== rid) });
-  }
+  const inCell = (l, i) => a.risks.filter((r) => Number(r.likelihood) === l && Number(r.impact) === i);
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Strategic Risk Workspace</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-on-surface-variant max-w-2xl mb-8">Quantify uncertainty across likelihood and impact to prioritize mitigation.</p>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-          <div className="lg:col-span-8 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-on-surface-variant mb-6">Probability vs. Impact Heatmap</h3>
-            <div className="relative w-full aspect-[16/10] bg-surface-container-lowest rounded-xl border border-outline-variant overflow-hidden">
-              <div className="absolute left-2 top-1/2 -translate-y-1/2 -rotate-90 origin-center text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">Likelihood</div>
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 text-[10px] font-bold text-on-surface-variant uppercase tracking-widest">Impact</div>
-              <div className="absolute inset-0 ml-8 mb-8">
-                {analysis.risks.map((r) => (
-                  <div
-                    key={r.id}
-                    title={`${r.description} (${r.score})`}
-                    className={`absolute w-4 h-4 rounded-full ring-4 ring-white shadow-lg ${r.severity.bg}`}
-                    style={{
-                      left: `${(Number(r.impact) / 5) * 90}%`,
-                      bottom: `${(Number(r.likelihood) / 5) * 90}%`,
-                    }}
-                  />
-                ))}
-              </div>
-            </div>
-          </div>
-          <div className="lg:col-span-4 flex flex-col gap-6">
-            <div className="bg-primary text-white rounded-2xl p-6">
-              <div className="flex justify-between items-start mb-3">
-                <h3 className="text-xs uppercase text-on-primary-container">Critical Risks</h3>
-                <Icon name="warning" className="text-secondary-fixed" />
-              </div>
-              <div className="text-4xl font-bold">{analysis.criticalCount}</div>
-              <p className="text-sm mt-2 text-on-primary-container">{analysis.risks.length} total logged</p>
-            </div>
-            <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm flex-1">
-              <h3 className="text-xs uppercase text-on-surface-variant mb-2">Top Category</h3>
-              <div className="font-bold text-primary mb-3">{analysis.topCategory || "—"}</div>
-              <div className="p-3 bg-surface-container-low rounded-lg">
-                <div className="flex justify-between text-xs mb-1">
-                  <span>Concentration</span>
-                  <span className="font-bold">{analysis.concentration}/100</span>
-                </div>
-                <div className="h-1.5 bg-outline-variant rounded-full overflow-hidden">
-                  <div className="bg-primary h-full" style={{ width: `${analysis.concentration}%` }} />
-                </div>
-              </div>
-            </div>
-          </div>
+    <FrameworkFrame tool="risk_assessment" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <AnswerCard label="Top risk" className="sm:col-span-2 xl:col-span-1">
+            <p className="text-xl font-extrabold leading-snug tracking-[-0.02em]">{a.topRisk ? a.topRisk.description || "Untitled risk" : "None yet"}</p>
+            <p className="mt-0.5 text-xs text-line-2">
+              {a.topRisk ? `${a.topRisk.severity.label}, scores ${a.topRisk.score} of 25. ${a.topRisk.owner ? `Owned by ${a.topRisk.owner}.` : "No owner yet."}` : "Add the events that could hurt the plan."}
+            </p>
+          </AnswerCard>
+          <Stat label="Critical risks" value={a.criticalCount} sub="score 20 or more" />
+          <Stat label="Average mitigation" value={`${Math.round(a.avgMitigation)}%`} sub="across all risks" />
+          <Stat label="Most exposed area" value={a.topCategory || "—"} sub={a.topCategory ? `${a.concentration}% of total risk` : "Add categories"} />
         </div>
 
-        <div className="bg-white rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
-          <div className="px-6 py-5 border-b border-outline-variant flex justify-between items-center">
-            <h3 className="font-bold text-primary">Risk Register &amp; Mitigation Plans</h3>
-            <button onClick={addRisk} className="text-secondary text-sm font-semibold flex items-center gap-1 hover:underline"><Icon name="add_circle" className="text-[16px]" /> Log risk</button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-container-low text-on-surface-variant text-xs uppercase">
-                <tr>
-                  <th className="px-6 py-3">Risk</th>
-                  <th className="px-4 py-3 text-center">Likelihood</th>
-                  <th className="px-4 py-3 text-center">Impact</th>
-                  <th className="px-4 py-3">Mitigation</th>
-                  <th className="px-4 py-3">Owner</th>
-                  <th className="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/30">
-                {analysis.risks.map((r) => (
-                  <tr key={r.id} className="group hover:bg-surface-container-lowest">
-                    <td className="px-6 py-4">
-                      <input value={r.description} onChange={(e) => updateRisk(r.id, { description: e.target.value })} className="font-bold text-primary bg-transparent outline-none w-full mb-1" />
-                      <input value={r.category} onChange={(e) => updateRisk(r.id, { category: e.target.value })} placeholder="Category" className="text-xs text-on-surface-variant bg-transparent outline-none w-full" />
-                      <span className={`inline-block mt-1 px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${r.severity.color}`}>{r.severity.label} ({r.score})</span>
-                    </td>
-                    <td className="px-4 py-4 text-center">
-                      <input type="number" min="1" max="5" value={r.likelihood} onChange={(e) => updateRisk(r.id, { likelihood: Number(e.target.value) })} className="w-12 text-center bg-surface-container-low rounded outline-none" />
-                    </td>
-                    <td className="px-4 py-4 text-center">
-                      <input type="number" min="1" max="5" value={r.impact} onChange={(e) => updateRisk(r.id, { impact: Number(e.target.value) })} className="w-12 text-center bg-surface-container-low rounded outline-none" />
-                    </td>
-                    <td className="px-4 py-4">
-                      <div className="flex items-center gap-2">
-                        <input type="range" min="0" max="100" value={r.mitigation} onChange={(e) => updateRisk(r.id, { mitigation: Number(e.target.value) })} className="w-24 accent-secondary" />
-                        <span className="text-xs font-bold text-secondary">{r.mitigation}%</span>
-                      </div>
-                    </td>
-                    <td className="px-4 py-4">
-                      <input value={r.owner} onChange={(e) => updateRisk(r.id, { owner: e.target.value })} className="text-sm bg-transparent outline-none w-24" />
-                    </td>
-                    <td className="px-4 py-4">
-                      <button onClick={() => removeRisk(r.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"><Icon name="close" className="text-[16px]" /></button>
-                    </td>
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+          <section aria-labelledby="ra-heat" className={`${card} p-4`}>
+            <h2 id="ra-heat" className="mb-3 text-[15px] font-semibold text-ink">Heat map</h2>
+            <table className="w-full table-fixed border-separate border-spacing-1 text-center text-xs">
+              <caption className="sr-only">Number of risks by likelihood and impact</caption>
+              <tbody>
+                {[...SCALE].reverse().map((imp) => (
+                  <tr key={imp}>
+                    <th scope="row" className="w-14 text-right font-normal text-ink-3">{imp === 5 ? "Impact 5" : imp}</th>
+                    {SCALE.map((l) => {
+                      const here = inCell(l, imp);
+                      return (
+                        <td
+                          key={l}
+                          aria-label={`Likelihood ${l}, impact ${imp}: ${here.length} ${here.length === 1 ? "risk" : "risks"}${here.length ? ` (${here.map((r) => r.description || "untitled").join(", ")})` : ""}`}
+                          title={here.map((r) => r.description).join("\n")}
+                          className={`h-11 rounded-[8px] ${cellTone(l * imp)} ${here.length ? "font-bold text-ink" : "text-transparent"}`}
+                        >
+                          {here.length || "·"}
+                        </td>
+                      );
+                    })}
                   </tr>
                 ))}
+                <tr>
+                  <td />
+                  {SCALE.map((l) => (
+                    <th key={l} scope="col" className="font-normal text-ink-3">{l}</th>
+                  ))}
+                </tr>
               </tbody>
             </table>
-          </div>
+            <p className="mt-1 text-right text-xs text-ink-3">Likelihood →</p>
+          </section>
+
+          <section aria-labelledby="ra-register" className={`${card} min-w-0 p-4`}>
+            <h2 id="ra-register" className="mb-3 text-[15px] font-semibold text-ink">Risk register <span className="text-[13px] font-normal text-ink-3">highest first</span></h2>
+            {list.length === 0 && <EmptyHint example="“Partner bank delays approval by 6 weeks”" className="mb-3">Add an event that could happen and would hurt the plan.</EmptyHint>}
+            {list.length > 0 && (
+              <div className="relative -mx-4 overflow-x-auto px-4">
+                <table className="w-full min-w-[760px] border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-line text-left text-xs text-ink-3">
+                      <th scope="col" className="py-2 pr-2 font-medium">Risk</th>
+                      <th scope="col" className="px-1 py-2 font-medium">Likelihood</th>
+                      <th scope="col" className="px-1 py-2 font-medium">Impact</th>
+                      <th scope="col" className="px-1 py-2 font-medium">Score</th>
+                      <th scope="col" className="px-1 py-2 font-medium">Mitigated</th>
+                      <th scope="col" className="px-1 py-2 font-medium">Owner</th>
+                      <th scope="col"><span className="sr-only">Remove</span></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {a.sorted.map((r) => {
+                      const name = r.description || "untitled risk";
+                      const sev = severityFor(r.score);
+                      return (
+                        <tr key={r.index} className="border-b border-line align-top last:border-0">
+                          <td className="py-1.5 pr-2">
+                            <input aria-label={`Risk, ${name}`} value={r.description || ""} placeholder="What could happen?" onChange={(e) => setAt(r.index, { description: e.target.value })} className={`${input} font-semibold`} />
+                            <input aria-label={`Category, ${name}`} value={r.category || ""} placeholder="Category" onChange={(e) => setAt(r.index, { category: e.target.value })} className={`${input} text-xs text-ink-3`} />
+                          </td>
+                          {["likelihood", "impact"].map((k) => (
+                            <td key={k} className="px-1 py-1.5">
+                              <select aria-label={`${k === "likelihood" ? "Likelihood" : "Impact"}, ${name}`} value={Number(r[k]) || 1} onChange={(e) => setAt(r.index, { [k]: Number(e.target.value) })} className="rounded-[8px] border border-line-2 bg-bg px-2 py-1 text-sm text-ink">
+                                {SCALE.map((n) => <option key={n} value={n}>{n}</option>)}
+                              </select>
+                            </td>
+                          ))}
+                          <td className="px-1 py-1.5">
+                            <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold ${sev.tone}`}><span className="mono">{r.score}</span> {sev.label}</span>
+                          </td>
+                          <td className="px-1 py-1.5">
+                            <div className="flex items-center gap-2">
+                              <input type="range" min="0" max="100" step="5" aria-label={`Mitigated, ${name}`} value={Number(r.mitigation) || 0} onChange={(e) => setAt(r.index, { mitigation: Number(e.target.value) })} className="w-24 accent-[var(--color-accent)]" />
+                              <span className="mono w-9 text-xs text-ink-2">{Number(r.mitigation) || 0}%</span>
+                            </div>
+                          </td>
+                          <td className="px-1 py-1.5">
+                            <input aria-label={`Owner, ${name}`} value={r.owner || ""} placeholder="Who?" onChange={(e) => setAt(r.index, { owner: e.target.value })} className={`${input} w-28`} />
+                          </td>
+                          <td className="py-1.5 pl-1">
+                            <button type="button" aria-label={`Remove ${name}`} onClick={() => setList(list.filter((_, j) => j !== r.index))} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                              <Icon name="close" className="text-[17px]" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <button type="button" onClick={() => addRisk()} className="mt-2 inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint">
+              <Icon name="add" className="text-[18px]" /> Add a risk
+            </button>
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
