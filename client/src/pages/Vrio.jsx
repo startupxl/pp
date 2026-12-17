@@ -15,7 +15,7 @@ const TONE = {
   warn: "bg-accent-tint text-accent",
   good: "bg-success-tint text-success-ink",
 };
-const COACH_ACTIONS = [{ type: "add_resource", label: "Add this resource" }];
+const COACH_ACTIONS = [{ type: "add_resource", label: "Add this resource", payload: '{"name": "the resource", "description": "one sentence"}' }];
 const blankResource = (name, description) => ({ id: `res${Date.now()}`, name, description, valuable: false, rare: false, inimitable: false, organized: false });
 
 export default function Vrio() {
@@ -39,8 +39,9 @@ export default function Vrio() {
 
   function applySuggestion(sug) {
     const { name, description } = sug.action?.payload || {};
-    if (sug.action?.type !== "add_resource" || !String(name || "").trim()) return;
+    if (sug.action?.type !== "add_resource" || !String(name || "").trim()) return false;
     setResources([...resources, blankResource(String(name).trim(), String(description || "").trim())]);
+    return true;
   }
 
   const next = [

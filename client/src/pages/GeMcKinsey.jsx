@@ -8,7 +8,7 @@ import { AnswerCard, EmptyHint, NumberField, PlotGrid, Stat } from "../component
 import { btnPrimary, card } from "../components/ui";
 import { ORDER, ZONES, classify, formatRevenue, fromPlot, revenueShares, toPlot } from "./geMckinsey/model";
 
-const COACH_ACTIONS = [{ type: "add_unit", label: "Add this unit" }];
+const COACH_ACTIONS = [{ type: "add_unit", label: "Add this unit", payload: '{"name": "the business unit", "revenue": "yearly revenue as a number"}' }];
 const DOT = { invest: "bg-success", selectivity: "bg-warn", harvest: "bg-flag" };
 const TONE = { invest: "bg-success-tint text-success-ink", selectivity: "bg-warn-tint text-warn", harvest: "bg-flag-tint text-flag" };
 // Cell labels in plot order: rows top to bottom, columns left (weak) to right (strong).
@@ -31,8 +31,9 @@ export default function GeMcKinsey() {
 
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_unit" || !String(p.name || "").trim()) return;
+    if (s.action?.type !== "add_unit" || !String(p.name || "").trim()) return false;
     addUnit(String(p.name).trim(), Number(p.revenue) > 0 ? Number(p.revenue) : 500);
+    return true;
   }
 
   return (

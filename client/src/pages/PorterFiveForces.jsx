@@ -6,7 +6,7 @@ import { AnswerCard } from "../components/blocks";
 import { card } from "../components/ui";
 import { FORCE_INFO, analyzeForces, intensityLabel, nameOf, sampleForces } from "./porterFiveForces/model";
 
-const COACH_ACTIONS = [{ type: "set_note", label: "Add to the note" }];
+const COACH_ACTIONS = [{ type: "set_note", label: "Add to the note", payload: `{"force": one of ${JSON.stringify(Object.keys(FORCE_INFO))}, "text": "the note to add"}` }];
 const defaults = (stored) => ({ ...stored, forces: Array.isArray(stored.forces) ? stored.forces : sampleForces() });
 const TONE = { High: "bg-flag-tint text-flag", Medium: "bg-warn-tint text-warn", Low: "bg-success-tint text-success-ink" };
 const AREA = { newEntrants: "md:[grid-area:top]", suppliers: "md:[grid-area:left]", rivalry: "md:[grid-area:mid]", buyers: "md:[grid-area:right]", substitutes: "md:[grid-area:bottom]" };
@@ -64,9 +64,10 @@ export default function PorterFiveForces() {
     const p = s.action?.payload || {};
     const i = forces.findIndex((f) => f.id === p.force);
     const text = String(p.text || "").trim();
-    if (s.action?.type !== "set_note" || i < 0 || !text) return;
+    if (s.action?.type !== "set_note" || i < 0 || !text) return false;
     const note = forces[i].note ? `${forces[i].note}\n${text}` : text;
     setAt(i, { note });
+    return true;
   }
 
   return (

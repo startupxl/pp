@@ -8,7 +8,7 @@ import { AnswerCard } from "../components/blocks";
 import { card } from "../components/ui";
 import { ADVANTAGE_OPTIONS, CHOICES, isComplete, statement } from "./strategicCascade/model";
 
-const COACH_ACTIONS = [{ type: "set_choice", label: "Use this" }];
+const COACH_ACTIONS = [{ type: "set_choice", label: "Use this", payload: `{"choice": one of ${JSON.stringify(CHOICES.map((c) => c.key))}, "text": "the text to add"}` }];
 const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:shadow-[0_0_0_3px_var(--color-accent-tint)] focus:outline-none";
 const KEYS = new Set(CHOICES.map((c) => c.key));
 
@@ -35,11 +35,12 @@ export default function StrategicCascade() {
   function applySuggestion(s) {
     const { choice, text } = s.action?.payload || {};
     const t = String(text || "").trim();
-    if (s.action?.type !== "set_choice" || !KEYS.has(choice) || !t) return;
+    if (s.action?.type !== "set_choice" || !KEYS.has(choice) || !t) return false;
     const cur = steps[choice] || {};
     if (choice === "whereToPlay") setStep(choice, { tags: [...tags, t] });
     else if (choice === "howToWin") setStep(choice, { description: cur.description ? `${cur.description}\n${t}` : t });
     else setStep(choice, { value: cur.value ? `${cur.value}\n${t}` : t });
+    return true;
   }
 
   function addTag(e) {

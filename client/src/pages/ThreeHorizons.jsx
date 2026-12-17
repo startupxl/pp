@@ -8,7 +8,7 @@ import { AnswerCard, EmptyHint } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { CENTER, HORIZONS, KEYS, classify, mix, readMix } from "./threeHorizons/model";
 
-const COACH_ACTIONS = [{ type: "add_initiative", label: "Add this initiative" }];
+const COACH_ACTIONS = [{ type: "add_initiative", label: "Add this initiative", payload: `{"name": "the initiative", "horizon": one of ${JSON.stringify(KEYS)}}` }];
 const BAR = { h1: "bg-ink", h2: "bg-accent", h3: "bg-glow-1" };
 const EXAMPLE = { h1: "“Redesign the mortgage app”", h2: "“Card for freelancers”", h3: "“Embedded finance for marketplaces”" };
 
@@ -28,8 +28,9 @@ export default function ThreeHorizons() {
 
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_initiative" || !String(p.name || "").trim()) return;
+    if (s.action?.type !== "add_initiative" || !String(p.name || "").trim()) return false;
     addOne(String(p.name).trim(), KEYS.includes(p.horizon) ? p.horizon : "h1");
+    return true;
   }
 
   return (

@@ -36,8 +36,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
   function onBackgroundMouseDown(e) {
     if (e.target !== e.currentTarget) return;
     dragState.current = { type: "pan", startX: e.clientX, startY: e.clientY, origin: pan };
-    document.addEventListener("mousemove", onDocMouseMove);
-    document.addEventListener("mouseup", onDocMouseUp);
+    listen();
   }
 
   function onNodeMouseDown(e, node) {
@@ -50,8 +49,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
       startY: e.clientY,
       origin: { x: node.x, y: node.y },
     };
-    document.addEventListener("mousemove", onDocMouseMove);
-    document.addEventListener("mouseup", onDocMouseUp);
+    listen();
   }
 
   function onDocMouseMove(e) {
@@ -66,10 +64,18 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
     }
   }
 
+  // Pointer events cover mouse, touch and pen alike.
+  function listen() {
+    document.addEventListener("pointermove", onDocMouseMove);
+    document.addEventListener("pointerup", onDocMouseUp);
+    document.addEventListener("pointercancel", onDocMouseUp);
+  }
+
   function onDocMouseUp() {
     dragState.current = null;
-    document.removeEventListener("mousemove", onDocMouseMove);
-    document.removeEventListener("mouseup", onDocMouseUp);
+    document.removeEventListener("pointermove", onDocMouseMove);
+    document.removeEventListener("pointerup", onDocMouseUp);
+    document.removeEventListener("pointercancel", onDocMouseUp);
   }
 
   function onWheel(e) {
@@ -252,9 +258,9 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
       </div>
 
       <div
-        onMouseDown={onBackgroundMouseDown}
+        onPointerDown={onBackgroundMouseDown}
         onWheel={onWheel}
-        className="relative w-full h-[420px] md:h-[560px] bg-bg-soft border border-line rounded-[16px] overflow-hidden cursor-grab active:cursor-grabbing"
+        className="relative w-full h-[420px] md:h-[560px] touch-none bg-bg-soft border border-line rounded-[16px] overflow-hidden cursor-grab active:cursor-grabbing"
         style={{
           backgroundImage: "radial-gradient(circle, rgba(16,24,40,0.10) 1px, transparent 1px)",
           backgroundSize: "24px 24px",
@@ -267,7 +273,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
           </div>
         )}
         <div
-          onMouseDown={onBackgroundMouseDown}
+          onPointerDown={onBackgroundMouseDown}
           className="absolute top-0 left-0"
           style={{
             width: WORLD_WIDTH,
@@ -339,7 +345,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
             return (
               <div
                 key={node.id}
-                onMouseDown={(e) => onNodeMouseDown(e, node)}
+                onPointerDown={(e) => onNodeMouseDown(e, node)}
                 onClick={() => onNodeClick(node)}
                 onDoubleClick={() => setEditingId(node.id)}
                 onKeyDown={(e) => onNodeKeyDown(e, node)}
@@ -370,7 +376,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                     aria-label="Name"
                     defaultValue={node.label}
                     onKeyDown={(e) => e.stopPropagation()}
-                    onMouseDown={(e) => e.stopPropagation()}
+                    onPointerDown={(e) => e.stopPropagation()}
                     onBlur={(e) => {
                       updateNode(node.id, { label: e.target.value || "Untitled" });
                       setEditingId(null);
@@ -384,7 +390,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                   </p>
                 )}
                 <button
-                  onMouseDown={(e) => e.stopPropagation()}
+                  onPointerDown={(e) => e.stopPropagation()}
                   onClick={(e) => {
                     e.stopPropagation();
                     deleteNode(node.id);

@@ -8,8 +8,9 @@ import { NumberField, PlotGrid } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { ORDER, QUADRANTS, group, quadrantFor, sampleStakeholders } from "./stakeholderMapping/model";
 
-const COACH_ACTIONS = [{ type: "add_stakeholder", label: "Add to the map" }];
+const COACH_ACTIONS = [{ type: "add_stakeholder", label: "Add to the map", payload: '{"name": "who", "role": "their role", "power": 0-100, "interest": 0-100}' }];
 const DOT = { manage: "bg-accent", satisfy: "bg-ink", inform: "bg-glow-1", monitor: "bg-line-2" };
+const inline = "w-full min-w-0 truncate rounded-md border border-transparent bg-transparent px-1 py-0.5 hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none";
 const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 const defaults = (stored) => ({ ...stored, stakeholders: Array.isArray(stored.stakeholders) ? stored.stakeholders : sampleStakeholders() });
 
@@ -23,7 +24,8 @@ export default function StakeholderMapping() {
   const list = data.stakeholders;
   const g = group(list);
   const setList = (next) => update((d) => ({ ...d, stakeholders: next }));
-  const setAt = (i, patch) => setList(list.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const setAt = (i, patch) =>
+    update((d) => ({ ...d, stakeholders: (Array.isArray(d.stakeholders) ? d.stakeholders : list).map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
   const addOne = (name, role, power = 50, interest = 50) => setList([...list, { id: `s${Date.now()}`, name, role, power, interest }]);
 
   function add(e) {
@@ -35,9 +37,10 @@ export default function StakeholderMapping() {
 
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_stakeholder" || !String(p.name || "").trim()) return;
+    if (s.action?.type !== "add_stakeholder" || !String(p.name || "").trim()) return false;
     const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(100, Number(v))) : 50);
     addOne(String(p.name).trim(), String(p.role || "").trim(), n(p.power), n(p.interest));
+    return true;
   }
 
   return (
@@ -71,12 +74,12 @@ export default function StakeholderMapping() {
                 <ul className="mt-2 flex flex-col gap-2">
                   {g[q].map((s) => (
                     <li key={s.index} className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line px-2.5 py-2">
-                      <div className="min-w-0 flex-[1_1_140px]">
-                        <p className="truncate text-sm font-semibold text-ink">{s.name || "Unnamed"}</p>
-                        {s.role && <p className="truncate text-xs text-ink-3">{s.role}</p>}
+                      <div className="flex min-w-0 flex-[1_1_160px] flex-col">
+                        <input aria-label={`Name, stakeholder ${s.index + 1}`} value={s.name ?? ""} placeholder="Name" onChange={(e) => setAt(s.index, { name: e.target.value })} className={inline + " font-semibold text-ink"} />
+                        <input aria-label={`Role, stakeholder ${s.index + 1}`} value={s.role ?? ""} placeholder="Role" onChange={(e) => setAt(s.index, { role: e.target.value })} className={inline + " text-xs text-ink-3"} />
                       </div>
-                      <NumberField label={`Power, ${s.name}`} prefix="P" value={s.power} min={0} max={100} onChange={(v) => setAt(s.index, { power: v })} className="w-[84px]" />
-                      <NumberField label={`Interest, ${s.name}`} prefix="I" value={s.interest} min={0} max={100} onChange={(v) => setAt(s.index, { interest: v })} className="w-[84px]" />
+                      <NumberField label={`Power, ${s.name}`} prefix="P" value={s.power} min={0} max={100} commitOnBlur onChange={(v) => setAt(s.index, { power: v })} className="w-[84px]" />
+                      <NumberField label={`Interest, ${s.name}`} prefix="I" value={s.interest} min={0} max={100} commitOnBlur onChange={(v) => setAt(s.index, { interest: v })} className="w-[84px]" />
                       <button type="button" aria-label={`Remove ${s.name || "stakeholder"}`} onClick={() => setList(list.filter((_, j) => j !== s.index))} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
                         <Icon name="close" className="text-[17px]" />
                       </button>

@@ -8,7 +8,7 @@ const ROOT_NODE = (text) => ({
   parentId: null,
 });
 
-const TOOL_CONFIG = {
+export const TOOL_CONFIG = {
   swot: null, // handled separately via api.createSession (pre-existing flow)
   issue_tree: {
     route: "issue-tree",

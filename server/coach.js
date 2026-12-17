@@ -20,8 +20,17 @@ function documentBlock(title, data) {
 }
 
 function checkInstructions(allowedActions = []) {
-  const actions = allowedActions.length
-    ? `If a suggestion can be applied directly, add "action": {"type": one of ${JSON.stringify(allowedActions)}, "payload": {...}}. Otherwise leave "action" out.`
+  // Each allowed action is a type name, or { type, payload } where payload describes
+  // the exact keys the page reads, so an applied suggestion actually lands.
+  const list = allowedActions
+    .map((a) => (typeof a === "string" ? { type: a } : a))
+    .filter((a) => a && typeof a.type === "string");
+  const actions = list.length
+    ? [
+        `If a suggestion can be applied directly, add "action": {"type": ..., "payload": {...}} using one of these types ${JSON.stringify(list.map((a) => a.type))}, with exactly the payload keys shown:`,
+        ...list.map((a) => (a.payload ? `- "${a.type}" with payload ${a.payload}` : `- "${a.type}"`)),
+        'Otherwise leave "action" out.',
+      ].join("\n")
     : 'Leave "action" out of every suggestion.';
   return [
     "Review the document: point out gaps, overlaps, vague items and the single most useful next step.",

@@ -8,7 +8,7 @@ import { AnswerCard, EmptyHint } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { CRITERIA, TIERS, analyze, tierFor } from "./coreCompetency/model";
 
-const COACH_ACTIONS = [{ type: "add_competency", label: "Add this" }];
+const COACH_ACTIONS = [{ type: "add_competency", label: "Add this", payload: '{"name": "the competency", "description": "one sentence on what it is"}' }];
 const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 const blank = (name, description) => ({ id: `cap${Date.now()}`, name, description, valuable: false, unique: false, extendable: false });
 
@@ -35,8 +35,9 @@ export default function CoreCompetency() {
 
   function applySuggestion(s) {
     const { name, description } = s.action?.payload || {};
-    if (s.action?.type !== "add_competency" || !String(name || "").trim()) return;
+    if (s.action?.type !== "add_competency" || !String(name || "").trim()) return false;
     set({ competencies: [...list, blank(String(name).trim(), String(description || "").trim())] });
+    return true;
   }
 
   return (

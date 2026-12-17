@@ -20,5 +20,15 @@ test("counts KPIs on target and names the weakest perspective", () => {
   expect(a.onTarget).toBe(2);
   expect(a.measured).toBe(5); // the KPI with target 0 isn't counted
   expect(a.total).toBe(6);
-  expect(a.weakest.name).toBe("Learning & Growth");
+  // Learning & Growth has no target yet, so it is left out of the weakest-area pick.
+  expect(a.weakest.name).toBe("Customer");
+  expect(a.perspectives[3].status).toBeNull();
+});
+
+test("a new scorecard with no targets gets no statuses, overall or weakest area", async () => {
+  const { TOOL_CONFIG } = await import("../../startTool");
+  const a = analyzeScorecard(TOOL_CONFIG.balanced_scorecard.buildData());
+  expect(a.perspectives.map((p) => p.status)).toEqual([null, null, null, null]);
+  expect(a.weakest).toBeNull();
+  expect(a.overall).toBeNull();
 });

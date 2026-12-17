@@ -44,3 +44,12 @@ test("an empty document shows the sample scorecard and saves nothing", async () 
   await act(() => new Promise((r) => setTimeout(r, 700)));
   expectNoSaveOnOpen();
 });
+
+test("a new scorecard asks for targets instead of calling everything critical", async () => {
+  const { TOOL_CONFIG } = await import("../startTool");
+  open(TOOL_CONFIG.balanced_scorecard.buildData());
+  await frameReady();
+  expect(screen.queryByText("Critical")).toBeNull();
+  expect(screen.getAllByText("No targets yet")).toHaveLength(4);
+  expect(screen.getByRole("region", { name: "On target" })).toHaveTextContent("Set a target on each KPI");
+});

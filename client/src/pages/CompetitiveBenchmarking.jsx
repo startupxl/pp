@@ -32,7 +32,7 @@ export default function CompetitiveBenchmarking() {
   const a = analyzeBenchmark(data);
   const set = (patch) => update((d) => ({ ...d, ...patch }));
   const setScore = (axisId, key, v) => update((d) => ({ ...d, scores: { ...(d.scores || {}), [axisId]: { ...(d.scores?.[axisId] || {}), [key]: v } } }));
-  const columns = [{ key: "us", name: usName }, ...competitors.map((c) => ({ key: c.id, name: c.name }))];
+  const columns = [{ key: "us", name: usName }, ...competitors.map((c, i) => ({ key: c.id, name: c.name, index: i }))];
 
   return (
     <FrameworkFrame tool="competitive_benchmarking" title={title} saveState={saveState} onRename={rename} onRetry={retry} data={data}>
@@ -52,11 +52,11 @@ export default function CompetitiveBenchmarking() {
                 <tr className="border-b border-line text-left text-xs text-ink-3">
                   <th scope="col" className="py-2 pr-2 font-medium">Area</th>
                   {columns.map((c) => (
-                    <th key={c.key} scope="col" className={`px-1 py-2 text-center font-medium ${c.key === "us" ? "text-accent" : ""}`}>
+                    <th key={c.index ?? "us"} scope="col" className={`px-1 py-2 text-center font-medium ${c.key === "us" ? "text-accent" : ""}`}>
                       <span className="inline-flex items-center gap-1">
                         {c.name}
                         {c.key !== "us" && (
-                          <button type="button" aria-label={`Remove ${c.name}`} onClick={() => set({ competitors: competitors.filter((x) => x.id !== c.key) })} className="text-ink-3 hover:text-flag">
+                          <button type="button" aria-label={`Remove ${c.name}`} onClick={() => set({ competitors: competitors.filter((_, j) => j !== c.index) })} className="text-ink-3 hover:text-flag">
                             <Icon name="close" className="text-[14px]" />
                           </button>
                         )}

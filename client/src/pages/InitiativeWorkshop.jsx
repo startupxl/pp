@@ -13,7 +13,7 @@ const PARTS = [
   { key: "why", label: "Why", question: "Why does it matter now? Link it to a goal or a number.", example: "18% of online orders are abandoned at the delivery fee step" },
   { key: "how", label: "How", question: "What are the first steps, and who owns them?", example: "Pilot in 5 stores in January, then roll out in two waves" },
 ];
-const COACH_ACTIONS = [{ type: "set_part", label: "Use this" }];
+const COACH_ACTIONS = [{ type: "set_part", label: "Use this", payload: `{"part": one of ${JSON.stringify(PARTS.map((p) => p.key))}, "text": "the text to add"}` }];
 const str = (v) => (typeof v === "string" ? v : "");
 
 export default function InitiativeWorkshop() {
@@ -32,9 +32,10 @@ export default function InitiativeWorkshop() {
   function applySuggestion(s) {
     const { part, text } = s.action?.payload || {};
     const t = String(text || "").trim();
-    if (s.action?.type !== "set_part" || !PARTS.some((p) => p.key === part) || !t) return;
+    if (s.action?.type !== "set_part" || !PARTS.some((p) => p.key === part) || !t) return false;
     const cur = str(data[part]).trim();
     set(part, cur ? `${cur}\n${t}` : t);
+    return true;
   }
 
   return (

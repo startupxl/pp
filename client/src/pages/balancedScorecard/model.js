@@ -65,15 +65,18 @@ export function statusFor(avg) {
 export function analyzeScorecard(data) {
   const perspectives = (Array.isArray(data?.perspectives) ? data.perspectives : []).map((p) => {
     const kpis = (Array.isArray(p.kpis) ? p.kpis : []).map((k) => ({ ...k, achievement: achievementFor(k) }));
-    const avg = kpis.length ? kpis.reduce((s, k) => s + Math.min(k.achievement, 100), 0) / kpis.length : 0;
-    return { ...p, kpis, avg, status: statusFor(avg) };
+    // Only KPIs with a target count; an area with none has no score or status yet.
+    const scored = kpis.filter((k) => num(k.target) !== 0);
+    const avg = scored.length ? scored.reduce((s, k) => s + Math.min(k.achievement, 100), 0) / scored.length : null;
+    return { ...p, kpis, avg, status: avg === null ? null : statusFor(avg) };
   });
+  const rated = perspectives.filter((p) => p.avg !== null);
   const all = perspectives.flatMap((p) => p.kpis);
   const measured = all.filter((k) => num(k.target) !== 0);
   return {
     perspectives,
-    overall: perspectives.length ? perspectives.reduce((s, p) => s + p.avg, 0) / perspectives.length : 0,
-    weakest: perspectives.reduce((w, p) => (w === null || p.avg < w.avg ? p : w), null),
+    overall: rated.length ? rated.reduce((s, p) => s + p.avg, 0) / rated.length : null,
+    weakest: rated.reduce((w, p) => (w === null || p.avg < w.avg ? p : w), null),
     onTarget: measured.filter((k) => k.achievement >= 100).length,
     measured: measured.length,
     total: all.length,

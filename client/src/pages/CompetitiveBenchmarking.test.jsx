@@ -38,3 +38,12 @@ test("an empty document shows the default areas and saves nothing", async () => 
   await act(() => new Promise((r) => setTimeout(r, 700)));
   expectNoSaveOnOpen();
 });
+
+test("removing one competitor from an old document without ids keeps the others", async () => {
+  open({ ...full, competitors: [{ name: "Alpha" }, { name: "Beta" }] });
+  await frameReady();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Alpha" }));
+  await act(() => new Promise((r) => setTimeout(r, 650)));
+  const { lastSavedData } = await import("../test/pageKit");
+  expect(lastSavedData().competitors).toEqual([{ name: "Beta" }]);
+});

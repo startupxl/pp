@@ -125,7 +125,18 @@ router.post(
         message,
         history,
         mode: checking ? "check" : "chat",
-        allowedActions: Array.isArray(allowedActions) ? allowedActions.filter((a) => typeof a === "string").slice(0, 10) : [],
+        allowedActions: Array.isArray(allowedActions)
+          ? allowedActions
+              .map((a) =>
+                typeof a === "string"
+                  ? a.slice(0, 40)
+                  : a && typeof a.type === "string"
+                    ? { type: a.type.slice(0, 40), payload: typeof a.payload === "string" ? a.payload.slice(0, 300) : undefined }
+                    : null
+              )
+              .filter(Boolean)
+              .slice(0, 10)
+          : [],
       });
       const result = await chatComplete(messages, { maxTokens: checking ? 700 : 400 });
 

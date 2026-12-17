@@ -8,8 +8,8 @@ import { AnswerCard, EmptyHint } from "../components/blocks";
 import { btn, btnPrimary, btnSm, card } from "../components/ui";
 
 const COACH_ACTIONS = [
-  { type: "add_assumption", label: "Add this assumption" },
-  { type: "add_truth", label: "Add this truth" },
+  { type: "add_assumption", label: "Add this assumption", payload: '{"text": "the assumption"}' },
+  { type: "add_truth", label: "Add this truth", payload: '{"text": "the truth", "description": "why it holds"}' },
 ];
 const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 const str = (v) => (typeof v === "string" ? v : "");
@@ -55,9 +55,16 @@ export default function FirstPrinciples() {
   function applySuggestion(s) {
     const p = s.action?.payload || {};
     const t = String(p.text || p.title || "").trim();
-    if (!t) return;
-    if (s.action?.type === "add_assumption") set({ assumptions: [...assumptions, { id: `a${Date.now()}`, text: t }] });
-    if (s.action?.type === "add_truth") set({ truths: [...truths, newTruth(t, null, String(p.description || ""))] });
+    if (!t) return false;
+    if (s.action?.type === "add_assumption") {
+      set({ assumptions: [...assumptions, { id: `a${Date.now()}`, text: t }] });
+      return true;
+    }
+    if (s.action?.type === "add_truth") {
+      set({ truths: [...truths, newTruth(t, null, String(p.description || ""))] });
+      return true;
+    }
+    return false;
   }
 
   return (

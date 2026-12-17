@@ -6,10 +6,10 @@ import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { AnswerCard, Stat } from "../components/blocks";
 import { card } from "../components/ui";
-import { analyze7s, elementsFor, sample7s } from "./mckinsey7s/model";
+import { ELEMENTS, analyze7s, elementsFor, sample7s } from "./mckinsey7s/model";
 
 const defaults = (stored) => ({ ...sample7s(), ...stored });
-const COACH_ACTIONS = [{ type: "set_assessment", label: "Add to this element" }];
+const COACH_ACTIONS = [{ type: "set_assessment", label: "Add to this element", payload: `{"element": one of ${JSON.stringify(ELEMENTS.map((e) => e.key))}, "text": "the text to add"}` }];
 // Six around the centre, clockwise from the top; shared values in the middle.
 const RING = ["strategy", "structure", "systems", "style", "staff", "skills"];
 const pos = (i) => {
@@ -42,8 +42,9 @@ export default function Mckinsey7s() {
     const { element, text } = s.action?.payload || {};
     const t = String(text || "").trim();
     const el = list.find((e) => e.key === element);
-    if (s.action?.type !== "set_assessment" || !el || !t) return;
+    if (s.action?.type !== "set_assessment" || !el || !t) return false;
     setElement(el.key, { assessment: el.assessment ? `${el.assessment}\n${t}` : t });
+    return true;
   }
 
   function Node({ e, style, centre }) {

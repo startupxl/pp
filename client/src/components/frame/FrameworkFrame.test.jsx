@@ -181,3 +181,26 @@ test("the guide and coach panel can be hidden and shown again", async () => {
   await userEvent.click(screen.getByRole("button", { name: "Show guide and coach" }));
   expect(screen.getByRole("tab", { name: "Guide" })).toBeInTheDocument();
 });
+
+test("check my work sends each action's payload shape", async () => {
+  pro();
+  api.aiCoach.mockResolvedValue({ reply: "One gap.", suggestions: [] });
+  renderFrame({ coachActions: [{ type: "add_branch", label: "Add as a branch", payload: '{"text": "the branch"}' }] });
+  await openCoach();
+  await userEvent.click(screen.getByRole("button", { name: "Check my work" }));
+  expect(api.aiCoach).toHaveBeenCalledWith(expect.objectContaining({ allowedActions: [{ type: "add_branch", payload: '{"text": "the branch"}' }] }));
+});
+
+test("a suggestion that can't be applied stays and says so", async () => {
+  pro();
+  const s = { id: "s1", title: "Add seasonality", body: "Sign-ups dip every summer.", action: { type: "add_branch", payload: {} } };
+  api.aiCoach.mockResolvedValue({ reply: "One idea.", suggestions: [s] });
+  const h = renderFrame({ coachActions: [{ type: "add_branch", label: "Add as a branch" }] });
+  h.onApplySuggestion.mockReturnValue(false);
+  await openCoach();
+  await userEvent.click(screen.getByRole("button", { name: "Check my work" }));
+  const card = (await screen.findByText("Add seasonality")).closest("article");
+  await userEvent.click(within(card).getByRole("button", { name: "Add as a branch" }));
+  expect(screen.getByText("Add seasonality")).toBeInTheDocument();
+  expect(within(card).getByText(/couldn't be added automatically/i)).toBeInTheDocument();
+});

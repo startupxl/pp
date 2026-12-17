@@ -29,8 +29,8 @@ export default function BalancedScorecard() {
     <FrameworkFrame tool="balanced_scorecard" title={title} saveState={saveState} onRename={rename} onRetry={retry} data={data}>
       <div className="flex flex-col gap-4 p-4 md:p-5">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
-          <AnswerCard label="On target" value={`${a.onTarget} of ${a.measured} KPIs`} sub={a.measured < a.total ? `${a.total - a.measured} more need a target.` : "Every KPI has a target."} className="sm:col-span-2 xl:col-span-1" />
-          <Stat label="Overall" value={`${Math.round(a.overall)}%`} sub="average progress to target" />
+          <AnswerCard label="On target" value={`${a.onTarget} of ${a.measured} KPIs`} sub={a.measured === 0 ? "Set a target on each KPI to see how you're doing." : a.measured < a.total ? `${a.total - a.measured} more need a target.` : "Every KPI has a target."} className="sm:col-span-2 xl:col-span-1" />
+          <Stat label="Overall" value={a.overall === null ? "—" : `${Math.round(a.overall)}%`} sub="average progress to target" />
           <Stat label="Weakest area" value={a.weakest?.name || "—"} sub={a.weakest ? `${Math.round(a.weakest.avg)}% of target, ${a.weakest.status.label.toLowerCase()}` : ""} />
         </div>
 
@@ -40,7 +40,7 @@ export default function BalancedScorecard() {
               <div className="mb-1 flex items-center gap-2">
                 <Icon name={p.icon || "flag"} className="text-[20px] text-accent" />
                 <h2 className="flex-1 text-[15px] font-semibold text-ink">{p.name}</h2>
-                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${p.status.tone}`}>{p.status.label}</span>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${p.status ? p.status.tone : "bg-bg-soft text-ink-3"}`}>{p.status ? p.status.label : "No targets yet"}</span>
               </div>
               {QUESTION[p.id] && <p className="mb-3 text-[13px] text-ink-3">{QUESTION[p.id]}</p>}
               <ul className="flex flex-col gap-3">

@@ -9,7 +9,7 @@ import { btnPrimary, card } from "../components/ui";
 import { analyzeSandbox, promote, retire, sampleSandbox } from "./innovationSandbox/model";
 
 const defaults = (stored) => ({ ...sampleSandbox(), ...stored });
-const COACH_ACTIONS = [{ type: "add_hypothesis", label: "Add as an idea to test" }];
+const COACH_ACTIONS = [{ type: "add_hypothesis", label: "Add as an idea to test", payload: '{"title": "the idea to test", "category": "a short category"}' }];
 const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 const list = (v) => (Array.isArray(v) ? v : []);
 const str = (v) => (v === undefined || v === null ? "" : String(v));
@@ -54,8 +54,9 @@ export default function InnovationSandbox() {
 
   function applySuggestion(s) {
     const { title: t, category } = s.action?.payload || {};
-    if (s.action?.type !== "add_hypothesis" || !str(t).trim()) return;
+    if (s.action?.type !== "add_hypothesis" || !str(t).trim()) return false;
     addIdea(str(t).trim(), str(category).trim());
+    return true;
   }
 
   return (

@@ -40,3 +40,19 @@ test("has no page AI panel and an empty document saves nothing", async () => {
   await act(() => new Promise((r) => setTimeout(r, 700)));
   expectNoSaveOnOpen();
 });
+
+test("the coach is told the force ids, and a suggestion naming no known force stays on screen", async () => {
+  const { mockApi } = await import("../test/pageKit");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  renderFrameworkPage(PorterFiveForces, { route: "porter-five-forces", type: "porter_five_forces", fixture: full, planName: "pro" });
+  await frameReady();
+  const s = { id: "s1", title: "Note the delivery apps", body: "They discount hard.", action: { type: "set_note", payload: { force: "Rivalry", text: "Delivery apps discount hard." } } };
+  mockApi.aiCoach.mockResolvedValue({ reply: "One idea.", suggestions: [s] });
+  await userEvent.click(screen.getByRole("tab", { name: "Coach" }));
+  await userEvent.click(screen.getByRole("button", { name: "Check my work" }));
+  const sent = mockApi.aiCoach.mock.calls[0][0].allowedActions[0];
+  expect(sent.type).toBe("set_note");
+  expect(sent.payload).toContain('"rivalry"');
+  await userEvent.click(await screen.findByRole("button", { name: "Add to the note" }));
+  expect(screen.getByText(/couldn't be added automatically/i)).toBeInTheDocument();
+});

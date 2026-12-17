@@ -7,7 +7,7 @@ import { AnswerCard, EmptyHint, Stat } from "../components/blocks";
 import { card } from "../components/ui";
 import { analyzeRisk, sampleRisks, severityFor } from "./riskAssessment/model";
 
-const COACH_ACTIONS = [{ type: "add_risk", label: "Add to the register" }];
+const COACH_ACTIONS = [{ type: "add_risk", label: "Add to the register", payload: '{"description": "the risk", "detail": "one sentence", "likelihood": 1-5, "impact": 1-5, "category": "a short category"}' }];
 const SCALE = [1, 2, 3, 4, 5];
 const input = "w-full min-w-0 rounded-[8px] border border-transparent bg-transparent px-1.5 py-1 text-sm text-ink placeholder:text-ink-3 hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none";
 const defaults = (stored) => ({ ...stored, risks: Array.isArray(stored.risks) ? stored.risks : sampleRisks() });
@@ -28,8 +28,9 @@ export default function RiskAssessment() {
 
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_risk" || !String(p.description || "").trim()) return;
+    if (s.action?.type !== "add_risk" || !String(p.description || "").trim()) return false;
     addRisk({ description: String(p.description).trim(), detail: String(p.detail || ""), likelihood: clamp5(p.likelihood), impact: clamp5(p.impact), category: String(p.category || "") });
+    return true;
   }
 
   const inCell = (l, i) => a.risks.filter((r) => Number(r.likelihood) === l && Number(r.impact) === i);

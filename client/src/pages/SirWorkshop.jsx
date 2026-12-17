@@ -8,7 +8,7 @@ import { AnswerCard, NumberField, Stat } from "../components/blocks";
 import { card } from "../components/ui";
 import { CHURN_LEVELS, analyzeSir, normalizeSir } from "./decisionSir/model";
 
-const COACH_ACTIONS = [{ type: "set_recommendation", label: "Add to the recommendation" }];
+const COACH_ACTIONS = [{ type: "set_recommendation", label: "Add to the recommendation", payload: '{"text": "the recommendation text"}' }];
 const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 const str = (v) => (v === undefined || v === null ? "" : String(v));
 
@@ -46,9 +46,10 @@ export default function SirWorkshop() {
 
   function applySuggestion(s) {
     const t = String(s.action?.payload?.text || "").trim();
-    if (s.action?.type !== "set_recommendation" || !t) return;
+    if (s.action?.type !== "set_recommendation" || !t) return false;
     const cur = str(data.recommendation).trim();
     set("recommendation", cur ? `${cur}\n${t}` : t);
+    return true;
   }
 
   return (
@@ -74,7 +75,11 @@ export default function SirWorkshop() {
             <p className="text-lg font-semibold leading-snug">{str(data.recommendation).trim() || "Fill in the situation and impact, then write one clear recommendation."}</p>
             {months > 0 && <p className="mt-1 text-xs text-line-2"><b className="mono text-white">{months}</b> {months === 1 ? "month" : "months"} to value</p>}
           </AnswerCard>
-          <Stat label="Return" value={a.roi > 0 ? `${a.roi}%` : "—"} sub="a year, from risk avoided and costs saved" />
+          <Stat
+            label="Cost of waiting"
+            value={Number(data.opexWasteMonthly) > 0 ? `$${Number(data.opexWasteMonthly).toLocaleString("en-US")} a month` : "—"}
+            sub={Number(data.financialRiskPerHour) > 0 ? `plus $${Number(data.financialRiskPerHour).toLocaleString("en-US")} for every hour it fails` : "from the figures you enter under Impact"}
+          />
           <Stat label="Confidence" value={`${a.confidence} of 100`} sub={`Risk: ${a.riskFactor.toLowerCase()}`} />
         </div>
 

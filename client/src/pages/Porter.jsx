@@ -8,7 +8,7 @@ import { AnswerCard } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { QUADRANTS, STRATEGY_OPTIONS, analyzeStrategy, quadrantForStrategy } from "./porter/model";
 
-const COACH_ACTIONS = [{ type: "set_quadrant", label: "Add to this quadrant" }];
+const COACH_ACTIONS = [{ type: "set_quadrant", label: "Add to this quadrant", payload: `{"quadrant": one of ${JSON.stringify(QUADRANTS.map((q) => q.key))}, "text": "the text to add"}` }];
 const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
 export default function Porter() {
@@ -28,9 +28,10 @@ export default function Porter() {
   function applySuggestion(s) {
     const p = s.action?.payload || {};
     const text = String(p.text || "").trim();
-    if (s.action?.type !== "set_quadrant" || !QUADRANTS.some((q) => q.key === p.quadrant) || !text) return;
+    if (s.action?.type !== "set_quadrant" || !QUADRANTS.some((q) => q.key === p.quadrant) || !text) return false;
     const cur = quadrants[p.quadrant] || "";
     setQuadrant(p.quadrant, cur ? `${cur}\n${text}` : text);
+    return true;
   }
 
   function Chip({ c, i }) {

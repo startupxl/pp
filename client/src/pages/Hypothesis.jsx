@@ -8,7 +8,7 @@ import { AnswerCard, EmptyHint } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { EVIDENCE_KINDS, STAGES, computeConfidence, confidenceLabel, statusLabel } from "./hypothesis/model";
 
-const COACH_ACTIONS = [{ type: "add_assumption", label: "Add this assumption" }];
+const COACH_ACTIONS = [{ type: "add_assumption", label: "Add this assumption", payload: '{"text": "the assumption to test"}' }];
 const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 const str = (v) => (typeof v === "string" ? v : "");
 const STAGE_TONE = { "in-validation": "bg-white/15 text-white", validated: "bg-success text-white", invalidated: "bg-flag text-white" };
@@ -56,8 +56,9 @@ export default function Hypothesis() {
 
   function applySuggestion(s) {
     const t = String(s.action?.payload?.text || "").trim();
-    if (s.action?.type !== "add_assumption" || !t) return;
+    if (s.action?.type !== "add_assumption" || !t) return false;
     addAssumption(t);
+    return true;
   }
 
   return (

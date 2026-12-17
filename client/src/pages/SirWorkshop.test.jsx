@@ -40,3 +40,10 @@ test("editing the recommendation keeps every other field", async () => {
   const { lastSavedData, expectOriginalFieldsKept } = await import("../test/pageKit");
   expectOriginalFieldsKept(full, lastSavedData(), ["recommendation"]);
 });
+
+test("shows no return figure, since the page has no real cost to divide by", async () => {
+  open(full);
+  await frameReady();
+  expect(screen.queryByRole("region", { name: "Return" })).toBeNull();
+  expect(screen.queryByText(/a year, from risk avoided/)).toBeNull();
+});
