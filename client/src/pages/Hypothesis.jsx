@@ -1,471 +1,208 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint } from "../components/blocks";
+import { btnPrimary, card } from "../components/ui";
+import { EVIDENCE_KINDS, STAGES, computeConfidence, confidenceLabel, statusLabel } from "./hypothesis/model";
 
-const RADIUS = 80;
-const CIRCUMFERENCE = 2 * Math.PI * RADIUS;
+const COACH_ACTIONS = [{ type: "add_assumption", label: "Add this assumption" }];
+const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const str = (v) => (typeof v === "string" ? v : "");
+const STAGE_TONE = { "in-validation": "bg-white/15 text-white", validated: "bg-success text-white", invalidated: "bg-flag text-white" };
 
-function computeConfidence(assumptions, evidence) {
-  const validatedRatio = assumptions.length
-    ? assumptions.filter((a) => a.validated).length / assumptions.length
-    : 0;
-  const evidenceRatio = Math.min(1, evidence.length / 4);
-  return Math.round(validatedRatio * 65 + evidenceRatio * 35);
+function Section({ id, n, title, hint, active, children }) {
+  return (
+    <section aria-labelledby={`hy-${id}-h`} className={`${card} p-4 ${active ? "border-accent" : ""}`}>
+      <div className="mb-3 flex items-baseline gap-2">
+        <span className="mono text-[13px] text-ink-3">{n}</span>
+        <h2 id={`hy-${id}-h`} className="text-[15px] font-semibold text-ink">{title}</h2>
+      </div>
+      {hint && <p className="-mt-2 mb-3 text-[13px] text-ink-3">{hint}</p>}
+      {children}
+    </section>
+  );
 }
-
-function confidenceLabel(score) {
-  if (score >= 75) return "High Confidence";
-  if (score >= 45) return "Moderate Confidence";
-  if (score > 0) return "Low Confidence";
-  return "Not Yet Assessed";
-}
-
-function statusLabel(stage) {
-  if (stage === "validated") return "Validated";
-  if (stage === "invalidated") return "Invalidated";
-  return "In-Validation";
-}
-
-const EVIDENCE_ICONS = {
-  data: "bar_chart",
-  interview: "description",
-  recording: "video_library",
-  other: "attachment",
-};
 
 export default function Hypothesis() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newAssumption, setNewAssumption] = useState("");
-  const [newEvidence, setNewEvidence] = useState({ name: "", kind: "data", note: "" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const [picked, setPicked] = useState(null);
+  const [assumption, setAssumption] = useState("");
+  const [ev, setEv] = useState({ name: "", kind: "data", note: "" });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="hypothesis" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
-  }
-
-  function updateData(patch) {
-    const nextData = { ...doc.data, ...patch };
-    setDoc((d) => ({ ...d, data: nextData }));
-    scheduleSave({ data: nextData });
-  }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  function updateHypothesis(text) {
-    updateData({ hypothesis: text });
-  }
-
-  function addAssumption() {
-    if (!newAssumption.trim()) return;
-    const assumptions = doc.data?.assumptions || [];
-    updateData({
-      assumptions: [
-        ...assumptions,
-        { id: `a${Date.now()}`, text: newAssumption.trim(), validated: false },
-      ],
-    });
-    setNewAssumption("");
-  }
-
-  function toggleAssumption(aid) {
-    updateData({
-      assumptions: (doc.data?.assumptions || []).map((a) =>
-        a.id === aid ? { ...a, validated: !a.validated } : a
-      ),
-    });
-  }
-
-  function removeAssumption(aid) {
-    updateData({ assumptions: (doc.data?.assumptions || []).filter((a) => a.id !== aid) });
-  }
-
-  function updateTestDesign(patch) {
-    updateData({ testDesign: { ...(doc.data?.testDesign || {}), ...patch } });
-  }
-
-  function updateSuccessCriteria(patch) {
-    updateData({ successCriteria: { ...(doc.data?.successCriteria || {}), ...patch } });
-  }
-
-  function addEvidence() {
-    if (!newEvidence.name.trim()) return;
-    const evidence = doc.data?.evidence || [];
-    updateData({
-      evidence: [
-        ...evidence,
-        { id: `e${Date.now()}`, ...newEvidence, name: newEvidence.name.trim() },
-      ],
-    });
-    setNewEvidence({ name: "", kind: "data", note: "" });
-  }
-
-  function removeEvidence(eid) {
-    updateData({ evidence: (doc.data?.evidence || []).filter((e) => e.id !== eid) });
-  }
-
-  function setStage(stage) {
-    updateData({ stage });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading hypothesis workspace…</div>
-      </Layout>
-    );
-  }
-
-  const assumptions = doc.data?.assumptions || [];
-  const testDesign = doc.data?.testDesign || {};
-  const successCriteria = doc.data?.successCriteria || {};
-  const evidence = doc.data?.evidence || [];
-  const stage = doc.data?.stage || "in-validation";
+  const assumptions = Array.isArray(data.assumptions) ? data.assumptions : [];
+  const evidence = Array.isArray(data.evidence) ? data.evidence : [];
+  const testDesign = data.testDesign && typeof data.testDesign === "object" ? data.testDesign : {};
+  const success = data.successCriteria && typeof data.successCriteria === "object" ? data.successCriteria : {};
+  const stage = data.stage || "in-validation";
   const confidence = computeConfidence(assumptions, evidence);
-  const dashOffset = CIRCUMFERENCE - (confidence / 100) * CIRCUMFERENCE;
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setIn = (key, patch) => update((d) => ({ ...d, [key]: { ...(d[key] || {}), ...patch } }));
+  const addAssumption = (text) => set({ assumptions: [...assumptions, { id: `a${Date.now()}`, text, validated: false }] });
+
+  const steps = [
+    { key: "state", label: "State it", done: Boolean(str(data.hypothesis).trim()) },
+    { key: "assumptions", label: "Assumptions", done: assumptions.length > 0 },
+    { key: "test", label: "Design the test", done: Boolean(str(testDesign.methodology).trim() || str(success.primaryMetric).trim()) },
+    { key: "evidence", label: "Evidence", done: evidence.length > 0 },
+    { key: "decide", label: "Decide", done: stage !== "in-validation" },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || "decide";
+
+  function applySuggestion(s) {
+    const t = String(s.action?.payload?.text || "").trim();
+    if (s.action?.type !== "add_assumption" || !t) return;
+    addAssumption(t);
+  }
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-8 flex-wrap gap-4">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Hypothesis-Driven Thinking Workspace
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-            <p className="text-on-surface-variant max-w-2xl mt-2">
-              Validate your critical business assumptions through disciplined hypothesis testing.
-            </p>
+    <FrameworkFrame
+      tool="hypothesis"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(k) => {
+        setPicked(k);
+        document.getElementById(`hy-${k}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard label="Your hypothesis">
+          <p className="text-lg font-semibold leading-snug">{str(data.hypothesis).trim() || "Write your hypothesis below: who will do what, by how much, by when."}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+            <span className={`rounded-full px-2.5 py-1 font-semibold ${STAGE_TONE[stage] || STAGE_TONE["in-validation"]}`}>{statusLabel(stage)}</span>
+            <span className="text-line-2">{confidenceLabel(confidence)}: <b className="mono text-white">{confidence}</b> of 100</span>
           </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-on-surface-variant">{saveState}</span>
-            <div className="bg-surface-container rounded-xl p-4 flex flex-col items-end border border-outline-variant">
-              <span className="text-on-surface-variant text-xs uppercase tracking-wider">
-                Overall Status
-              </span>
-              <select
-                value={stage}
-                onChange={(e) => setStage(e.target.value)}
-                className="text-secondary font-bold text-lg bg-transparent outline-none text-right"
-              >
-                <option value="in-validation">In-Validation</option>
-                <option value="validated">Validated</option>
-                <option value="invalidated">Invalidated</option>
-              </select>
-            </div>
-          </div>
+        </AnswerCard>
+
+        <div id="hy-state">
+          <Section id="state" n="1" title="State it" hint="Who will do what, by how much, by when." active={current === "state"}>
+            <textarea aria-label="Hypothesis" value={str(data.hypothesis)} onChange={(e) => set({ hypothesis: e.target.value })} onFocus={() => setPicked("state")} rows={3} placeholder="For example: If we offer lapsed customers a 2-meal plan at £24, 15% will reactivate within 30 days." className={`${field} resize-y`} />
+          </Section>
         </div>
 
-        <div className="grid grid-cols-12 gap-8">
-          <section className="col-span-12 lg:col-span-8 space-y-6">
-            <div className="bg-white p-6 rounded-xl border border-outline-variant shadow-sm relative overflow-hidden">
-              <div className="absolute top-0 left-0 w-1.5 h-full bg-secondary" />
-              <div className="flex items-center gap-2 mb-4">
-                <Icon name="lightbulb" className="text-secondary" filled />
-                <h3 className="text-xs uppercase tracking-widest text-on-surface-variant font-semibold">
-                  Core Hypothesis
-                </h3>
-              </div>
-              <textarea
-                value={doc.data?.hypothesis || ""}
-                onChange={(e) => updateHypothesis(e.target.value)}
-                placeholder="State your hypothesis: 'If we [action], then [result] because [reason]...'"
-                className="w-full bg-transparent outline-none text-xl font-semibold text-primary resize-none placeholder:text-primary/20"
-                rows={3}
-              />
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white p-5 rounded-xl border border-outline-variant">
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
-                    <Icon name="fact_check" className="text-on-secondary-container" />
-                    <h4 className="text-sm font-bold text-primary">Key Assumptions</h4>
-                  </div>
-                </div>
-                <ul className="space-y-3 mb-3">
-                  {assumptions.map((a) => (
-                    <li key={a.id} className="flex items-start gap-3 group">
-                      <input
-                        type="checkbox"
-                        checked={a.validated}
-                        onChange={() => toggleAssumption(a.id)}
-                        className="mt-1 rounded text-secondary border-outline-variant"
-                      />
-                      <span
-                        className={`text-sm flex-1 ${
-                          a.validated ? "text-on-surface line-through" : "text-on-surface-variant"
-                        }`}
-                      >
-                        {a.text}
-                      </span>
-                      <button
-                        onClick={() => removeAssumption(a.id)}
-                        className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"
-                      >
-                        <Icon name="close" className="text-[14px]" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex gap-2">
-                  <input
-                    value={newAssumption}
-                    onChange={(e) => setNewAssumption(e.target.value)}
-                    onKeyDown={(e) => e.key === "Enter" && addAssumption()}
-                    placeholder="Add an assumption to validate…"
-                    className="flex-1 text-sm border border-outline-variant rounded-md px-3 py-1.5 outline-none focus:border-secondary"
-                  />
+        <div id="hy-assumptions">
+          <Section id="assumptions" n="2" title="Assumptions" hint="What must be true for the hypothesis to hold? Test the riskiest first." active={current === "assumptions"}>
+            {assumptions.length === 0 && <EmptyHint example="“Price, not taste, is why customers left”" className="mb-2">Add the first thing that must be true.</EmptyHint>}
+            <ul className="flex flex-col gap-2">
+              {assumptions.map((a, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-[10px] border border-line px-2.5 py-2">
                   <button
-                    onClick={addAssumption}
-                    className="w-8 h-8 flex items-center justify-center rounded-md bg-secondary text-white"
+                    type="button"
+                    aria-pressed={Boolean(a.validated)}
+                    aria-label={`Validated: ${a.text}`}
+                    onClick={() => set({ assumptions: assumptions.map((x, j) => (j === i ? { ...x, validated: !x.validated } : x)) })}
+                    className={`grid h-6 w-6 flex-none place-items-center rounded-full border ${a.validated ? "border-success bg-success text-white" : "border-line-2 text-transparent hover:border-ink-3"}`}
                   >
-                    <Icon name="add" className="text-[16px]" />
+                    <Icon name="check" className="text-[15px]" />
                   </button>
-                </div>
-              </div>
-
-              <div className="bg-white p-5 rounded-xl border border-outline-variant">
-                <div className="flex items-center gap-2 mb-3">
-                  <Icon name="science" className="text-on-secondary-container" />
-                  <h4 className="text-sm font-bold text-primary">Test Design</h4>
-                </div>
-                <div className="space-y-3">
-                  <div>
-                    <label className="text-xs uppercase text-on-surface-variant mb-1 block">
-                      Methodology
-                    </label>
-                    <input
-                      value={testDesign.methodology || ""}
-                      onChange={(e) => updateTestDesign({ methodology: e.target.value })}
-                      placeholder="e.g. A/B test on beta cohort"
-                      className="w-full text-sm border border-outline-variant rounded-md px-3 py-1.5 outline-none focus:border-secondary"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-xs uppercase text-on-surface-variant mb-1 block">
-                      Duration
-                    </label>
-                    <input
-                      value={testDesign.duration || ""}
-                      onChange={(e) => updateTestDesign({ duration: e.target.value })}
-                      placeholder="e.g. 14 business days"
-                      className="w-full text-sm border border-outline-variant rounded-md px-3 py-1.5 outline-none focus:border-secondary"
-                    />
-                  </div>
-                  <textarea
-                    value={testDesign.note || ""}
-                    onChange={(e) => updateTestDesign({ note: e.target.value })}
-                    placeholder="Rollout notes (e.g. shadow feature to 5% of traffic)…"
-                    className="w-full text-sm border border-dashed border-outline-variant rounded-md p-3 outline-none resize-none bg-surface-container-low"
-                    rows={2}
-                  />
-                </div>
-              </div>
-
-              <div className="md:col-span-2 bg-white p-5 rounded-xl border border-outline-variant">
-                <div className="flex items-center gap-2 mb-4">
-                  <Icon name="verified" className="text-on-secondary-container" />
-                  <h4 className="text-sm font-bold text-primary">Success Criteria</h4>
-                </div>
-                <div className="flex flex-wrap gap-4">
-                  <div className="flex-1 min-w-[220px] border-l-4 border-secondary p-4 bg-secondary/5 rounded-r-lg">
-                    <p className="text-xs uppercase text-on-secondary-container mb-1">
-                      Primary Metric
-                    </p>
-                    <input
-                      value={successCriteria.primaryMetric || ""}
-                      onChange={(e) => updateSuccessCriteria({ primaryMetric: e.target.value })}
-                      placeholder="e.g. 40% reduction"
-                      className="w-full font-bold text-primary text-lg bg-transparent outline-none mb-1"
-                    />
-                    <input
-                      value={successCriteria.primaryMetricDetail || ""}
-                      onChange={(e) =>
-                        updateSuccessCriteria({ primaryMetricDetail: e.target.value })
-                      }
-                      placeholder="What is being measured?"
-                      className="w-full text-sm text-on-surface-variant bg-transparent outline-none"
-                    />
-                  </div>
-                  <div className="flex-1 min-w-[220px] border-l-4 border-primary p-4 bg-surface-container rounded-r-lg">
-                    <p className="text-xs uppercase text-on-surface-variant mb-1">Adoption Goal</p>
-                    <input
-                      value={successCriteria.adoptionGoal || ""}
-                      onChange={(e) => updateSuccessCriteria({ adoptionGoal: e.target.value })}
-                      placeholder="e.g. >65% usage"
-                      className="w-full font-bold text-primary text-lg bg-transparent outline-none mb-1"
-                    />
-                    <input
-                      value={successCriteria.adoptionGoalDetail || ""}
-                      onChange={(e) =>
-                        updateSuccessCriteria({ adoptionGoalDetail: e.target.value })
-                      }
-                      placeholder="What is being measured?"
-                      className="w-full text-sm text-on-surface-variant bg-transparent outline-none"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-
-          <aside className="col-span-12 lg:col-span-4 space-y-6">
-            <div className="bg-white p-6 rounded-xl border border-outline-variant shadow-sm text-center">
-              <h4 className="text-sm font-bold text-primary mb-5">Confidence Score</h4>
-              <div className="relative w-40 h-40 mx-auto flex items-center justify-center">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 192 192">
-                  <circle
-                    cx="96"
-                    cy="96"
-                    r={RADIUS}
-                    fill="transparent"
-                    stroke="#dce9ff"
-                    strokeWidth="12"
-                  />
-                  <circle
-                    cx="96"
-                    cy="96"
-                    r={RADIUS}
-                    fill="transparent"
-                    stroke="#006970"
-                    strokeWidth="12"
-                    strokeDasharray={CIRCUMFERENCE}
-                    strokeDashoffset={dashOffset}
-                    strokeLinecap="round"
-                  />
-                </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center">
-                  <span className="text-3xl font-bold text-primary">{confidence}%</span>
-                  <span className="text-xs text-on-surface-variant">
-                    {confidenceLabel(confidence)}
-                  </span>
-                </div>
-              </div>
-              <div className="mt-4 flex items-center justify-between text-xs text-on-surface-variant">
-                <span>Low Certainty</span>
-                <span>Full Validation</span>
-              </div>
-              <div className="mt-2 h-2 w-full rounded-full bg-gradient-to-r from-error via-secondary-container to-secondary opacity-40" />
-            </div>
-
-            <div className="bg-primary p-5 rounded-xl shadow-xl">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-2">
-                  <Icon name="attachment" className="text-secondary-fixed-dim" />
-                  <h4 className="text-sm font-bold text-white">Validation Evidence</h4>
-                </div>
-                <span className="bg-primary-container text-on-primary-container text-[10px] px-2 py-1 rounded uppercase">
-                  {evidence.length} file{evidence.length === 1 ? "" : "s"}
-                </span>
-              </div>
-              <div className="space-y-2 mb-4">
-                {evidence.map((ev) => (
-                  <div
-                    key={ev.id}
-                    className="flex items-center justify-between p-3 bg-primary-container rounded-lg border border-white/5 group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <Icon
-                        name={EVIDENCE_ICONS[ev.kind] || "attachment"}
-                        className="text-secondary-fixed-dim shrink-0"
-                      />
-                      <div className="flex flex-col min-w-0">
-                        <span className="text-sm text-white truncate">{ev.name}</span>
-                        <span className="text-[10px] text-white/50 truncate">
-                          {ev.note || ev.kind}
-                        </span>
-                      </div>
-                    </div>
-                    <button
-                      onClick={() => removeEvidence(ev.id)}
-                      className="text-white/30 hover:text-white shrink-0"
-                    >
-                      <Icon name="close" className="text-[16px]" />
-                    </button>
-                  </div>
-                ))}
-                {evidence.length === 0 && (
-                  <p className="text-xs text-white/50 text-center py-2">
-                    No evidence logged yet — add metadata for interviews, reports, or recordings.
-                  </p>
-                )}
-              </div>
-              <div className="space-y-2">
-                <input
-                  value={newEvidence.name}
-                  onChange={(e) => setNewEvidence((v) => ({ ...v, name: e.target.value }))}
-                  placeholder="File or source name…"
-                  className="w-full text-sm bg-primary-container text-white placeholder:text-white/40 rounded-md px-3 py-2 outline-none border border-white/10"
-                />
-                <div className="flex gap-2">
-                  <select
-                    value={newEvidence.kind}
-                    onChange={(e) => setNewEvidence((v) => ({ ...v, kind: e.target.value }))}
-                    className="flex-1 text-sm bg-primary-container text-white rounded-md px-2 py-2 outline-none border border-white/10"
-                  >
-                    <option value="data">Statistical Report</option>
-                    <option value="interview">Qualitative Data</option>
-                    <option value="recording">Recording</option>
-                    <option value="other">Other</option>
-                  </select>
-                  <button
-                    onClick={addEvidence}
-                    disabled={!newEvidence.name.trim()}
-                    className="px-3 py-2 bg-secondary-fixed-dim text-primary rounded-md text-sm font-bold disabled:opacity-40"
-                  >
-                    <Icon name="cloud_upload" className="text-[18px]" />
+                  <span className={`min-w-0 flex-1 text-sm ${a.validated ? "text-ink-2" : "text-ink"}`}>{a.text}</span>
+                  <button type="button" aria-label={`Remove ${a.text}`} onClick={() => set({ assumptions: assumptions.filter((_, j) => j !== i) })} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                    <Icon name="close" className="text-[17px]" />
                   </button>
-                </div>
-              </div>
-            </div>
-          </aside>
-        </div>
-
-        <footer className="mt-10 flex flex-wrap justify-between items-center gap-4 py-6 border-t border-outline-variant">
-          <div className="flex items-center gap-6 text-sm text-on-surface-variant">
-            <span className="flex items-center gap-2">
-              <Icon name="history" className="text-[18px]" />
-              {saveState === "Saving..." ? "Saving…" : "All changes saved"}
-            </span>
-          </div>
-          <div className="flex gap-3">
-            <button className="px-5 py-3 rounded-lg border border-outline-variant text-primary text-sm font-semibold hover:bg-surface-container transition-colors">
-              Discard Draft
-            </button>
-            <button
-              onClick={() => setStage("validated")}
-              className="px-6 py-3 rounded-lg bg-primary text-white text-sm font-semibold hover:opacity-90 transition-opacity shadow-lg"
+                </li>
+              ))}
+            </ul>
+            <form
+              aria-label="Add an assumption"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!assumption.trim()) return;
+                addAssumption(assumption.trim());
+                setAssumption("");
+              }}
+              className="mt-2 flex gap-2"
             >
-              Finalize &amp; Lock Hypothesis
-            </button>
-          </div>
-        </footer>
+              <input aria-label="New assumption" value={assumption} onChange={(e) => setAssumption(e.target.value)} placeholder="Add an assumption" className={field} />
+              <button type="submit" className={btnPrimary}>Add</button>
+            </form>
+          </Section>
+        </div>
+
+        <div id="hy-test">
+          <Section id="test" n="3" title="Design the test" hint="Set what success means before you look at any results." active={current === "test"}>
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="flex flex-col gap-1 text-xs text-ink-3">How you'll test it<input aria-label="How you'll test it" value={str(testDesign.methodology)} onChange={(e) => setIn("testDesign", { methodology: e.target.value })} placeholder="e.g. Email offer to half of lapsed customers" className={field} /></label>
+              <label className="flex flex-col gap-1 text-xs text-ink-3">How long<input aria-label="How long" value={str(testDesign.duration)} onChange={(e) => setIn("testDesign", { duration: e.target.value })} placeholder="e.g. 30 days" className={field} /></label>
+              <label className="flex flex-col gap-1 text-xs text-ink-3 md:col-span-2">Notes<textarea aria-label="Test notes" value={str(testDesign.note)} onChange={(e) => setIn("testDesign", { note: e.target.value })} rows={2} placeholder="e.g. Hold out the other half as a control" className={`${field} resize-y`} /></label>
+              <label className="flex flex-col gap-1 text-xs text-ink-3">Main success measure<input aria-label="Main success measure" value={str(success.primaryMetric)} onChange={(e) => setIn("successCriteria", { primaryMetric: e.target.value })} placeholder="e.g. 15% reactivation" className={field} /></label>
+              <label className="flex flex-col gap-1 text-xs text-ink-3">What it counts<input aria-label="What the main measure counts" value={str(success.primaryMetricDetail)} onChange={(e) => setIn("successCriteria", { primaryMetricDetail: e.target.value })} placeholder="What is being measured?" className={field} /></label>
+              <label className="flex flex-col gap-1 text-xs text-ink-3">Adoption goal<input aria-label="Adoption goal" value={str(success.adoptionGoal)} onChange={(e) => setIn("successCriteria", { adoptionGoal: e.target.value })} placeholder="e.g. more than 60% stay 4 weeks" className={field} /></label>
+              <label className="flex flex-col gap-1 text-xs text-ink-3">What it counts<input aria-label="What the adoption goal counts" value={str(success.adoptionGoalDetail)} onChange={(e) => setIn("successCriteria", { adoptionGoalDetail: e.target.value })} placeholder="What is being measured?" className={field} /></label>
+            </div>
+          </Section>
+        </div>
+
+        <div id="hy-evidence">
+          <Section id="evidence" n="4" title="Evidence" hint="Each piece of evidence says where it came from." active={current === "evidence"}>
+            {evidence.length === 0 && <EmptyHint example="“Exit survey, 1,240 replies”" className="mb-2">Add what you've learned so far.</EmptyHint>}
+            <ul className="flex flex-col gap-2">
+              {evidence.map((x, i) => {
+                const kind = EVIDENCE_KINDS.find((k) => k.value === x.kind) || EVIDENCE_KINDS[3];
+                return (
+                  <li key={i} className="flex items-start gap-2 rounded-[10px] border border-line px-2.5 py-2">
+                    <Icon name={kind.icon} className="mt-0.5 text-[18px] text-accent" />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-semibold text-ink">{x.name}</p>
+                      <p className="text-xs text-ink-3">{x.note || kind.label}</p>
+                    </div>
+                    <button type="button" aria-label={`Remove ${x.name}`} onClick={() => set({ evidence: evidence.filter((_, j) => j !== i) })} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                      <Icon name="close" className="text-[17px]" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <form
+              aria-label="Add evidence"
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (!ev.name.trim()) return;
+                set({ evidence: [...evidence, { id: `e${Date.now()}`, ...ev, name: ev.name.trim() }] });
+                setEv({ name: "", kind: "data", note: "" });
+              }}
+              className="mt-2 flex flex-wrap gap-2"
+            >
+              <input aria-label="Evidence name" value={ev.name} onChange={(e) => setEv((v) => ({ ...v, name: e.target.value }))} placeholder="What you found" className={`${field} flex-[2_1_180px]`} />
+              <select aria-label="Kind of evidence" value={ev.kind} onChange={(e) => setEv((v) => ({ ...v, kind: e.target.value }))} className={`${field} flex-[1_1_140px]`}>
+                {EVIDENCE_KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+              </select>
+              <input aria-label="Evidence note" value={ev.note} onChange={(e) => setEv((v) => ({ ...v, note: e.target.value }))} placeholder="Note (optional)" className={`${field} flex-[2_1_180px]`} />
+              <button type="submit" className={btnPrimary}>Add</button>
+            </form>
+          </Section>
+        </div>
+
+        <div id="hy-decide">
+          <Section id="decide" n="5" title="Decide" hint="Once the test is done, record what it showed." active={current === "decide"}>
+            <div role="radiogroup" aria-label="Stage" className="flex flex-wrap gap-2">
+              {STAGES.map((s) => (
+                <button
+                  key={s.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={stage === s.value}
+                  onClick={() => set({ stage: s.value })}
+                  className={`rounded-full border px-3.5 py-1.5 text-sm font-medium ${stage === s.value ? "border-accent bg-accent-tint text-accent" : "border-line-2 text-ink-2 hover:border-ink-3"}`}
+                >
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </Section>
+        </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
