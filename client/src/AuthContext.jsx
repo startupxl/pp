@@ -11,6 +11,7 @@ import {
 import { auth, googleProvider } from "./firebase";
 import { api, setAuthTokenGetter } from "./api";
 import { TERMS_VERSION } from "./legal";
+import { resetPlanCache } from "./hooks/usePlan";
 
 // Records which Terms/Privacy version a new account accepted. Never blocks
 // sign-up: if it fails, it's logged and the account still works.
@@ -32,7 +33,12 @@ export function AuthProvider({ children }) {
     // Give api.js a way to fetch a fresh ID token for every request without
     // importing React into that plain module.
     setAuthTokenGetter(() => (auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null)));
+    let lastUid;
     const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      const uid = firebaseUser?.uid ?? null;
+      // A different person (or nobody) is signed in: never show the previous user's plan.
+      if (lastUid !== undefined && uid !== lastUid) resetPlanCache();
+      lastUid = uid;
       setUser(firebaseUser);
       setLoading(false);
     });

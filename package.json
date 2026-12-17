@@ -14,7 +14,7 @@
     "start": "node server/index.js",
     "dev:client": "npm run dev --prefix client",
     "dev:server": "node server/index.js",
-    "test": "node --test server/test/*.test.js"
+    "test": "node --test server/test/*.test.js && npm test --prefix client"
   },
   "dependencies": {
     "cors": "^2.8.5",

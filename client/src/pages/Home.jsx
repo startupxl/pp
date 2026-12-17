@@ -1,454 +1,227 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import Icon from "../components/Icon";
-import FrameworkGuide from "../components/FrameworkGuide";
+import Glyph from "../catalog/Glyph";
 import { api } from "../api";
-import AIUpgradeNote, { aiLimitKind } from "../components/AIUpgradeNote";
+import { usePlan } from "../hooks/usePlan";
 import { startFrameworkSession } from "../startTool";
+import { GOALS, metaFor, whenToUse } from "../catalog/frameworkMeta";
+import { suggestFrameworks } from "../catalog/suggest";
+import { loadAllWork, frameworkName } from "../catalog/work";
+import { routeFor } from "../catalog/routes";
+import { timeAgo } from "../catalog/time";
+import { btnPrimary, chip, card, page } from "../components/ui";
 
-const DOCUMENT_TYPES = [
-  { type: "issue_tree", route: "issue-tree", label: "Issue Tree" },
-  { type: "mece", route: "mece", label: "MECE Workspace" },
-  { type: "pyramid", route: "pyramid", label: "Pyramid" },
-  { type: "scqa", route: "scqa", label: "SCQA" },
-  { type: "logic_tree", route: "logic-tree", label: "Logic Tree" },
-  { type: "systems_thinking", route: "systems-thinking", label: "Systems Thinking" },
-  { type: "first_principles", route: "first-principles", label: "First Principles" },
-  { type: "hypothesis", route: "hypothesis", label: "Hypothesis Workspace" },
-  { type: "ge_mckinsey", route: "ge-mckinsey", label: "GE McKinsey Matrix" },
-  { type: "three_horizons", route: "three-horizons", label: "Three Horizons" },
-  { type: "porter", route: "porter", label: "Porter's Generic Strategies" },
-  { type: "strategic_cascade", route: "strategic-cascade", label: "Strategic Choice Cascade" },
-  { type: "core_competency", route: "core-competency", label: "Core Competency Auditor" },
-  { type: "lean_canvas", route: "lean-canvas", label: "Lean Canvas Workshop" },
-  { type: "vrio", route: "vrio", label: "VRIO Analysis Workshop" },
-  { type: "okr", route: "okr", label: "OKR Workshop" },
-  { type: "product_roadmap", route: "product-roadmap", label: "Product Roadmap Workshop" },
-  { type: "project_charter", route: "project-charter", label: "Project Charter Workshop" },
-  { type: "raci", route: "raci", label: "RACI Matrix Workshop" },
-  { type: "retrospective", route: "retrospective", label: "Retrospective Workshop" },
-  { type: "sprint_planning", route: "sprint-planning", label: "Sprint Planning Workshop" },
-  { type: "critical_path", route: "critical-path", label: "Critical Path Analysis Workshop" },
-  { type: "project_workspace", route: "project-workspace", label: "Project Workspace" },
-  { type: "burn_rate", route: "burn-rate", label: "Burn Rate & Runway" },
-  { type: "capacity_planning", route: "capacity-planning", label: "Capacity Planning" },
-  { type: "skill_matrix", route: "skill-matrix", label: "Skill Matrix Workshop" },
-  { type: "unit_economics", route: "unit-economics", label: "Unit Economics Workshop" },
-  { type: "three_sixty_feedback", route: "360-feedback", label: "360-Degree Feedback Workshop" },
-  { type: "competitive_benchmarking", route: "competitive-benchmarking", label: "Competitive Benchmarking" },
-  { type: "market_sizing", route: "market-sizing", label: "Market Sizing Workshop" },
-  { type: "performance_review", route: "performance-review", label: "Performance Review" },
-  { type: "communication_audit", route: "communication-audit", label: "Communication Audit Dashboard" },
-  { type: "prep_framework", route: "prep-framework", label: "PREP Framework Workspace" },
-  { type: "star_framework", route: "star-framework", label: "STAR Framework Workspace" },
-  { type: "bluf_workshop", route: "bluf-workshop", label: "BLUF Workshop" },
-  { type: "decision_sir", route: "decision-sir", label: "Executive Decision SIR" },
-  { type: "tell_show_tell", route: "tell-show-tell", label: "Tell → Show → Tell Workshop" },
-  { type: "initiative_workshop", route: "initiative-workshop", label: "Initiative Workshop" },
-  { type: "cash_flow_projection", route: "cash-flow-projection", label: "Cash Flow Projection" },
-  { type: "empathy_map", route: "empathy-map", label: "Empathy Map Workshop" },
-  { type: "jtbd_workshop", route: "jtbd-workshop", label: "JTBD Workshop" },
-  { type: "pl_forecasting", route: "pl-forecasting", label: "P&L Forecasting" },
-  { type: "customer_journey", route: "customer-journey", label: "Customer Journey Workspace" },
-  { type: "user_persona", route: "user-persona", label: "User Persona Workshop" },
-  { type: "equity_management", route: "equity-management", label: "Equity & Cap Table" },
-  { type: "gtm_strategy", route: "gtm-strategy", label: "GTM Strategy Workspace" },
-  { type: "risk_assessment", route: "risk-assessment", label: "Strategic Risk Workspace" },
-  { type: "ice_scoring", route: "ice-scoring", label: "ICE Scoring Workshop" },
-  { type: "moscow_prioritization", route: "moscow-prioritization", label: "MoSCoW Prioritization Workshop" },
-  { type: "stakeholder_mapping", route: "stakeholder-mapping", label: "Stakeholder Mapping" },
-  { type: "balanced_scorecard", route: "balanced-scorecard", label: "Balanced Scorecard Dashboard" },
-  { type: "content_calendar", route: "content-calendar", label: "Content Calendar Workshop" },
-  { type: "mckinsey_7s", route: "mckinsey-7s", label: "McKinsey 7S Workshop" },
-  { type: "social_media_strategy", route: "social-media-strategy", label: "Social Media Strategy Lab" },
-  { type: "customer_health_scorecard", route: "customer-health-scorecard", label: "Customer Success Health Scorecard" },
-  { type: "onboarding_roadmap", route: "onboarding-roadmap", label: "Employee Onboarding Workshop" },
-  { type: "hiring_scorecard", route: "hiring-scorecard", label: "Hiring Scorecard Workshop" },
-  { type: "lead_management", route: "lead-management", label: "Lead Management Workspace" },
-  { type: "pricing_packaging", route: "pricing-packaging", label: "Pricing & Packaging Workshop" },
-  { type: "recruitment_funnel", route: "recruitment-funnel", label: "Recruitment Funnel Workshop" },
-  { type: "sales_pipeline", route: "sales-pipeline", label: "Sales Pipeline Kanban" },
-  { type: "team_capacity_heatmap", route: "team-capacity-heatmap", label: "Team Capacity Heatmap" },
-  { type: "compliance_hub", route: "compliance-hub", label: "Legal & Compliance Hub" },
-  { type: "product_analytics", route: "product-analytics", label: "Product Analytics Dashboard" },
-  { type: "innovation_sandbox", route: "innovation-sandbox", label: "Innovation Sandbox" },
-  { type: "investor_relations", route: "investor-relations", label: "Investor Relations Hub" },
-  { type: "cynefin_framework", route: "cynefin-framework", label: "Cynefin Framework" },
-  { type: "five_whys", route: "five-whys", label: "5 Whys" },
-  { type: "eisenhower_matrix", route: "eisenhower-matrix", label: "Eisenhower Matrix" },
-  { type: "porter_five_forces", route: "porter-five-forces", label: "Porter's Five Forces" },
-  { type: "hero_journey", route: "hero-journey", label: "The Hero's Journey" },
-];
+const EXAMPLES = ["Our sign-ups dropped", "How long will our cash last?", "Pitch a new idea to my boss"];
 
-const CHALLENGES = [
-  {
-    key: "competitive_threat",
-    label: "Competitive Threat",
-    icon: "security",
-    description: "Defend your market position and counter rivals.",
-    frameworkIds: [9, 55, 37],
-  },
-  {
-    key: "new_market",
-    label: "New Market Entry",
-    icon: "explore",
-    description: "Validate demand and plan expansion.",
-    frameworkIds: [38, 22, 54],
-  },
-  {
-    key: "internal_efficiency",
-    label: "Internal Efficiency",
-    icon: "bolt",
-    description: "Find root causes and reclaim focus time.",
-    frameworkIds: [5, 8, 70],
-  },
-  {
-    key: "prioritization",
-    label: "Product Prioritization",
-    icon: "priority_high",
-    description: "Decide what to build next with data.",
-    frameworkIds: [56, 57, 25],
-  },
-  {
-    key: "fundraising",
-    label: "Fundraising & Investors",
-    icon: "account_balance",
-    description: "Model dilution, manage updates, and track runway.",
-    frameworkIds: [53, 74, 35],
-  },
-  {
-    key: "team_leadership",
-    label: "Team & Leadership",
-    icon: "groups",
-    description: "Clarify ownership and align on goals.",
-    frameworkIds: [27, 36, 24],
-  },
-  {
-    key: "communication",
-    label: "Communication & Pitching",
-    icon: "campaign",
-    description: "Land the message fast and credibly.",
-    frameworkIds: [13, 43, 7],
-  },
-];
+function SuggestionCard({ framework, why, best, onStart, busy }) {
+  const meta = metaFor(framework);
+  return (
+    <li className={`${card} grid grid-cols-[44px_1fr] gap-3 p-3.5 ${best ? "border-accent shadow-[var(--shadow-card)]" : ""}`}>
+      <span className="grid h-11 w-11 place-items-center rounded-[10px] bg-accent-tint">
+        <Glyph kind={meta.glyph} />
+      </span>
+      <div className="min-w-0">
+        <h3 className="font-semibold text-ink">{framework.name}</h3>
+        <p className="mt-0.5 text-[13px] text-ink-2">{why}</p>
+        <div className="mt-2.5 flex items-center justify-between gap-2">
+          <span className="mono text-xs text-ink-3">
+            {best ? "Best fit" : "Also fits"}
+            {meta.minutes ? `, ${meta.minutes} min` : ""}
+          </span>
+          <button
+            type="button"
+            onClick={onStart}
+            disabled={busy}
+            aria-label={`Start ${framework.name}`}
+            className="text-[13px] font-semibold text-accent hover:text-accent-hover disabled:opacity-50"
+          >
+            Start
+          </button>
+        </div>
+      </div>
+    </li>
+  );
+}
 
 export default function Home() {
   const navigate = useNavigate();
-  const [goals, setGoals] = useState([]);
-  const [selectedChallenge, setSelectedChallenge] = useState(null);
-  const [aiSituation, setAiSituation] = useState("");
-  const [aiRecs, setAiRecs] = useState(null);
-  const [aiBusy, setAiBusy] = useState(false);
-  const [aiError, setAiError] = useState("");
-  const [aiQuotaExceeded, setAiQuotaExceeded] = useState(false);
+  const { aiIncluded } = usePlan();
   const [frameworks, setFrameworks] = useState([]);
-  const [sessions, setSessions] = useState([]);
-  const [documents, setDocuments] = useState([]);
-  const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [work, setWork] = useState(null);
+  const [text, setText] = useState("");
+  const [suggestions, setSuggestions] = useState(null); // [{ framework, why }]
+  const [thinking, setThinking] = useState(false);
+  const [starting, setStarting] = useState(null);
 
   useEffect(() => {
-    Promise.all([
-      api.getGoals(),
-      api.getFrameworks(),
-      api.getSessions(),
-      ...DOCUMENT_TYPES.map((t) => api.listDocuments(t.type)),
-    ])
-      .then(([g, f, s, ...docLists]) => {
-        setGoals(g.goals);
-        setFrameworks(f.frameworks);
-        setSessions(s.sessions);
-        const merged = docLists.flatMap((res, i) =>
-          res.documents.map((d) => ({ ...d, docType: DOCUMENT_TYPES[i] }))
-        );
-        setDocuments(merged);
-      })
-      .finally(() => setLoading(false));
+    api.getFrameworks().then((r) => setFrameworks(r?.frameworks || [])).catch(() => setFrameworks([]));
+    loadAllWork().then(setWork);
   }, []);
 
-  const featured = frameworks.find((f) => f.featured) || frameworks[0];
-  const others = frameworks.filter((f) => f !== featured).slice(0, 2);
+  const byTool = useMemo(() => new Map(frameworks.map((f) => [f.tool, f])), [frameworks]);
 
-  async function askAIForRecommendation() {
-    if (!aiSituation.trim() || aiBusy) return;
-    setAiBusy(true);
-    setAiError("");
-    setAiQuotaExceeded(false);
+  function keywordSuggestions(query) {
+    return suggestFrameworks(query, frameworks).map((f) => ({ framework: f, why: whenToUse(f) }));
+  }
+
+  async function suggest(query = text) {
+    const q = query.trim();
+    if (!q) return;
+    setThinking(true);
+    let picks = [];
+    if (aiIncluded) {
+      try {
+        const res = await api.aiRecommend({ situation: q });
+        picks = (res?.recommendations || [])
+          .map((r) => ({ framework: byTool.get(r.tool), why: r.why }))
+          .filter((p) => p.framework);
+      } catch {
+        picks = []; // over the limit or AI down: keyword matching still answers
+      }
+    }
+    if (!picks.length) picks = keywordSuggestions(q);
+    setSuggestions(picks);
+    setThinking(false);
+  }
+
+  async function start(framework) {
+    setStarting(framework.tool);
     try {
-      const res = await api.aiRecommend({ situation: aiSituation.trim() });
-      setAiRecs(res.recommendations);
-      setSelectedChallenge(null);
-    } catch (err) {
-      if (aiLimitKind(err)) setAiQuotaExceeded(aiLimitKind(err));
-      else setAiError(err.message || "Could not get a recommendation.");
+      await startFrameworkSession(navigate, framework);
     } finally {
-      setAiBusy(false);
+      setStarting(null);
     }
   }
 
-  async function startNewSession(frameworkId) {
-    const framework = frameworks.find((f) => f.id === frameworkId) || featured;
-    await startFrameworkSession(navigate, framework);
-  }
-
-  const recentWork = [
-    ...sessions.map((s) => ({
-      kind: "session",
-      id: s.id,
-      title: s.title,
-      subtitle: s.contextText || "No context added yet.",
-      tag: s.stage,
-      committed: s.committed,
-      route: `/workshop/${s.id}`,
-      updatedAt: s.updatedAt,
-    })),
-    ...documents.map((d) => ({
-      kind: "document",
-      id: d.id,
-      title: d.title,
-      subtitle: d.docType.label,
-      tag: d.docType.label,
-      committed: false,
-      route: `/${d.docType.route}/${d.id}`,
-      updatedAt: d.updatedAt,
-    })),
-  ]
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .slice(0, 6);
+  const goalExamples = (key) =>
+    [...new Map(frameworks.filter((f) => metaFor(f).goal === key).map((f) => [f.tool, f])).values()]
+      .sort((a, b) => Number(Boolean(b.featured)) - Number(Boolean(a.featured)))
+      .slice(0, 3)
+      .map((f) => f.name.replace(/ (Workshop|Workspace|Builder|Lab)$/, ""))
+      .join(", ");
 
   return (
     <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-10">
-        <div className="flex items-center justify-between gap-6 mb-8 flex-wrap">
-          <div>
-            <h1 className="text-3xl font-bold tracking-tight">Framework Selector</h1>
-            <p className="text-on-surface-variant mt-1">
-              Strategize your next move with cognitive precision.
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2 bg-white border border-outline-variant rounded-md px-4 py-2.5 w-72">
-              <Icon name="search" className="text-outline text-[20px]" />
-              <input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search frameworks or projects..."
-                className="outline-none text-sm w-full bg-transparent"
-              />
-            </div>
-            <button
-              onClick={() => startNewSession()}
-              className="flex items-center gap-2 bg-primary text-white px-4 py-2.5 rounded-md text-sm font-semibold hover:opacity-90"
-            >
-              <Icon name="add" className="text-[18px]" />
-              New Session
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-white border border-outline-variant rounded-xl p-6 mb-10">
-          <h2 className="text-xl font-bold mb-1">What business challenge are you solving?</h2>
-          <p className="text-sm text-on-surface-variant mb-5">
-            Pick the situation closest to what you're facing — we'll recommend the frameworks best suited to it, out of {frameworks.length || 74}+ available.
+      <div className={page}>
+        <section className={`${card} relative overflow-hidden px-5 pb-6 pt-7 md:px-7`} aria-labelledby="ask-heading">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute -right-24 -top-32 h-80 w-[520px] opacity-55"
+            style={{ background: "radial-gradient(closest-side, var(--color-glow-1), transparent), radial-gradient(closest-side at 70% 60%, var(--color-glow-2), transparent)" }}
+          />
+          <h1 id="ask-heading" className="relative text-[26px] font-extrabold tracking-[-0.03em] text-ink md:text-[32px]">
+            What are you working on?
+          </h1>
+          <p className="relative mt-1 text-ink-2">
+            Describe the decision or problem in a sentence. We'll suggest the frameworks that fit.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-2">
-            {CHALLENGES.map((c) => (
+          <form
+            className="relative mt-4 flex flex-col gap-2.5 rounded-[14px] border-[1.5px] border-accent bg-bg p-2.5 shadow-[0_0_0_4px_var(--color-accent-tint)] sm:flex-row sm:items-center sm:pl-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              suggest();
+            }}
+          >
+            <Icon name="edit_note" className="hidden text-accent sm:inline-block" />
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              aria-label="Describe your problem"
+              placeholder="We need to decide whether to raise prices for existing customers"
+              className="min-w-0 flex-1 border-0 bg-transparent px-2 py-1.5 text-base text-ink outline-none placeholder:text-ink-3 sm:px-0"
+            />
+            <button type="submit" className={btnPrimary} disabled={!text.trim() || thinking}>
+              {thinking ? "Thinking…" : "Suggest frameworks"}
+            </button>
+          </form>
+          <div className="relative mt-3 flex flex-wrap items-center gap-2 text-[13px] text-ink-3">
+            Try:
+            {EXAMPLES.map((ex) => (
               <button
-                key={c.key}
-                onClick={() => setSelectedChallenge(c.key === selectedChallenge?.key ? null : c)}
-                className={`text-left border rounded-lg p-4 transition-all ${
-                  selectedChallenge?.key === c.key
-                    ? "border-secondary bg-secondary-container/20 shadow-sm"
-                    : "border-outline-variant hover:border-secondary/50"
-                }`}
+                key={ex}
+                type="button"
+                className={chip}
+                onClick={() => {
+                  setText(ex);
+                  suggest(ex);
+                }}
               >
-                <div className="w-9 h-9 rounded-md bg-secondary-container flex items-center justify-center mb-3">
-                  <Icon name={c.icon} className="text-secondary text-[18px]" />
-                </div>
-                <div className="font-semibold text-sm mb-1">{c.label}</div>
-                <div className="text-xs text-on-surface-variant">{c.description}</div>
+                {ex}
               </button>
             ))}
           </div>
 
-          {selectedChallenge && !loading && (
-            <div className="mt-6 pt-6 border-t border-outline-variant">
-              <div className="flex items-center justify-between mb-4">
-                <h3 className="font-bold text-primary">Recommended for "{selectedChallenge.label}"</h3>
-                <span className="text-xs px-3 py-1 rounded-full bg-secondary/10 text-secondary font-semibold">
-                  {selectedChallenge.frameworkIds.length} frameworks found
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                {selectedChallenge.frameworkIds
-                  .map((fid) => frameworks.find((f) => f.id === fid))
-                  .filter(Boolean)
-                  .map((f) => (
-                    <div key={f.id} className="border border-outline-variant rounded-xl p-5 flex flex-col bg-surface-container-low/30">
-                      <span className="text-xs font-semibold uppercase text-secondary mb-2">{f.category}</span>
-                      <div className="font-bold mb-2">{f.name}</div>
-                      <p className="text-sm text-on-surface-variant flex-1 mb-3 line-clamp-3">{f.description}</p>
-                      <FrameworkGuide toolKey={f.tool} className="mb-4" />
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-on-surface-variant flex items-center gap-1">
-                          <Icon name="schedule" className="text-[14px]" /> {f.readTime}
-                        </span>
-                        <button
-                          onClick={() => startNewSession(f.id)}
-                          className="bg-primary text-white text-xs font-semibold px-3 py-1.5 rounded-md hover:opacity-90"
-                        >
-                          Start Workshop
-                        </button>
-                      </div>
-                    </div>
+          {suggestions && (
+            <div className="relative mt-5" aria-live="polite">
+              {suggestions.length ? (
+                <ul aria-label="Suggested frameworks" className="grid gap-3 md:grid-cols-3">
+                  {suggestions.map((s, i) => (
+                    <SuggestionCard
+                      key={s.framework.tool}
+                      framework={s.framework}
+                      why={s.why}
+                      best={i === 0}
+                      busy={starting !== null}
+                      onStart={() => start(s.framework)}
+                    />
                   ))}
-              </div>
+                </ul>
+              ) : (
+                <p className="text-sm text-ink-2">
+                  Nothing matched those words. Try describing the outcome you want, or{" "}
+                  <Link to="/library" className="font-semibold text-accent">browse the library</Link>.
+                </p>
+              )}
             </div>
           )}
+        </section>
 
-          <div className="mt-6 pt-6 border-t border-outline-variant">
-            <div className="flex items-center gap-2 mb-2">
-              <Icon name="auto_awesome" className="text-secondary text-[18px]" />
-              <h3 className="font-bold text-primary text-sm">
-                Not sure which category fits? Describe it and ask the AI coach
-              </h3>
-            </div>
-            <div className="flex gap-2">
-              <input
-                value={aiSituation}
-                onChange={(e) => setAiSituation(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && askAIForRecommendation()}
-                placeholder="e.g. Our biggest competitor just cut prices 20% and I need a response by Friday"
-                className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2.5 outline-none focus:border-secondary"
-                disabled={aiBusy}
-              />
-              <button
-                onClick={askAIForRecommendation}
-                disabled={aiBusy || !aiSituation.trim()}
-                className="px-4 py-2.5 bg-secondary text-white rounded-lg text-sm font-semibold disabled:opacity-50"
-              >
-                {aiBusy ? "Thinking…" : "Ask AI"}
-              </button>
-            </div>
-            {aiQuotaExceeded && (
-              <p className="text-xs text-error mt-2">
-                <AIUpgradeNote kind={aiQuotaExceeded} />
-              </p>
-            )}
-            {aiError && !aiQuotaExceeded && <p className="text-xs text-error mt-2">{aiError}</p>}
-            {aiRecs && (
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
-                {aiRecs.length === 0 && (
-                  <p className="text-sm text-on-surface-variant italic">
-                    No confident match — try describing your situation with a bit more detail.
-                  </p>
-                )}
-                {aiRecs.map((r) => {
-                  const f = frameworks.find((fw) => fw.tool === r.tool);
-                  if (!f) return null;
-                  return (
-                    <div key={r.tool} className="border border-secondary/30 rounded-xl p-5 flex flex-col bg-secondary-container/10">
-                      <span className="text-xs font-semibold uppercase text-secondary mb-2">{f.category}</span>
-                      <div className="font-bold mb-2">{f.name}</div>
-                      <p className="text-sm text-on-surface-variant flex-1 mb-3">{r.why}</p>
-                      <button
-                        onClick={() => startNewSession(f.id)}
-                        className="self-start bg-primary text-white text-xs font-semibold px-3 py-1.5 rounded-md hover:opacity-90"
-                      >
-                        Start Workshop
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+        <section className="mt-8" aria-labelledby="continue-heading">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="continue-heading" className="text-lg font-bold tracking-[-0.01em]">Pick up where you left off</h2>
+            <Link to="/work" className="text-[13px] font-semibold text-accent">All my work</Link>
           </div>
-        </div>
-
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold">Featured Frameworks</h2>
-          <button
-            onClick={() => navigate("/library")}
-            className="text-secondary text-sm font-semibold hover:underline"
-          >
-            Explore all {frameworks.length ? `${frameworks.length}+` : ""} frameworks
-          </button>
-        </div>
-
-        {!loading && featured && (
-          <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-4">
-            <div className="relative rounded-xl overflow-hidden min-h-[420px] flex flex-col justify-end p-8 text-white bg-gradient-to-br from-primary-container via-primary to-tertiary">
-              <span className="absolute top-8 left-8 bg-secondary-container/90 text-on-secondary-container text-xs font-semibold px-3 py-1 rounded-full">
-                {featured.tag}
-              </span>
-              <h3 className="text-4xl font-extrabold mb-3">{featured.name}</h3>
-              <p className="max-w-lg text-white/85 mb-6">{featured.description}</p>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => startNewSession(featured.id)}
-                  className="bg-white text-primary font-semibold px-5 py-2.5 rounded-md hover:opacity-90"
-                >
-                  Start Session
-                </button>
-                <button className="border border-white/60 text-white font-semibold px-5 py-2.5 rounded-md hover:bg-white/10">
-                  Learn More
-                </button>
-              </div>
-            </div>
-            <div className="flex flex-col gap-4">
-              {others.map((f) => (
-                <button
-                  key={f.id}
-                  onClick={() => startNewSession(f.id)}
-                  className="text-left bg-white border border-outline-variant rounded-lg p-5 flex-1 flex flex-col hover:shadow-md transition-all"
-                >
-                  <span className="text-secondary text-xs font-semibold uppercase tracking-wide mb-2">
-                    {f.category}
-                  </span>
-                  <div className="font-bold text-lg mb-1">{f.name}</div>
-                  <p className="text-sm text-on-surface-variant line-clamp-2">
-                    {f.description}
-                  </p>
-                </button>
+          {work && work.length === 0 && (
+            <p className={`${card} p-4 text-sm text-ink-2`}>Nothing saved yet. Your work shows up here as soon as you start a framework.</p>
+          )}
+          {work && work.length > 0 && (
+            <div className="grid gap-3 md:grid-cols-3">
+              {work.slice(0, 3).map((item) => (
+                <article key={`${item.kind}-${item.id}`} className={`${card} relative p-4 hover:border-line-2`}>
+                  <p className="text-xs text-ink-3">{frameworkName(item)}</p>
+                  <h3 className="mb-3 mt-1.5 text-[15px] font-semibold leading-snug text-ink">
+                    <Link to={routeFor(item)} className="after:absolute after:inset-0">{item.title || "Untitled"}</Link>
+                  </h3>
+                  <p className="mono text-xs text-ink-3">{timeAgo(item.updatedAt)}</p>
+                </article>
               ))}
             </div>
-          </div>
-        )}
+          )}
+        </section>
 
-        <div className="flex items-center justify-between mt-10 mb-4">
-          <h2 className="text-xl font-bold">Recent Work</h2>
-        </div>
-        {recentWork.length === 0 ? (
-          <div className="bg-white border border-dashed border-outline-variant rounded-lg p-10 text-center text-on-surface-variant">
-            No sessions yet — start one above to see it here.
+        <section className="mt-8" aria-labelledby="goals-heading">
+          <div className="mb-3 flex items-baseline justify-between">
+            <h2 id="goals-heading" className="text-lg font-bold tracking-[-0.01em]">Browse by goal</h2>
+            <Link to="/library" className="text-[13px] font-semibold text-accent">Open the library</Link>
           </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {recentWork.map((item) => (
-              <button
-                key={`${item.kind}-${item.id}`}
-                onClick={() => navigate(item.route)}
-                className="text-left bg-white border border-outline-variant rounded-lg p-5 hover:shadow-md transition-all"
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+            {GOALS.map((g) => (
+              <Link
+                key={g.key}
+                to={`/library?goal=${g.key}`}
+                className={`${card} flex min-w-0 items-center gap-3 p-3.5 hover:border-line-2`}
               >
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold uppercase text-secondary">
-                    {item.tag}
-                  </span>
-                  {item.committed && (
-                    <span className="text-xs bg-secondary-container text-on-secondary-container px-2 py-0.5 rounded-full">
-                      Committed
-                    </span>
-                  )}
-                </div>
-                <div className="font-semibold mb-1">{item.title}</div>
-                <div className="text-sm text-on-surface-variant line-clamp-2">
-                  {item.subtitle}
-                </div>
-              </button>
+                <Icon name={g.icon} className="rounded-lg bg-accent-tint p-2 text-[20px] text-accent" />
+                <span className="min-w-0">
+                  <b className="block text-sm text-ink">{g.label}</b>
+                  <small className="block truncate text-xs text-ink-3">{goalExamples(g.key)}</small>
+                </span>
+              </Link>
             ))}
           </div>
-        )}
+        </section>
       </div>
     </Layout>
   );

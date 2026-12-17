@@ -1,315 +1,212 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { project, levers, runOutLabel } from "./burnRate/model";
+import CashChart from "./burnRate/CashChart";
+import { money, months as fmtMonths } from "./burnRate/format";
+import { card } from "../components/ui";
 
-function fmtMoney(n) {
-  return `$${Math.round(n).toLocaleString()}`;
+const LIST_KEY = { fixed: "fixedCosts", variable: "variableCosts" };
+const newCostId = () => `c${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
+/** A number input that lets the person clear and retype without snapping to 0. */
+function NumberField({ value, onChange, label, prefix, suffix, className = "", ...rest }) {
+  const [text, setText] = useState(null); // null: show the stored value
+  const shown = text ?? (value === undefined || value === null ? "" : String(value));
+  return (
+    <span className={`flex items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 focus-within:border-accent focus-within:shadow-[0_0_0_3px_var(--color-accent-tint)] ${className}`}>
+      {prefix && <span className="mono text-sm text-ink-3">{prefix}</span>}
+      <input
+        type="number"
+        inputMode="decimal"
+        aria-label={label}
+        value={shown}
+        onChange={(e) => {
+          setText(e.target.value);
+          if (e.target.value !== "" && Number.isFinite(Number(e.target.value))) onChange(Number(e.target.value));
+        }}
+        onBlur={() => setText(null)}
+        className="mono w-full min-w-0 border-0 bg-transparent text-right text-sm text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+        {...rest}
+      />
+      {suffix && <span className="mono text-sm text-ink-3">{suffix}</span>}
+    </span>
+  );
 }
 
-function analyzeBurn(data) {
-  const fixed = data.fixedCosts || [];
-  const variable = data.variableCosts || [];
-  const totalFixed = fixed.reduce((s, c) => s + Number(c.amount || 0), 0);
-  const totalVariable = variable.reduce((s, c) => s + Number(c.amount || 0), 0);
-  const totalExpenses = totalFixed + totalVariable;
-  const revenue = Number(data.monthlyRevenue || 0);
-  const netBurn = totalExpenses - revenue;
-  const cash = Number(data.cashBalance || 0);
-  const runwayMonths = netBurn > 0 ? cash / netBurn : Infinity;
+function CostList({ kind, title, items, onChange }) {
+  const [draft, setDraft] = useState({ label: "", amount: "" });
+  const total = items.reduce((s, c) => s + (Number(c?.amount) || 0), 0);
+  const update = (id, patch) => onChange(items.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  const add = (e) => {
+    e.preventDefault();
+    const label = draft.label.trim();
+    const amount = Number(draft.amount);
+    if (!label || !Number.isFinite(amount) || draft.amount === "") return;
+    onChange([...items, { id: newCostId(), label, amount }]);
+    setDraft({ label: "", amount: "" });
+  };
+  const formName = `Add a ${kind === "fixed" ? "fixed" : "variable"} cost`;
+  return (
+    <div className="border-t border-line pt-3">
+      <h3 className="mb-1 flex items-baseline justify-between text-sm font-semibold text-ink">
+        {title} <span className="mono text-[13px] font-normal text-ink-3">{money(total)}</span>
+      </h3>
+      <ul>
+        {items.map((c, i) => (
+          <li key={c.id ?? i} className="grid grid-cols-[1fr_120px_28px] items-center gap-2 border-b border-line py-1.5 text-sm text-ink">
+            <span className="truncate">{c.label || "Untitled cost"}</span>
+            <NumberField label={`${c.label || "Cost"} amount`} value={c.amount} prefix="$" onChange={(amount) => update(c.id, { amount })} />
+            <button
+              type="button"
+              aria-label={`Remove ${c.label || "this cost"}`}
+              onClick={() => onChange(items.filter((x) => x !== c))}
+              className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag"
+            >
+              <Icon name="close" className="text-[17px]" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <form aria-label={formName} onSubmit={add} className="mt-2 grid grid-cols-[1fr_120px_28px] items-center gap-2">
+        <input
+          aria-label="Cost name"
+          placeholder={kind === "fixed" ? "e.g. Insurance" : "e.g. Payment fees"}
+          value={draft.label}
+          onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))}
+          className="min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent"
+        />
+        <span className="flex items-center gap-1 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 focus-within:border-accent">
+          <span className="mono text-sm text-ink-3">$</span>
+          <input
+            type="number"
+            aria-label="Amount a month"
+            value={draft.amount}
+            onChange={(e) => setDraft((d) => ({ ...d, amount: e.target.value }))}
+            className="mono w-full min-w-0 border-0 bg-transparent text-right text-sm outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
+          />
+        </span>
+        <button type="submit" aria-label={formName} className="grid h-7 w-7 place-items-center rounded-md bg-accent-tint text-accent hover:bg-accent hover:text-white">
+          <Icon name="add" className="text-[18px]" />
+        </button>
+      </form>
+    </div>
+  );
+}
 
-  const allItems = [...fixed.map((c) => ({ ...c, type: "Fixed" })), ...variable.map((c) => ({ ...c, type: "Variable" }))];
-  const largest = allItems.length ? [...allItems].sort((a, b) => b.amount - a.amount)[0] : null;
-
-  let optimization = null;
-  if (largest && netBurn > 0) {
-    const reduction = Number(largest.amount) * 0.1;
-    const newBurn = netBurn - reduction;
-    const newRunway = newBurn > 0 ? cash / newBurn : Infinity;
-    const addedMonths = newRunway === Infinity ? null : newRunway - runwayMonths;
-    optimization = { item: largest, reduction, addedMonths };
-  }
-
-  // Projected cash balance over next 12 months.
-  const projection = [];
-  let bal = cash;
-  for (let m = 0; m <= 12; m++) {
-    projection.push(Math.max(0, bal));
-    bal -= netBurn;
-  }
-
-  return { totalFixed, totalVariable, totalExpenses, netBurn, runwayMonths, optimization, projection, revenue };
+function Stat({ label, value, sub }) {
+  return (
+    <section aria-label={label} className={`${card} p-4`}>
+      <p className="text-[13px] text-ink-3">{label}</p>
+      <p className="mono mt-0.5 text-[26px] font-bold tracking-[-0.02em] text-ink">{value}</p>
+      <p className="mt-0.5 text-xs text-ink-3">{sub}</p>
+    </section>
+  );
 }
 
 export default function BurnRate() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newCost, setNewCost] = useState({ fixed: { label: "", amount: "" }, variable: { label: "", amount: "" } });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="burn_rate" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
-  }
-
-  function updateData(patch) {
-    const nextData = { ...doc.data, ...patch };
-    setDoc((d) => ({ ...d, data: nextData }));
-    scheduleSave({ data: nextData });
-  }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading burn rate model…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data || {};
-  const fixed = data.fixedCosts || [];
-  const variable = data.variableCosts || [];
-  const analysis = analyzeBurn(data);
-
-  function addCost(kind) {
-    const draft = newCost[kind];
-    if (!draft.label.trim() || !draft.amount) return;
-    const key = kind === "fixed" ? "fixedCosts" : "variableCosts";
-    const list = kind === "fixed" ? fixed : variable;
-    updateData({
-      [key]: [...list, { id: `c${Date.now()}`, label: draft.label.trim(), amount: Number(draft.amount) }],
-    });
-    setNewCost((v) => ({ ...v, [kind]: { label: "", amount: "" } }));
-  }
-
-  function removeCost(kind, cid) {
-    const key = kind === "fixed" ? "fixedCosts" : "variableCosts";
-    const list = kind === "fixed" ? fixed : variable;
-    updateData({ [key]: list.filter((c) => c.id !== cid) });
-  }
-
-  // Build an SVG polyline from the projection (12 months), scaled into a 800x300 viewBox.
-  const maxBal = Math.max(1, ...analysis.projection);
-  const points = analysis.projection
-    .map((bal, i) => {
-      const x = (i / 12) * 800;
-      const y = 280 - (bal / maxBal) * 260;
-      return `${x},${y}`;
-    })
-    .join(" ");
+  const p = project(data);
+  const runOut = runOutLabel(p.runwayMonths);
+  const moves = levers(data);
+  const top = moves[0];
+  const maxGain = Math.max(...moves.filter((m) => Number.isFinite(m.gainMonths)).map((m) => m.gainMonths), 1);
+  const burning = Number.isFinite(p.runwayMonths);
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setList = (kind) => (items) => update((d) => ({ ...d, [LIST_KEY[kind]]: items }));
+  const list = (v) => (Array.isArray(v) ? v : []);
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Burn Rate &amp; Runway
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-
-        <div className="flex flex-col md:flex-row justify-between items-start md:items-end gap-6 mb-8">
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs uppercase text-on-surface-variant block mb-1">Cash Balance</label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">$</span>
-                <input
-                  type="number"
-                  value={data.cashBalance ?? ""}
-                  onChange={(e) => updateData({ cashBalance: Number(e.target.value) })}
-                  className="w-40 pl-6 pr-2 py-2 border border-outline-variant rounded-lg text-lg font-bold outline-none focus:border-secondary"
-                />
-              </div>
-            </div>
-            <div>
-              <label className="text-xs uppercase text-on-surface-variant block mb-1">Monthly Revenue</label>
-              <div className="relative">
-                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">$</span>
-                <input
-                  type="number"
-                  value={data.monthlyRevenue ?? ""}
-                  onChange={(e) => updateData({ monthlyRevenue: Number(e.target.value) })}
-                  className="w-40 pl-6 pr-2 py-2 border border-outline-variant rounded-lg text-lg font-bold outline-none focus:border-secondary"
-                />
-              </div>
-            </div>
-          </div>
-          <div className="bg-white border border-secondary/20 rounded-2xl px-8 py-5 flex flex-col items-center">
-            <span className="text-xs uppercase font-bold text-secondary tracking-widest">Projected Runway</span>
-            <div className="flex items-baseline gap-2">
-              <span className="text-5xl font-extrabold text-primary">
-                {analysis.runwayMonths === Infinity ? "∞" : Math.round(analysis.runwayMonths)}
-              </span>
-              <span className="text-xl font-bold text-on-surface-variant">Months</span>
-            </div>
-            <div className="mt-3 w-full bg-surface-container-high h-2 rounded-full overflow-hidden">
-              <div
-                className="bg-secondary h-full rounded-full"
-                style={{ width: `${analysis.runwayMonths === Infinity ? 100 : Math.min(100, (analysis.runwayMonths / 24) * 100)}%` }}
-              />
-            </div>
-            <p className="mt-2 text-xs text-on-surface-variant italic">
-              {analysis.netBurn <= 0 ? "Cash-flow positive" : `Net burn: ${fmtMoney(analysis.netBurn)}/mo`}
-            </p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-12 gap-6 mb-6">
-          <div className="col-span-12 lg:col-span-8 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="text-lg font-bold text-primary mb-4">Projected Cash Balance</h3>
-            <svg viewBox="0 0 800 300" className="w-full h-64">
-              <line x1="0" y1="50" x2="800" y2="50" stroke="#E2E8F0" strokeDasharray="4" />
-              <line x1="0" y1="150" x2="800" y2="150" stroke="#E2E8F0" strokeDasharray="4" />
-              <line x1="0" y1="250" x2="800" y2="250" stroke="#E2E8F0" strokeDasharray="4" />
-              <polyline points={points} fill="none" stroke="#006970" strokeWidth="4" strokeLinecap="round" />
-              {analysis.projection.map((bal, i) => (
-                <circle key={i} cx={(i / 12) * 800} cy={280 - (bal / maxBal) * 260} r="4" fill="#006970" />
-              ))}
-            </svg>
-            <div className="flex justify-between text-xs text-on-surface-variant px-2">
-              <span>Month 0</span>
-              <span>Month 6</span>
-              <span>Month 12</span>
-            </div>
-          </div>
-          <div className="col-span-12 lg:col-span-4 bg-white rounded-2xl p-6 border-l-4 border-l-error border border-outline-variant shadow-sm flex flex-col justify-between">
-            <div>
-              <div className="flex items-center gap-2 mb-3">
-                <Icon name="trending_down" className="text-error" />
-                <h3 className="text-xs uppercase text-on-surface-variant font-bold tracking-widest">Net Burn</h3>
-              </div>
-              <div className="flex items-baseline gap-2">
-                <span className="text-3xl font-extrabold text-primary">{fmtMoney(Math.max(0, analysis.netBurn))}</span>
-                <span className="text-sm text-on-surface-variant">/mo</span>
-              </div>
-            </div>
-            <div className="mt-6 pt-4 border-t border-outline-variant space-y-2">
-              <div className="flex justify-between text-sm">
-                <span className="text-on-surface-variant">Gross Monthly Revenue</span>
-                <span className="text-secondary font-semibold">+{fmtMoney(analysis.revenue)}</span>
-              </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-on-surface-variant">Total Operating Expenses</span>
-                <span className="text-error font-semibold">-{fmtMoney(analysis.totalExpenses)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <p className="text-xs uppercase text-on-surface-variant">Fixed Costs</p>
-                <h4 className="text-2xl font-bold text-primary">{fmtMoney(analysis.totalFixed)}</h4>
-              </div>
-              <Icon name="lock" className="p-2 bg-surface-container rounded-lg text-primary" />
-            </div>
-            <ul className="space-y-2 mb-3">
-              {fixed.map((c) => (
-                <li key={c.id} className="flex justify-between items-center group text-sm">
-                  <span className="text-on-surface-variant">{c.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold">{fmtMoney(c.amount)}</span>
-                    <button onClick={() => removeCost("fixed", c.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error">
-                      <Icon name="close" className="text-[14px]" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-              {fixed.length === 0 && <p className="text-sm text-on-surface-variant">No fixed costs yet.</p>}
-            </ul>
-            <div className="flex gap-2">
-              <input value={newCost.fixed.label} onChange={(e) => setNewCost((v) => ({ ...v, fixed: { ...v.fixed, label: e.target.value } }))} placeholder="Label" className="flex-1 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <input type="number" value={newCost.fixed.amount} onChange={(e) => setNewCost((v) => ({ ...v, fixed: { ...v.fixed, amount: e.target.value } }))} placeholder="$" className="w-20 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <button onClick={() => addCost("fixed")} className="px-2 bg-primary text-white rounded-md"><Icon name="add" className="text-[14px]" /></button>
-            </div>
-          </div>
-
-          <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-start mb-4">
-              <div>
-                <p className="text-xs uppercase text-on-surface-variant">Variable Costs</p>
-                <h4 className="text-2xl font-bold text-primary">{fmtMoney(analysis.totalVariable)}</h4>
-              </div>
-              <Icon name="data_usage" className="p-2 bg-secondary-container rounded-lg text-on-secondary-container" />
-            </div>
-            <ul className="space-y-2 mb-3">
-              {variable.map((c) => (
-                <li key={c.id} className="flex justify-between items-center group text-sm">
-                  <span className="text-on-surface-variant">{c.label}</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold">{fmtMoney(c.amount)}</span>
-                    <button onClick={() => removeCost("variable", c.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error">
-                      <Icon name="close" className="text-[14px]" />
-                    </button>
-                  </div>
-                </li>
-              ))}
-              {variable.length === 0 && <p className="text-sm text-on-surface-variant">No variable costs yet.</p>}
-            </ul>
-            <div className="flex gap-2">
-              <input value={newCost.variable.label} onChange={(e) => setNewCost((v) => ({ ...v, variable: { ...v.variable, label: e.target.value } }))} placeholder="Label" className="flex-1 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <input type="number" value={newCost.variable.amount} onChange={(e) => setNewCost((v) => ({ ...v, variable: { ...v.variable, amount: e.target.value } }))} placeholder="$" className="w-20 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <button onClick={() => addCost("variable")} className="px-2 bg-primary text-white rounded-md"><Icon name="add" className="text-[14px]" /></button>
-            </div>
-          </div>
-
-          <div className="bg-primary text-white rounded-2xl p-6 relative overflow-hidden">
-            <h4 className="text-lg font-bold mb-2">Optimization Opportunity</h4>
-            <p className="text-white/70 text-sm mb-4">
-              {analysis.optimization
-                ? `"${analysis.optimization.item.label}" is your largest expense at ${fmtMoney(analysis.optimization.item.amount)}/mo.`
-                : "Add cost line items to surface an optimization opportunity."}
-            </p>
-            {analysis.optimization && (
-              <div className="bg-primary-container p-4 rounded-xl">
-                <div className="flex items-center gap-3 mb-2">
-                  <Icon name="lightbulb" className="text-secondary" />
-                  <p className="text-sm font-semibold">10% Reduction Impact</p>
-                </div>
-                <p className="text-sm text-white/80">
-                  Cutting {fmtMoney(analysis.optimization.reduction)}/mo would add{" "}
-                  <span className="text-secondary font-bold">
-                    {analysis.optimization.addedMonths === null
-                      ? "infinite"
-                      : `${analysis.optimization.addedMonths.toFixed(1)} months`}
-                  </span>{" "}
-                  of runway.
+    <FrameworkFrame tool="burn_rate" title={title} saveState={saveState} onRename={rename} onRetry={retry} data={data}>
+      <div className="p-4 md:p-5">
+        <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.2fr_1fr_1fr_1fr]">
+          <section aria-label="Runway" className="relative overflow-hidden rounded-[16px] border border-ink bg-ink p-4 text-white sm:col-span-2 xl:col-span-1">
+            <span aria-hidden="true" className="absolute -right-16 -top-16 h-52 w-52 rounded-full" style={{ background: "radial-gradient(closest-side, rgba(68,76,231,.55), transparent)" }} />
+            <p className="relative text-[13px] text-glow-1">Runway</p>
+            {burning ? (
+              <>
+                <p className="relative mt-0.5 text-[40px] font-extrabold leading-tight tracking-[-0.03em]">
+                  {p.runwayMonths.toFixed(1)} <span className="text-lg font-semibold">months</span>
                 </p>
-              </div>
+                <p className="relative text-xs text-line-2">
+                  Cash runs out in <b className="text-white">{runOut}</b> at today's numbers
+                </p>
+              </>
+            ) : (
+              <>
+                <p className="relative mt-1 text-2xl font-extrabold tracking-[-0.02em]">You're not burning cash</p>
+                <p className="relative text-xs text-line-2">Revenue covers your monthly costs.</p>
+              </>
             )}
+          </section>
+          <Stat label="Net burn" value={money(Math.max(0, p.netBurn))} sub="a month" />
+          <Stat label="Revenue" value={money(p.revenue)} sub={p.growthPct ? `a month, +${p.growthPct}% each month` : "a month"} />
+          <Stat label="Costs" value={money(p.costs)} sub="a month" />
+        </div>
+
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,380px)_minmax(0,1fr)]">
+          <div className={`${card} flex flex-col gap-3 p-4`}>
+            <h2 className="text-[15px] font-semibold text-ink">Your numbers</h2>
+            <label className="grid grid-cols-[1fr_150px] items-center gap-2 text-sm text-ink">
+              <span>Cash in the bank <small className="block text-xs text-ink-3">today</small></span>
+              <NumberField label="Cash in the bank today" value={data.cashBalance} prefix="$" onChange={(cashBalance) => set({ cashBalance })} />
+            </label>
+            <label className="grid grid-cols-[1fr_150px] items-center gap-2 text-sm text-ink">
+              <span>Monthly revenue</span>
+              <NumberField label="Monthly revenue" value={data.monthlyRevenue} prefix="$" onChange={(monthlyRevenue) => set({ monthlyRevenue })} />
+            </label>
+            <label className="grid grid-cols-[1fr_150px] items-center gap-2 text-sm text-ink">
+              <span>Revenue growth <small className="block text-xs text-ink-3">a month, from your last 3 months</small></span>
+              <NumberField label="Revenue growth a month" value={data.revenueGrowthPct ?? 0} suffix="%" step="0.5" onChange={(revenueGrowthPct) => set({ revenueGrowthPct })} />
+            </label>
+            <CostList kind="fixed" title="Fixed costs" items={list(data.fixedCosts)} onChange={setList("fixed")} />
+            <CostList kind="variable" title="Costs that change with sales" items={list(data.variableCosts)} onChange={setList("variable")} />
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-4">
+            <section className={`${card} p-4`} aria-labelledby="chart-heading">
+              <h2 id="chart-heading" className="text-[15px] font-semibold text-ink">Cash in the bank, next 18 months</h2>
+              {top && <p className="mb-2 text-xs text-ink-3">Dashed line: if you also {top.label.charAt(0).toLowerCase() + top.label.slice(1)}</p>}
+              <CashChart
+                series={p.series}
+                altSeries={top ? project(top.data).series : null}
+                altLabel={top?.label}
+                runwayMonths={p.runwayMonths}
+                runOutText={runOut}
+              />
+            </section>
+            <section className={`${card} p-4`} aria-labelledby="levers-heading">
+              <h2 id="levers-heading" className="mb-1 text-[15px] font-semibold text-ink">What moves your runway most</h2>
+              {moves.length === 0 ? (
+                <p className="text-sm text-ink-2">
+                  {burning ? "Add your costs to see which changes buy the most time." : "Nothing to fix here: you're not running down your cash."}
+                </p>
+              ) : (
+                <ul aria-label="What moves your runway most">
+                  {moves.slice(0, 5).map((m) => (
+                    <li key={m.label} className="grid grid-cols-[minmax(0,1fr)_minmax(60px,1fr)_80px] items-center gap-3 py-1.5 text-sm text-ink">
+                      <span>{m.label}</span>
+                      <span className="h-2.5 overflow-hidden rounded-md bg-bg-soft" aria-hidden="true">
+                        <i className="block h-full rounded-md bg-success" style={{ width: `${Number.isFinite(m.gainMonths) ? Math.max(6, (m.gainMonths / maxGain) * 100) : 100}%` }} />
+                      </span>
+                      <span className="mono text-right text-[13px] font-medium text-success-ink">
+                        {Number.isFinite(m.gainMonths) ? `+${fmtMonths(m.gainMonths)}` : "No run-out"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           </div>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

@@ -120,7 +120,7 @@ export async function saveAnalysis(sessionId, analysisResult) {
 export async function listDocuments(type, userId) {
   const db = readDB();
   return db.documents
-    .filter((d) => d.type === type && d.userId === userId)
+    .filter((d) => d.userId === userId && (!type || d.type === type))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
 }
 

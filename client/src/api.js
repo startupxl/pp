@@ -57,7 +57,7 @@ export const api = {
   commitSession: (id) => request(`/sessions/${id}/commit`, { method: "POST" }),
 
   // Generic documents: Issue Tree Builder, MECE Workspace, Pyramid, SCQA
-  listDocuments: (type) => request(`/documents?type=${encodeURIComponent(type)}`),
+  listDocuments: (type) => request(type ? `/documents?type=${encodeURIComponent(type)}` : "/documents"),
   createDocument: (payload) =>
     request("/documents", { method: "POST", body: JSON.stringify(payload) }),
   getDocument: (id) => request(`/documents/${id}`),

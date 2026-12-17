@@ -1,176 +1,150 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
-import Icon from "../components/Icon";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
 import TreeCanvas from "../components/TreeCanvas";
-import { api } from "../api";
+import Icon from "../components/Icon";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 
-const DEFAULT_ROOT_TEXT = "How can we increase operating margin by 15% in FY25?";
+// Root texts a new tree starts with; a root still saying one of these isn't framed yet.
+const STARTER_ROOTS = [
+  "How can we increase operating margin by 15%?",
+  "How can we increase operating margin by 15% in FY25?",
+  "New node",
+  "",
+];
+const ROOT = { id: "root", text: "How can we increase operating margin by 15%?", x: 40, y: 260, parentId: null };
 
-function computeProgress(nodes) {
-  if (nodes.length <= 1) return 0;
+const STATUS = {
+  test: { label: "Test it", className: "bg-accent-tint text-accent" },
+  ruled: { label: "Ruled out", className: "bg-bg-soft text-ink-3 line-through" },
+};
+
+const HINTS = {
+  frame: "Write the question at the top as something you could answer with a number or a yes/no, e.g. “Why are trial sign-ups down 18% since July?”",
+  break: "Add two to four branches under the question. Each one is a possible reason. Together they should cover every likely cause.",
+  mece: "Check that no two branches say the same thing and nothing obvious is missing. Split vague branches into smaller ones.",
+  test: "Mark the one or two branches you'll check first with “Test it”. Mark the ones your data already rules out.",
+};
+
+export function treeSteps(nodes) {
+  const root = nodes.find((n) => !n.parentId);
+  const branches = nodes.filter((n) => root && n.parentId === root.id);
   const nonRoot = nodes.filter((n) => n.parentId);
-  const filledIn = nonRoot.filter((n) => n.text && n.text !== "New node");
-  const breadthBonus = new Set(nonRoot.map((n) => n.parentId)).size >= 2 ? 1 : 0;
-  const ratio = nonRoot.length ? filledIn.length / nonRoot.length : 0;
-  return Math.min(100, Math.round(ratio * 80 + breadthBonus * 20));
+  const framed = Boolean(root && !STARTER_ROOTS.includes((root.text || "").trim()));
+  const broken = branches.length >= 2;
+  const texts = nonRoot.map((n) => (n.text || "").trim().toLowerCase());
+  const mece = broken && texts.every((t) => t && t !== "new node") && new Set(texts).size === texts.length;
+  const picked = nodes.some((n) => n.status === "test");
+  return [
+    { key: "frame", label: "Frame the question", done: framed },
+    { key: "break", label: "Break it down", done: broken },
+    { key: "mece", label: "Check it's MECE", done: mece },
+    { key: "test", label: "Pick what to test", done: picked },
+  ];
 }
+
+const COACH_ACTIONS = [{ type: "add_branch", label: "Add as a branch" }];
+
+const withRoot = (data) => ({ ...data, nodes: Array.isArray(data?.nodes) && data.nodes.length ? data.nodes : [ROOT] });
 
 export default function IssueTree() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [suggestionDismissed, setSuggestionDismissed] = useState(false);
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withRoot });
+  const [selectedId, setSelectedId] = useState(null);
+  const [pickedStep, setPickedStep] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
+  const setNodes = useCallback((nodes) => update((d) => ({ ...d, nodes })), [update]);
+
+  if (loading || notFound || !data) return <FramePlaceholder tool="issue_tree" loading={loading} />;
+
+  const nodes = data.nodes;
+  const steps = treeSteps(nodes);
+  const currentStep = pickedStep || steps.find((s) => !s.done)?.key || "test";
+  const selected = nodes.find((n) => n.id === selectedId);
+
+  function setStatus(status) {
+    if (!selected) return;
+    update((d) => ({
+      ...d,
+      nodes: d.nodes.map((n) => {
+        if (n.id !== selected.id) return n;
+        if (n.status !== status) return { ...n, status };
+        const { status: _cleared, ...rest } = n; // clicking the active tag clears it
+        return rest;
+      }),
+    }));
+  }
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_branch") return;
+    const text = String(s.action.payload?.text || s.title || "").trim();
+    if (!text) return;
+    update((d) => {
+      const root = d.nodes.find((n) => !n.parentId);
+      const wanted = String(s.action.payload?.parentText || "").trim().toLowerCase();
+      const parent = (wanted && d.nodes.find((n) => (n.text || "").trim().toLowerCase() === wanted)) || root;
+      const siblings = d.nodes.filter((n) => n.parentId === parent.id);
+      const px = Number.isFinite(parent.x) ? parent.x : 40;
+      const py = Number.isFinite(parent.y) ? parent.y : 40;
+      return {
+        ...d,
+        nodes: [...d.nodes, { id: `n${Date.now()}`, text, parentId: parent.id, x: px + 260, y: py + siblings.length * 110 }],
+      };
     });
-  }, [id]);
-
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
   }
 
-  function onNodesChange(nodes) {
-    setDoc((d) => ({ ...d, data: { ...d.data, nodes } }));
-    scheduleSave({ data: { ...doc.data, nodes } });
-  }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  function applySuggestion() {
-    const nodes = doc.data.nodes;
-    const branchCounts = {};
-    nodes.forEach((n) => {
-      if (n.parentId) branchCounts[n.parentId] = (branchCounts[n.parentId] || 0) + 1;
-    });
-    const root = nodes.find((n) => !n.parentId);
-    const branches = nodes.filter((n) => n.parentId === root?.id);
-    const target =
-      branches.sort((a, b) => (branchCounts[a.id] || 0) - (branchCounts[b.id] || 0))[0] ||
-      root;
-    if (!target) return;
-    const siblings = nodes.filter((n) => n.parentId === target.id);
-    const newNode = {
-      id: `n${Date.now()}`,
-      text: "New consideration to explore",
-      parentId: target.id,
-      x: target.x + 260,
-      y: target.y + siblings.length * 110,
-    };
-    onNodesChange([...nodes, newNode]);
-    setSuggestionDismissed(true);
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading issue tree…</div>
-      </Layout>
-    );
-  }
-
-  const nodes = doc.data?.nodes || [];
-  const progress = computeProgress(nodes);
-  const branchCount = new Set(
-    nodes.filter((n) => n.parentId === nodes.find((r) => !r.parentId)?.id).map((n) => n.id)
-  ).size;
+  const statusButtons = selected?.parentId ? (
+    <div className="flex items-center gap-1 rounded-[10px] border border-line bg-bg p-1" role="group" aria-label="Mark the selected branch">
+      {Object.entries(STATUS).map(([key, s]) => (
+        <button
+          key={key}
+          type="button"
+          aria-pressed={selected.status === key}
+          onClick={() => setStatus(key)}
+          className={`rounded-md px-2.5 py-1 text-[13px] font-semibold ${selected.status === key ? "bg-accent-tint text-accent" : "text-ink-2 hover:bg-bg-soft"}`}
+        >
+          {s.label}
+        </button>
+      ))}
+    </div>
+  ) : null;
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Issue Tree Builder
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-on-surface-variant">{saveState}</span>
-            <button className="flex items-center gap-2 border border-outline-variant bg-white px-4 py-2 rounded-md text-sm font-semibold">
-              <Icon name="ios_share" className="text-[18px]" />
-              Share
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6">
-          <TreeCanvas
-            nodes={nodes}
-            onNodesChange={onNodesChange}
-            accentClass="border-secondary"
-            emptyHint="Add your root question, then branch it out with Add Node."
-          />
-
-          <div className="flex flex-col gap-4">
-            <div className="bg-white border border-outline-variant rounded-lg p-5">
-              <div className="text-sm font-semibold mb-2">Tree Progress</div>
-              <div className="text-2xl font-bold mb-2">{progress}%</div>
-              <div className="h-1.5 rounded-full bg-surface-container-high overflow-hidden mb-1">
-                <div
-                  className="h-full bg-secondary"
-                  style={{ width: `${progress}%` }}
-                />
-              </div>
-              <div className="text-xs text-on-surface-variant">
-                {nodes.length} node{nodes.length === 1 ? "" : "s"} · {branchCount} top-level
-                branch{branchCount === 1 ? "" : "es"}
-              </div>
-            </div>
-            <div className="bg-white border border-outline-variant rounded-lg p-5">
-              <div className="text-sm font-semibold mb-2">How to use this</div>
-              <ul className="text-sm text-on-surface-variant space-y-2">
-                <li>Drag the canvas background to pan.</li>
-                <li>Scroll or use +/- to zoom.</li>
-                <li>Double-click a node to edit its text.</li>
-                <li>Use the teal + button on a node to branch out.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
+    <FrameworkFrame
+      tool="issue_tree"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={currentStep}
+      onStepChange={setPickedStep}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-3 p-4 md:p-5">
+        <p className="flex items-start gap-2 rounded-[10px] border border-line bg-bg px-3 py-2 text-[13px] text-ink-2">
+          <Icon name="lightbulb" className="mt-px text-[17px] text-accent" />
+          {HINTS[currentStep]}
+        </p>
+        <TreeCanvas
+          nodes={nodes}
+          onNodesChange={setNodes}
+          onSelectionChange={setSelectedId}
+          toolbar={statusButtons}
+          height="max(480px, calc(100vh - 280px))"
+          emptyHint="Write your question, then branch it out with Add node."
+          renderBadge={(n) =>
+            STATUS[n.status] ? (
+              <span className={`mono mt-1.5 inline-block rounded-md px-1.5 py-px text-[11px] ${STATUS[n.status].className}`}>
+                {STATUS[n.status].label}
+              </span>
+            ) : null
+          }
+        />
       </div>
-
-      {!suggestionDismissed && nodes.length > 1 && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-primary text-white rounded-lg shadow-lg px-5 py-4 flex items-center gap-4 max-w-xl">
-          <Icon name="tips_and_updates" className="text-secondary-container" />
-          <div className="text-sm">
-            Your least-developed branch could use another consideration — want a suggestion
-            added there?
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              onClick={() => setSuggestionDismissed(true)}
-              className="text-sm text-white/70 hover:text-white px-2"
-            >
-              Dismiss
-            </button>
-            <button
-              onClick={applySuggestion}
-              className="bg-secondary text-white text-sm font-semibold px-3 py-1.5 rounded-md"
-            >
-              Apply
-            </button>
-          </div>
-        </div>
-      )}
-    </Layout>
+    </FrameworkFrame>
   );
 }

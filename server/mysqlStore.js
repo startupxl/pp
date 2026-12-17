@@ -241,10 +241,10 @@ function rowToDocument(row) {
 }
 
 export async function listDocuments(type, userId) {
-  const [rows] = await pool.query(
-    "SELECT * FROM tool_documents WHERE type = ? AND user_id = ? ORDER BY updated_at DESC",
-    [type, userId]
-  );
+  // No type: all of the user's documents (My work).
+  const [rows] = type
+    ? await pool.query("SELECT * FROM tool_documents WHERE type = ? AND user_id = ? ORDER BY updated_at DESC", [type, userId])
+    : await pool.query("SELECT * FROM tool_documents WHERE user_id = ? ORDER BY updated_at DESC", [userId]);
   return rows.map(rowToDocument);
 }
 
