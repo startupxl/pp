@@ -16,6 +16,8 @@ export const mockApi = {
   updateSession: vi.fn(),
   listDocuments: vi.fn(),
   getSessions: vi.fn(),
+  generateAnalysis: vi.fn(),
+  commitSession: vi.fn(),
   aiCoach: vi.fn(),
   aiNarrative: vi.fn(),
 };
