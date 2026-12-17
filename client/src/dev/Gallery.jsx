@@ -13,10 +13,12 @@ import MyWork from "../pages/MyWork";
 import IssueTree from "../pages/IssueTree";
 import BurnRate from "../pages/BurnRate";
 import LeanCanvas from "../pages/LeanCanvas";
+import RiskAssessment from "../pages/RiskAssessment";
+import StakeholderMapping from "../pages/StakeholderMapping";
 import CoreCompetency from "../pages/CoreCompetency";
 import Vrio from "../pages/Vrio";
 
-const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, core_competency: CoreCompetency, vrio: Vrio };
+const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, risk_assessment: RiskAssessment, stakeholder_mapping: StakeholderMapping, core_competency: CoreCompetency, vrio: Vrio };
 const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
 
 function installMockApi(screen, variant, plan) {
