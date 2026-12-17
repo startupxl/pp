@@ -13,8 +13,10 @@ import MyWork from "../pages/MyWork";
 import IssueTree from "../pages/IssueTree";
 import BurnRate from "../pages/BurnRate";
 import LeanCanvas from "../pages/LeanCanvas";
+import CoreCompetency from "../pages/CoreCompetency";
+import Vrio from "../pages/Vrio";
 
-const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas };
+const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, core_competency: CoreCompetency, vrio: Vrio };
 const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
 
 function installMockApi(screen, variant, plan) {
@@ -25,7 +27,7 @@ function installMockApi(screen, variant, plan) {
     listDocuments: async () => ({ documents: variant === "empty" ? [] : SAMPLE_WORK }),
     getSessions: async () => ({ sessions: [] }),
     getBillingStatus: async () => ({ plan, aiIncluded: ai }),
-    getDocument: async () => ({ id: 1, type: screen, title: TITLES[screen] || "Sample", data }),
+    getDocument: async () => ({ id: 1, type: screen, title: TITLES[screen] || FIXTURES[screen]?.title || "Sample", data }),
     updateDocument: async (id, patch) => ({ id, type: screen, ...patch }),
     aiCoach: async () => ({
       reply: "Two things to look at.",
