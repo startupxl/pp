@@ -87,6 +87,20 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
     setScale(1);
   }
 
+  function onNodeKeyDown(e, node) {
+    if (editingId === node.id) return;
+    const step = e.shiftKey ? 40 : 10;
+    const d = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (d) {
+      e.preventDefault();
+      updateNode(node.id, { x: Math.max(0, (Number(node.x) || 0) + d[0]), y: Math.max(0, (Number(node.y) || 0) + d[1]) });
+    } else if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      if (mode === "connect") onNodeClick(node);
+      else setEditingId(node.id);
+    }
+  }
+
   function onNodeClick(node) {
     if (mode !== "connect") return;
     if (!connectFrom) {
@@ -137,65 +151,72 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-2 bg-white border border-outline-variant rounded-md px-2 py-1.5">
+        <div className="flex items-center gap-2 bg-bg border border-line rounded-[10px] px-2 py-1.5">
           <button
             onClick={() => {
               setMode("select");
               setConnectFrom(null);
             }}
             className={`w-8 h-8 flex items-center justify-center rounded ${
-              mode === "select" ? "bg-primary text-white" : "hover:bg-surface-container"
+              mode === "select" ? "bg-ink text-white" : "hover:bg-bg-soft"
             }`}
             title="Select / drag"
+            aria-label="Select and drag"
+            aria-pressed={mode === "select"}
           >
             <Icon name="near_me" className="text-[18px]" />
           </button>
           <button
             onClick={() => setMode("connect")}
             className={`w-8 h-8 flex items-center justify-center rounded ${
-              mode === "connect" ? "bg-primary text-white" : "hover:bg-surface-container"
+              mode === "connect" ? "bg-ink text-white" : "hover:bg-bg-soft"
             }`}
             title="Connect nodes"
+            aria-label="Connect nodes"
+            aria-pressed={mode === "connect"}
           >
             <Icon name="auto_graph" className="text-[18px]" />
           </button>
-          <div className="w-px h-5 bg-outline-variant mx-1" />
+          <div className="w-px h-5 bg-line mx-1" />
           <button
             onClick={() => zoomBy(-0.1)}
-            className="w-7 h-7 flex items-center justify-center rounded hover:bg-surface-container"
+            className="w-7 h-7 flex items-center justify-center rounded hover:bg-bg-soft"
             title="Zoom out"
+            aria-label="Zoom out"
           >
             <Icon name="remove" className="text-[18px]" />
           </button>
-          <span className="text-xs font-semibold text-on-surface-variant w-10 text-center">
+          <span className="text-xs font-semibold text-ink-3 w-10 text-center">
             {Math.round(scale * 100)}%
           </span>
           <button
             onClick={() => zoomBy(0.1)}
-            className="w-7 h-7 flex items-center justify-center rounded hover:bg-surface-container"
+            className="w-7 h-7 flex items-center justify-center rounded hover:bg-bg-soft"
             title="Zoom in"
+            aria-label="Zoom in"
           >
             <Icon name="add" className="text-[18px]" />
           </button>
           <button
             onClick={resetView}
-            className="w-7 h-7 flex items-center justify-center rounded hover:bg-surface-container"
+            className="w-7 h-7 flex items-center justify-center rounded hover:bg-bg-soft"
             title="Reset view"
+            aria-label="Reset view"
           >
             <Icon name="center_focus_strong" className="text-[18px]" />
           </button>
         </div>
 
         {mode === "connect" && (
-          <div className="flex items-center gap-2 bg-white border border-outline-variant rounded-md px-3 py-1.5">
-            <span className="text-xs text-on-surface-variant">
+          <div className="flex items-center gap-2 bg-bg border border-line rounded-[10px] px-3 py-1.5">
+            <span className="text-xs text-ink-3">
               {connectFrom ? "Click the target node…" : "Click a source node, then a target"}
             </span>
-            <div className="flex bg-surface-container rounded-full p-0.5">
+            <div className="flex bg-bg-soft rounded-full p-0.5">
               <button
                 onClick={() => setPendingLoop("reinforcing")}
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                  pendingLoop === "reinforcing" ? "bg-primary text-white" : "text-on-surface-variant"
+                  pendingLoop === "reinforcing" ? "bg-ink text-white" : "text-ink-3"
                 }`}
               >
                 Reinforcing
@@ -203,7 +224,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
               <button
                 onClick={() => setPendingLoop("balancing")}
                 className={`px-2.5 py-1 rounded-full text-xs font-semibold ${
-                  pendingLoop === "balancing" ? "bg-secondary text-white" : "text-on-surface-variant"
+                  pendingLoop === "balancing" ? "bg-accent text-white" : "text-ink-3"
                 }`}
               >
                 Balancing
@@ -215,17 +236,17 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
         <div className="flex items-center gap-2">
           <button
             onClick={() => addNode("stock")}
-            className="flex items-center gap-2 bg-primary text-white px-3 py-2 rounded-md text-sm font-semibold"
+            className="flex items-center gap-2 bg-ink text-white px-3 py-2 rounded-[10px] text-sm font-semibold hover:bg-ink-2"
           >
             <Icon name="inventory_2" className="text-[16px]" />
-            Add Stock
+            Add a stock
           </button>
           <button
             onClick={() => addNode("flow")}
-            className="flex items-center gap-2 bg-secondary text-white px-3 py-2 rounded-md text-sm font-semibold"
+            className="flex items-center gap-2 bg-accent text-white px-3 py-2 rounded-[10px] text-sm font-semibold hover:bg-accent-hover"
           >
             <Icon name="precision_manufacturing" className="text-[16px]" />
-            Add Flow
+            Add a flow
           </button>
         </div>
       </div>
@@ -233,14 +254,14 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
       <div
         onMouseDown={onBackgroundMouseDown}
         onWheel={onWheel}
-        className="relative w-full h-[560px] bg-surface-container-low border border-outline-variant rounded-lg overflow-hidden cursor-grab active:cursor-grabbing"
+        className="relative w-full h-[420px] md:h-[560px] bg-bg-soft border border-line rounded-[16px] overflow-hidden cursor-grab active:cursor-grabbing"
         style={{
-          backgroundImage: "radial-gradient(circle, rgba(11,28,48,0.12) 1px, transparent 1px)",
+          backgroundImage: "radial-gradient(circle, rgba(16,24,40,0.10) 1px, transparent 1px)",
           backgroundSize: "24px 24px",
         }}
       >
         {nodes.length === 0 && (
-          <div className="absolute inset-0 flex items-center justify-center text-on-surface-variant text-sm px-8 text-center pointer-events-none">
+          <div className="absolute inset-0 flex items-center justify-center text-ink-3 text-sm px-8 text-center pointer-events-none">
             Add a stock or flow node, then use Connect to draw reinforcing/balancing loops between
             them.
           </div>
@@ -258,10 +279,10 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
           <svg width={WORLD_WIDTH} height={WORLD_HEIGHT} className="absolute top-0 left-0">
             <defs>
               <marker id="lc-arrow-primary" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                <polygon points="0 0, 10 3.5, 0 7" fill="#041627" />
+                <polygon points="0 0, 10 3.5, 0 7" fill="#101828" />
               </marker>
               <marker id="lc-arrow-secondary" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                <polygon points="0 0, 10 3.5, 0 7" fill="#006970" />
+                <polygon points="0 0, 10 3.5, 0 7" fill="#444ce7" />
               </marker>
             </defs>
             {edges
@@ -279,7 +300,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                 if (isBalancing) balancingSeen += 1;
                 else reinforcingSeen += 1;
                 const label = isBalancing ? `B${balancingSeen}` : `R${reinforcingSeen}`;
-                const color = isBalancing ? "#006970" : "#041627";
+                const color = isBalancing ? "#444ce7" : "#101828";
                 return (
                   <g key={e.id}>
                     <path
@@ -321,28 +342,34 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                 onMouseDown={(e) => onNodeMouseDown(e, node)}
                 onClick={() => onNodeClick(node)}
                 onDoubleClick={() => setEditingId(node.id)}
+                onKeyDown={(e) => onNodeKeyDown(e, node)}
+                role="button"
+                tabIndex={0}
+                aria-label={`${node.label || "Untitled"}, ${node.kind}. Arrow keys move it, Enter renames it.`}
                 style={{ left: node.x, top: node.y, width: NODE_W, minHeight: NODE_H }}
-                className={`absolute bg-white rounded-xl shadow-sm border-2 px-3 py-2.5 select-none ${
+                className={`absolute bg-bg rounded-[12px] shadow-[var(--shadow-card)] border-2 outline-none focus-visible:ring-4 focus-visible:ring-accent-tint px-3 py-2.5 select-none ${
                   isSource
-                    ? "border-secondary node-active"
+                    ? "border-accent ring-4 ring-accent-tint"
                     : connecting
-                    ? "border-outline-variant hover:border-secondary cursor-pointer"
-                    : "border-outline-variant cursor-move"
+                    ? "border-line-2 hover:border-accent cursor-pointer"
+                    : "border-line-2 cursor-move focus-visible:border-accent"
                 }`}
               >
                 <div className="flex items-center justify-between mb-1.5">
                   <Icon
                     name={node.kind === "stock" ? "inventory_2" : "precision_manufacturing"}
-                    className="text-[16px] text-on-surface-variant"
+                    className="text-[16px] text-ink-3"
                   />
-                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded-full bg-surface-container text-on-surface-variant">
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-full bg-bg-soft text-ink-3">
                     {node.kind}
                   </span>
                 </div>
                 {editingId === node.id ? (
                   <textarea
                     autoFocus
+                    aria-label="Name"
                     defaultValue={node.label}
+                    onKeyDown={(e) => e.stopPropagation()}
                     onMouseDown={(e) => e.stopPropagation()}
                     onBlur={(e) => {
                       updateNode(node.id, { label: e.target.value || "Untitled" });
@@ -352,7 +379,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                     rows={2}
                   />
                 ) : (
-                  <p className="text-sm font-semibold text-primary leading-snug pr-4">
+                  <p className="text-sm font-semibold text-ink leading-snug pr-4">
                     {node.label}
                   </p>
                 )}
@@ -362,8 +389,9 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                     e.stopPropagation();
                     deleteNode(node.id);
                   }}
-                  className="absolute top-1 right-1 w-5 h-5 flex items-center justify-center rounded text-on-surface-variant hover:bg-surface-container-high"
+                  className="absolute top-1 right-1 w-5 h-5 flex items-center justify-center rounded text-ink-3 hover:bg-bg-soft hover:text-flag"
                   title="Delete node"
+                  aria-label={`Delete ${node.label || "node"}`}
                 >
                   <Icon name="close" className="text-[13px]" />
                 </button>

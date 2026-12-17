@@ -1,270 +1,136 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import LoopCanvas from "../components/LoopCanvas";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint, Stat } from "../components/blocks";
+import { btn, btnPrimary, card } from "../components/ui";
+import { analyzeSystem, suggestLeveragePoint } from "./systemsThinking/model";
 
-// Deterministic heuristic analysis of the causal loop graph — mirrors the
-// style of server/analysisEngine.js but only needs the current graph, so it
-// runs client-side. No external LLM call.
-function analyzeSystem(nodes, edges) {
-  const reinforcing = edges.filter((e) => e.loop !== "balancing").length;
-  const balancing = edges.filter((e) => e.loop === "balancing").length;
-  const flowCount = nodes.filter((n) => n.kind === "flow").length;
-
-  const responseLagDays = Math.max(1, flowCount * 3.5 + edges.length * 0.8);
-
-  const imbalance = reinforcing - balancing;
-  const oscillationRisk = edges.length
-    ? Math.min(97, Math.max(5, Math.round(50 + imbalance * 12)))
-    : 0;
-
-  let stability = "Stable";
-  if (edges.length === 0) stability = "Undetermined";
-  else if (oscillationRisk >= 70) stability = "Unstable";
-  else if (oscillationRisk >= 40) stability = "Fluctuating";
-
-  const degree = {};
-  edges.forEach((e) => {
-    degree[e.from] = (degree[e.from] || 0) + 1;
-    degree[e.to] = (degree[e.to] || 0) + 1;
-  });
-  let hubId = null;
-  let hubDegree = 0;
-  Object.entries(degree).forEach(([id, count]) => {
-    if (count > hubDegree) {
-      hubDegree = count;
-      hubId = id;
-    }
-  });
-  const hub = nodes.find((n) => n.id === hubId);
-
-  return { responseLagDays, oscillationRisk, stability, reinforcing, balancing, hub };
-}
-
-function stabilityClasses(stability) {
-  if (stability === "Unstable") return "text-error";
-  if (stability === "Fluctuating") return "text-secondary-fixed-dim";
-  if (stability === "Stable") return "text-secondary-fixed-dim";
-  return "text-on-primary/60";
-}
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-2 text-sm text-ink focus:border-accent focus:outline-none";
 
 export default function SystemsThinking() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const [picked, setPicked] = useState(null);
+  const [link, setLink] = useState({ from: "", to: "", loop: "reinforcing" });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="systems_thinking" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
+  const nodes = Array.isArray(data.nodes) ? data.nodes : [];
+  const edges = Array.isArray(data.edges) ? data.edges : [];
+  const points = Array.isArray(data.leveragePoints) ? data.leveragePoints : [];
+  const a = analyzeSystem(nodes, edges);
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const nameOf = (nid) => nodes.find((n) => n.id === nid)?.label || "Removed part";
+
+  const steps = [
+    { key: "map", label: "Map the parts", done: nodes.length >= 2 },
+    { key: "connect", label: "Connect them", done: edges.length > 0 },
+    { key: "leverage", label: "Find leverage points", done: points.length > 0 },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || "leverage";
+
+  function connect(e) {
+    e.preventDefault();
+    if (!link.from || !link.to || link.from === link.to) return;
+    set({ edges: [...edges, { id: `e${Date.now()}`, from: link.from, to: link.to, loop: link.loop }] });
+    setLink((l) => ({ ...l, from: "", to: "" }));
   }
-
-  function onNodesChange(nodes) {
-    setDoc((d) => ({ ...d, data: { ...d.data, nodes } }));
-    scheduleSave({ data: { ...doc.data, nodes } });
-  }
-
-  function onEdgesChange(edges) {
-    setDoc((d) => ({ ...d, data: { ...d.data, edges } }));
-    scheduleSave({ data: { ...doc.data, edges } });
-  }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  function applyIntervention(analysis) {
-    const leveragePoints = doc.data?.leveragePoints || [];
-    const newPoint = {
-      id: `lp${Date.now()}`,
-      priority: "High",
-      title: analysis.hub ? `Rebalance around "${analysis.hub.label}"` : "Add a balancing loop",
-      description: analysis.hub
-        ? `"${analysis.hub.label}" has the most connections in the system — add a balancing loop or delay here to reduce oscillation risk.`
-        : "Introduce a balancing loop to counteract runaway reinforcing feedback.",
-      impact: Math.min(95, 60 + analysis.oscillationRisk / 5),
-    };
-    const nextPoints = [newPoint, ...leveragePoints];
-    setDoc((d) => ({ ...d, data: { ...d.data, leveragePoints: nextPoints } }));
-    scheduleSave({ data: { ...doc.data, leveragePoints: nextPoints } });
-  }
-
-  function removeLeveragePoint(pointId) {
-    const leveragePoints = (doc.data?.leveragePoints || []).filter((p) => p.id !== pointId);
-    setDoc((d) => ({ ...d, data: { ...d.data, leveragePoints } }));
-    scheduleSave({ data: { ...doc.data, leveragePoints } });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading systems map…</div>
-      </Layout>
-    );
-  }
-
-  const nodes = doc.data?.nodes || [];
-  const edges = doc.data?.edges || [];
-  const leveragePoints = doc.data?.leveragePoints || [];
-  const analysis = analyzeSystem(nodes, edges);
 
   return (
-    <Layout>
-      <div className="max-w-[1700px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Systems Thinking Workspace
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+    <FrameworkFrame
+      tool="systems_thinking"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(k) => {
+        setPicked(k);
+        document.getElementById(`st-${k}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+          <AnswerCard
+            label="Leverage points"
+            value={points.length}
+            sub={points[0] ? `Top: ${points[0].title}` : edges.length ? "Connect the parts, then ask for a suggestion below." : "Map the parts of the system and how they affect each other."}
+            className="sm:col-span-2 xl:col-span-1"
+          />
+          <Stat label="Behaviour" value={a.stability === "Undetermined" ? "—" : a.stability} sub={edges.length ? `${a.reinforcing} reinforcing, ${a.balancing} balancing links` : "Add connections to read it"} />
+          <Stat label="Most connected" value={a.hub?.label || "—"} sub={a.hub ? "small changes here spread furthest" : ""} />
         </div>
 
-        <div className="grid grid-cols-1 xl:grid-cols-[1fr_360px] gap-6">
-          <div className="flex flex-col gap-6">
-            <LoopCanvas
-              nodes={nodes}
-              onNodesChange={onNodesChange}
-              edges={edges}
-              onEdgesChange={onEdgesChange}
-            />
+        <section id="st-map" aria-labelledby="st-map-h" className={`${card} p-4`}>
+          <h2 id="st-map-h" className="mb-1 text-[15px] font-semibold text-ink">Map</h2>
+          <p className="mb-3 text-[13px] text-ink-3">Stocks build up (cash, customers); flows change them. Drag parts, or select one and use the arrow keys. Use Connect to draw links.</p>
+          <LoopCanvas nodes={nodes} onNodesChange={(next) => set({ nodes: next })} edges={edges} onEdgesChange={(next) => set({ edges: next })} />
+        </section>
 
-            <div className="bg-primary rounded-2xl p-6 border border-white/10">
-              <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
-                <div className="flex items-center gap-3">
-                  <Icon name="waves" className="text-secondary-fixed-dim" />
-                  <h3 className="text-sm font-semibold text-white">Delay / Feedback Analyzer</h3>
-                </div>
-                <span className="text-xs text-white/50">
-                  {analysis.reinforcing} reinforcing · {analysis.balancing} balancing loop
-                  {analysis.balancing === 1 ? "" : "s"}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <div className="bg-primary-container p-4 rounded-xl border border-white/5">
-                  <p className="text-white/60 text-[10px] uppercase font-bold tracking-widest mb-1">
-                    Response Lag
-                  </p>
-                  <p className="text-secondary-fixed-dim text-2xl font-semibold">
-                    {analysis.responseLagDays.toFixed(1)} Days
-                  </p>
-                </div>
-                <div className="bg-primary-container p-4 rounded-xl border border-white/5">
-                  <p className="text-white/60 text-[10px] uppercase font-bold tracking-widest mb-1">
-                    Oscillation Risk
-                  </p>
-                  <p className="text-secondary-fixed-dim text-2xl font-semibold">
-                    {analysis.oscillationRisk === 0 && edges.length === 0
-                      ? "—"
-                      : `${analysis.oscillationRisk}%`}
-                  </p>
-                </div>
-                <div className="bg-primary-container p-4 rounded-xl border border-white/5">
-                  <p className="text-white/60 text-[10px] uppercase font-bold tracking-widest mb-1">
-                    System Stability
-                  </p>
-                  <p className={`text-2xl font-semibold ${stabilityClasses(analysis.stability)}`}>
-                    {analysis.stability}
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="grid gap-4 lg:grid-cols-2">
+          <section id="st-connect" aria-labelledby="st-connect-h" className={`${card} p-4`}>
+            <h2 id="st-connect-h" className="mb-3 text-[15px] font-semibold text-ink">Connections</h2>
+            <form aria-label="Add a connection" onSubmit={connect} className="mb-3 flex flex-wrap items-center gap-2">
+              <select aria-label="From" value={link.from} onChange={(e) => setLink((l) => ({ ...l, from: e.target.value }))} className={`${field} flex-[1_1_120px]`}>
+                <option value="">From…</option>
+                {nodes.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+              </select>
+              <Icon name="arrow_forward" className="text-[18px] text-ink-3" />
+              <select aria-label="To" value={link.to} onChange={(e) => setLink((l) => ({ ...l, to: e.target.value }))} className={`${field} flex-[1_1_120px]`}>
+                <option value="">To…</option>
+                {nodes.map((n) => <option key={n.id} value={n.id}>{n.label}</option>)}
+              </select>
+              <select aria-label="Kind of link" value={link.loop} onChange={(e) => setLink((l) => ({ ...l, loop: e.target.value }))} className={`${field} flex-[1_1_120px]`}>
+                <option value="reinforcing">Reinforcing</option>
+                <option value="balancing">Balancing</option>
+              </select>
+              <button type="submit" className={btnPrimary}>Connect</button>
+            </form>
+            {edges.length === 0 && <EmptyHint example="“New tickets a day → open tickets, reinforcing”">Link two parts where more of one changes the other.</EmptyHint>}
+            <ul className="flex flex-col gap-1.5">
+              {edges.map((e, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-[10px] border border-line px-2.5 py-1.5 text-sm">
+                  <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${e.loop === "balancing" ? "bg-accent-tint text-accent" : "bg-bg-soft text-ink"}`}>{e.loop === "balancing" ? "Balancing" : "Reinforcing"}</span>
+                  <span className="min-w-0 flex-1 truncate text-ink-2">{nameOf(e.from)} → {nameOf(e.to)}</span>
+                  <button type="button" aria-label={`Remove link ${nameOf(e.from)} to ${nameOf(e.to)}`} onClick={() => set({ edges: edges.filter((_, j) => j !== i) })} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                    <Icon name="close" className="text-[17px]" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
 
-          <aside className="flex flex-col gap-6">
-            <div>
-              <div className="flex items-center gap-3 mb-2">
-                <Icon name="bolt" className="text-secondary" />
-                <h3 className="text-lg font-bold text-primary">Leverage Points</h3>
-              </div>
-              <p className="text-sm text-on-surface-variant mb-4">
-                Identify where small shifts in one thing can produce big changes in everything.
-              </p>
-
-              <div className="space-y-4">
-                {leveragePoints.length === 0 && (
-                  <div className="text-sm text-on-surface-variant border border-dashed border-outline-variant rounded-xl p-5 text-center">
-                    No leverage points yet — apply an intervention from the insight below.
-                  </div>
-                )}
-                {leveragePoints.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-5 bg-surface-container-low rounded-2xl border border-outline-variant hover:border-secondary transition-all group"
-                  >
-                    <div className="flex justify-between items-center mb-3">
-                      <span className="px-2 py-1 bg-secondary-container text-on-secondary-container text-[10px] font-bold rounded uppercase">
-                        Priority {p.priority}
-                      </span>
-                      <button
-                        onClick={() => removeLeveragePoint(p.id)}
-                        className="text-on-surface-variant hover:text-error"
-                      >
-                        <Icon name="close" className="text-[16px]" />
-                      </button>
-                    </div>
-                    <h4 className="text-sm font-semibold text-primary mb-2">{p.title}</h4>
-                    <p className="text-sm text-on-surface-variant mb-3">{p.description}</p>
-                    <span className="text-secondary text-sm font-semibold flex items-center gap-1">
-                      {Math.round(p.impact)}% Impact
-                      <Icon name="trending_up" className="text-[16px]" />
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="p-5 bg-primary rounded-2xl relative overflow-hidden mt-auto">
-              <div className="absolute top-0 right-0 p-4 opacity-10">
-                <Icon name="psychology" className="text-6xl" />
-              </div>
-              <h5 className="text-white text-sm font-semibold mb-2 flex items-center gap-2">
-                <Icon name="auto_awesome" className="text-secondary-fixed-dim text-[18px]" />
-                Principle Pitch Insight
-              </h5>
-              <p className="text-white/70 text-sm leading-relaxed mb-4">
-                {edges.length === 0
-                  ? "Add stocks, flows, and at least one loop connection to generate an intervention insight."
-                  : analysis.hub
-                  ? `"${analysis.hub.label}" is the most connected node in your system. With ${analysis.reinforcing} reinforcing loop${
-                      analysis.reinforcing === 1 ? "" : "s"
-                    } and ${analysis.balancing} balancing loop${
-                      analysis.balancing === 1 ? "" : "s"
-                    }, oscillation risk is ${analysis.oscillationRisk}%. Consider a buffer or delay here.`
-                  : "Your system currently looks balanced — keep monitoring as you add more loops."}
-              </p>
-              <button
-                onClick={() => applyIntervention(analysis)}
-                disabled={edges.length === 0}
-                className="w-full py-2 bg-secondary-fixed-dim text-primary text-sm font-bold rounded-lg disabled:opacity-40"
-              >
-                Apply Intervention
+          <section id="st-leverage" aria-labelledby="st-lev-h" className={`${card} p-4`}>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <h2 id="st-lev-h" className="flex-1 text-[15px] font-semibold text-ink">Where to intervene</h2>
+              <button type="button" disabled={!edges.length} onClick={() => set({ leveragePoints: [suggestLeveragePoint(a), ...points] })} className={`${btn} disabled:opacity-50`}>
+                Suggest a leverage point
               </button>
             </div>
-          </aside>
+            {points.length === 0 && <EmptyHint example="“Fix the top 3 causes of tickets”">Places where a small change shifts the whole system.</EmptyHint>}
+            <ul className="flex flex-col gap-2">
+              {points.map((p, i) => (
+                <li key={i} className="flex items-start gap-2 rounded-[10px] border border-line px-3 py-2">
+                  <div className="min-w-0 flex-1">
+                    <p className="text-sm font-semibold text-ink">{p.title}</p>
+                    {p.description && <p className="text-xs text-ink-3">{p.description}</p>}
+                    <p className="mt-1 text-xs text-ink-3">{p.priority ? `${p.priority} priority` : ""}{p.impact ? `, impact ${Math.round(Number(p.impact) || 0)} of 100` : ""}</p>
+                  </div>
+                  <button type="button" aria-label={`Remove ${p.title}`} onClick={() => set({ leveragePoints: points.filter((_, j) => j !== i) })} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                    <Icon name="close" className="text-[17px]" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

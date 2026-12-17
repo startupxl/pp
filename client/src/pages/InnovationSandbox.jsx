@@ -1,290 +1,163 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import FrameworkGuide from "../components/FrameworkGuide";
-import AIAssistPanel from "../components/AIAssistPanel";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint, Stat } from "../components/blocks";
+import { btnPrimary, card } from "../components/ui";
+import { analyzeSandbox, promote, retire, sampleSandbox } from "./innovationSandbox/model";
 
-function defaultData() {
-  return {
-    hypotheses: [
-      { id: "h1", title: "Usage-based pricing tier for SMB segment", category: "SaaS / Pricing", stage: "testing", score: 8.4, note: "Early interviews show strong willingness-to-pay signal among 20-50 seat teams." },
-      { id: "h2", title: "AI co-pilot for onboarding flow", category: "Product / AI", stage: "testing", score: 7.1, note: "Prototype reduced time-to-first-value in 6 of 9 usability sessions." },
-      { id: "h3", title: "Vertical package for fintech compliance teams", category: "SaaS / Fintech", stage: "testing", score: 6.5, note: "Two design partners lined up; regulatory scope still being defined." },
-    ],
-    promoted: [
-      { id: "p1", title: "Self-serve trial-to-paid flow", status: "Q4 Start" },
-      { id: "p2", title: "Slack-native notifications", status: "In Design" },
-    ],
-    graveyard: [
-      { id: "g1", title: "Marketplace for third-party plugins", reason: "Market Saturation", date: "Sep 2026" },
-      { id: "g2", title: "Native mobile app", reason: "High Tech Friction", date: "Aug 2026" },
-    ],
-    researchSnippets: [
-      { id: "r1", quote: "I'd pay more if I only got billed for the seats my team actually uses.", source: "Customer interview, SMB segment" },
-      { id: "r2", quote: "Onboarding took us three weeks longer than we expected — nobody walked us through it.", source: "Churn exit interview" },
-    ],
-  };
-}
+const defaults = (stored) => ({ ...sampleSandbox(), ...stored });
+const COACH_ACTIONS = [{ type: "add_hypothesis", label: "Add as an idea to test" }];
+const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const list = (v) => (Array.isArray(v) ? v : []);
+const str = (v) => (v === undefined || v === null ? "" : String(v));
+const iconBtn = "grid h-8 w-8 place-items-center rounded-md text-ink-3 hover:bg-bg-soft";
 
-const STAGE_META = {
-  testing: { label: "Testing", color: "bg-secondary text-white" },
-  validated: { label: "Validated", color: "bg-primary text-white" },
-  paused: { label: "Paused", color: "bg-outline-variant text-on-surface" },
-};
-
-// Deterministic heuristic — no external LLM call.
-function analyzeSandbox(data) {
-  const hyps = data.hypotheses || [];
-  const avgScore = hyps.length ? hyps.reduce((s, h) => s + Number(h.score || 0), 0) / hyps.length : 0;
-  const readyToPromote = hyps.filter((h) => Number(h.score) >= 8);
-  const needsAttention = hyps.filter((h) => Number(h.score) < 5);
-  const categoryCount = {};
-  hyps.forEach((h) => {
-    categoryCount[h.category] = (categoryCount[h.category] || 0) + 1;
-  });
-  const topCategory = Object.entries(categoryCount).sort((a, b) => b[1] - a[1])[0];
-  return { avgScore, readyToPromote, needsAttention, topCategory };
+function Column({ name, count, hint, children }) {
+  return (
+    <section aria-label={name} className={`${card} flex flex-col gap-3 p-4`}>
+      <div>
+        <h2 className="text-[15px] font-semibold text-ink">
+          {name} <span className="mono text-[13px] font-normal text-ink-3">{count}</span>
+        </h2>
+        <p className="text-[13px] text-ink-3">{hint}</p>
+      </div>
+      {children}
+    </section>
+  );
 }
 
 export default function InnovationSandbox() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [draft, setDraft] = useState({ title: "", category: "" });
-  const saveTimer = useRef(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="innovation_sandbox" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const hyps = list(data.hypotheses);
+  const promoted = list(data.promoted);
+  const graveyard = list(data.graveyard);
+  const snippets = list(data.researchSnippets);
+  const a = analyzeSandbox(data);
+  const setHyp = (i, patch) => update((d) => ({ ...d, hypotheses: list(d.hypotheses).map((h, j) => (j === i ? { ...h, ...patch } : h)) }));
+  const addIdea = (t, c) =>
+    update((d) => ({ ...d, hypotheses: [...list(d.hypotheses), { id: `h${Date.now()}`, title: t, category: c || "Uncategorized", stage: "testing", score: 5, note: "" }] }));
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading innovation sandbox…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeSandbox(data);
-
-  function updateHypothesis(hid, patch) {
-    updateData({ hypotheses: data.hypotheses.map((h) => (h.id === hid ? { ...h, ...patch } : h)) });
-  }
-
-  function removeHypothesis(hid) {
-    updateData({ hypotheses: data.hypotheses.filter((h) => h.id !== hid) });
-  }
-
-  function addHypothesis() {
+  function submit(e) {
+    e.preventDefault();
     if (!draft.title.trim()) return;
-    updateData({
-      hypotheses: [
-        ...data.hypotheses,
-        { id: `h${Date.now()}`, title: draft.title.trim(), category: draft.category.trim() || "Uncategorized", stage: "testing", score: 5, note: "" },
-      ],
-    });
+    addIdea(draft.title.trim(), draft.category.trim());
     setDraft({ title: "", category: "" });
   }
 
-  function promoteHypothesis(hid) {
-    const h = data.hypotheses.find((x) => x.id === hid);
-    if (!h) return;
-    updateData({
-      hypotheses: data.hypotheses.filter((x) => x.id !== hid),
-      promoted: [...data.promoted, { id: `p${Date.now()}`, title: h.title, status: "Backlog" }],
-    });
-  }
-
-  function killHypothesis(hid) {
-    const h = data.hypotheses.find((x) => x.id === hid);
-    if (!h) return;
-    updateData({
-      hypotheses: data.hypotheses.filter((x) => x.id !== hid),
-      graveyard: [...data.graveyard, { id: `g${Date.now()}`, title: h.title, reason: "Deprioritized", date: new Date().toLocaleDateString("en-US", { month: "short", year: "numeric" }) }],
-    });
+  function applySuggestion(s) {
+    const { title: t, category } = s.action?.payload || {};
+    if (s.action?.type !== "add_hypothesis" || !str(t).trim()) return;
+    addIdea(str(t).trim(), str(category).trim());
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Innovation Sandbox</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <FrameworkGuide toolKey="innovation_sandbox" className="mb-6 max-w-2xl" />
-        <AIAssistPanel
-          toolKey="innovation_sandbox"
-          frameworkName="Innovation Sandbox"
-          documentData={data}
-          documentTitle={title}
-          className="mb-6 max-w-2xl"
-        />
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Active Ideas</p>
-            <p className="text-3xl font-bold text-primary">{data.hypotheses.length}</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Avg. Score</p>
-            <p className="text-3xl font-bold text-primary">{analysis.avgScore.toFixed(1)}</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Ready to Promote</p>
-            <p className="text-3xl font-bold text-secondary">{analysis.readyToPromote.length}</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Top Focus Area</p>
-            <p className="text-lg font-bold text-primary truncate">{analysis.topCategory ? analysis.topCategory[0] : "—"}</p>
-          </div>
+    <FrameworkFrame tool="innovation_sandbox" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+          <AnswerCard
+            label="Ready to promote"
+            value={a.readyToPromote.length}
+            sub={a.readyToPromote[0] ? `${a.readyToPromote.map((h) => h.title).join(", ")} scored 8 or more.` : "Ideas that score 8 or more on evidence show up here."}
+            className="sm:col-span-2 xl:col-span-1"
+          />
+          <Stat label="Average evidence" value={hyps.length ? `${a.avgScore.toFixed(1)} of 10` : "—"} sub={`${hyps.length} ${hyps.length === 1 ? "idea" : "ideas"} in testing`} />
+          <Stat label="Needs attention" value={a.needsAttention.length} sub={a.needsAttention.length ? "below 5: retest or retire" : "nothing below 5"} />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-8">
-          <div>
-            <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6 mb-6">
-              <h3 className="font-bold text-primary mb-4">Product Hypotheses</h3>
-              <div className="space-y-4 mb-4">
-                {data.hypotheses.map((h) => (
-                  <div key={h.id} className="group border border-outline-variant rounded-xl p-4">
-                    <div className="flex items-start justify-between gap-3 mb-2">
-                      <div className="flex-1">
-                        <span className="text-[10px] font-semibold uppercase text-secondary">{h.category}</span>
-                        <input
-                          value={h.title}
-                          onChange={(e) => updateHypothesis(h.id, { title: e.target.value })}
-                          className="block font-medium text-sm bg-transparent outline-none w-full mt-0.5"
-                        />
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <Column name="Testing" count={hyps.length} hint="Score each idea 0–10 on the evidence you have so far.">
+            <form aria-label="Add an idea" onSubmit={submit} className="flex flex-wrap gap-2">
+              <input aria-label="New idea" value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} placeholder="e.g. Per-seat pricing for small teams" className={`${field} flex-[2_1_180px]`} />
+              <input aria-label="Category" value={draft.category} onChange={(e) => setDraft((d) => ({ ...d, category: e.target.value }))} placeholder="Category" className={`${field} flex-[1_1_100px]`} />
+              <button type="submit" className={btnPrimary}>Add idea</button>
+            </form>
+            {hyps.length === 0 && <EmptyHint example="“WhatsApp reminders will cut no-shows by a third”">Add a bet you can test in a few weeks.</EmptyHint>}
+            <ul className="flex flex-col gap-3">
+              {hyps.map((h, i) => {
+                const score = Math.max(0, Math.min(10, Number(h.score) || 0));
+                const label = str(h.title) || `Idea ${i + 1}`;
+                return (
+                  <li key={i} className="flex flex-col gap-2 rounded-[12px] border border-line p-3">
+                    <div className="flex items-start gap-1.5">
+                      <div className="min-w-0 flex-1">
+                        <input aria-label={`Idea ${i + 1}`} value={str(h.title)} onChange={(e) => setHyp(i, { title: e.target.value })} className="w-full rounded-md bg-transparent px-1 py-0.5 text-sm font-semibold text-ink focus:bg-bg-soft focus:outline-none" />
+                        {h.category && <p className="px-1 text-xs text-ink-3">{h.category}</p>}
                       </div>
-                      <span className={`text-[10px] font-bold px-2 py-1 rounded-full ${STAGE_META[h.stage]?.color || STAGE_META.testing.color}`}>
-                        {STAGE_META[h.stage]?.label || "Testing"}
-                      </span>
+                      <button type="button" aria-label={`Promote ${label}`} title="Promote to the roadmap" onClick={() => update((d) => promote(d, i))} className={`${iconBtn} hover:text-success-ink`}>
+                        <Icon name="rocket_launch" className="text-[18px]" />
+                      </button>
+                      <button type="button" aria-label={`Retire ${label}`} title="Move to the graveyard" onClick={() => update((d) => retire(d, i))} className={`${iconBtn} hover:text-flag`}>
+                        <Icon name="block" className="text-[18px]" />
+                      </button>
                     </div>
-                    <textarea
-                      value={h.note}
-                      onChange={(e) => updateHypothesis(h.id, { note: e.target.value })}
-                      placeholder="Validation notes…"
-                      rows={2}
-                      className="w-full text-xs text-on-surface-variant bg-surface-container-low rounded-lg p-2 outline-none resize-none mb-3"
-                    />
-                    <div className="flex items-center gap-3">
-                      <div className="flex-1 h-2 bg-surface-container-low rounded-full overflow-hidden">
-                        <div className="h-full bg-secondary" style={{ width: `${Math.min(100, Number(h.score) * 10)}%` }} />
-                      </div>
+                    <textarea aria-label={`Evidence so far, ${label}`} value={str(h.note)} onChange={(e) => setHyp(i, { note: e.target.value })} rows={2} placeholder="What have you seen so far?" className={`${field} resize-y text-[13px]`} />
+                    <div className="flex items-center gap-2">
                       <input
-                        type="range" min="0" max="10" step="0.1"
-                        value={h.score}
-                        onChange={(e) => updateHypothesis(h.id, { score: Number(e.target.value) })}
-                        className="w-24 accent-secondary"
+                        type="range"
+                        min="0"
+                        max="10"
+                        step="0.1"
+                        aria-label={`Evidence score, ${label}`}
+                        value={score}
+                        onChange={(e) => setHyp(i, { score: Number(e.target.value) })}
+                        className="flex-1 accent-[var(--color-accent)]"
                       />
-                      <span className="text-xs font-bold w-8 text-right">{Number(h.score).toFixed(1)}</span>
-                      <button onClick={() => promoteHypothesis(h.id)} title="Promote to Roadmap" className="text-secondary hover:opacity-70"><Icon name="rocket_launch" className="text-[18px]" /></button>
-                      <button onClick={() => killHypothesis(h.id)} title="Send to Graveyard" className="text-on-surface-variant hover:text-error"><Icon name="delete_outline" className="text-[18px]" /></button>
-                      <button onClick={() => removeHypothesis(h.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"><Icon name="close" className="text-[16px]" /></button>
+                      <span className={`mono w-9 text-right text-sm font-semibold ${score >= 8 ? "text-success-ink" : score < 5 ? "text-flag" : "text-ink"}`}>{score.toFixed(1)}</span>
                     </div>
-                  </div>
-                ))}
-              </div>
-              <div className="flex gap-2">
-                <input value={draft.title} onChange={(e) => setDraft((v) => ({ ...v, title: e.target.value }))} placeholder="New hypothesis…" className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-secondary" />
-                <input value={draft.category} onChange={(e) => setDraft((v) => ({ ...v, category: e.target.value }))} placeholder="Category" className="w-40 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-secondary" />
-                <button onClick={addHypothesis} className="px-3 py-2 bg-primary text-white rounded-lg flex items-center gap-1 text-sm"><Icon name="add" className="text-[16px]" /> Add</button>
-              </div>
-            </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </Column>
 
-            <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-              <h3 className="font-bold text-primary mb-4">Live Research Snippets</h3>
-              <div className="space-y-3">
-                {data.researchSnippets.map((r) => (
-                  <div key={r.id} className="p-3 rounded-lg bg-surface-container-low border border-outline-variant/30">
-                    <p className="text-sm italic text-on-surface">"{r.quote}"</p>
-                    <p className="text-xs text-on-surface-variant mt-1">— {r.source}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+          <Column name="Promoted" count={promoted.length} hint="Moved onto the roadmap.">
+            {promoted.length === 0 && <p className="text-[13px] text-ink-3">Nothing promoted yet. Promote an idea once the evidence is strong.</p>}
+            <ul className="flex flex-col gap-2">
+              {promoted.map((p, i) => (
+                <li key={i} className="flex items-center gap-2 rounded-[10px] bg-success-tint px-3 py-2">
+                  <Icon name="rocket_launch" className="text-[18px] text-success-ink" />
+                  <span className="min-w-0 flex-1 text-sm font-medium text-ink">{p.title}</span>
+                  {p.status && <span className="text-xs text-success-ink">{p.status}</span>}
+                </li>
+              ))}
+            </ul>
+          </Column>
 
-          <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <Icon name="workspace_premium" className="text-secondary" />
-                <h3 className="font-bold text-primary">Promoted to Roadmap</h3>
-              </div>
-              <div className="space-y-2">
-                {data.promoted.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between p-3 rounded-lg bg-secondary-container/20 border border-secondary/20">
-                    <span className="text-sm font-medium">{p.title}</span>
-                    <span className="text-[10px] font-bold uppercase text-secondary">{p.status}</span>
-                  </div>
-                ))}
-                {data.promoted.length === 0 && <p className="text-xs text-on-surface-variant">Nothing promoted yet.</p>}
-              </div>
-            </div>
-
-            <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <Icon name="delete_outline" className="text-on-surface-variant" />
-                <h3 className="font-bold text-primary">Framework Graveyard</h3>
-              </div>
-              <div className="space-y-2">
-                {data.graveyard.map((g) => (
-                  <div key={g.id} className="p-3 rounded-lg bg-surface-container-low border border-outline-variant/20">
-                    <span className="text-sm line-through text-on-surface-variant">{g.title}</span>
-                    <div className="text-[10px] text-on-surface-variant mt-1">{g.reason} · {g.date}</div>
-                  </div>
-                ))}
-                {data.graveyard.length === 0 && <p className="text-xs text-on-surface-variant">No killed ideas yet.</p>}
-              </div>
-            </div>
-
-            {analysis.needsAttention.length > 0 && (
-              <div className="bg-error-container/20 rounded-2xl border border-error/20 p-6">
-                <div className="flex items-center gap-2 mb-2">
-                  <Icon name="warning" className="text-error" />
-                  <h3 className="font-bold text-error text-sm">Needs Attention</h3>
-                </div>
-                <p className="text-xs text-on-surface-variant">{analysis.needsAttention.length} hypothesis{analysis.needsAttention.length === 1 ? "" : "es"} scoring below 5 — consider retesting or moving to the graveyard.</p>
-              </div>
-            )}
-          </div>
+          <Column name="Graveyard" count={graveyard.length} hint="Retired ideas, and why. Worth a look before testing something similar.">
+            {graveyard.length === 0 && <p className="text-[13px] text-ink-3">No retired ideas yet.</p>}
+            <ul className="flex flex-col gap-2">
+              {graveyard.map((g, i) => (
+                <li key={i} className="rounded-[10px] border border-line px-3 py-2">
+                  <p className="text-sm text-ink-2 line-through decoration-line-2">{g.title}</p>
+                  <p className="text-xs text-ink-3">{[g.reason, g.date].filter(Boolean).join(", ")}</p>
+                </li>
+              ))}
+            </ul>
+          </Column>
         </div>
+
+        {snippets.length > 0 && (
+          <section aria-labelledby="is-research" className={`${card} p-4`}>
+            <h2 id="is-research" className="mb-2 text-[15px] font-semibold text-ink">What customers said</h2>
+            <ul className="grid gap-2 md:grid-cols-2">
+              {snippets.map((r, i) => (
+                <li key={i} className="rounded-[10px] bg-bg-soft px-3 py-2">
+                  <blockquote className="text-sm text-ink">“{r.quote}”</blockquote>
+                  {r.source && <p className="mt-1 text-xs text-ink-3">{r.source}</p>}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
