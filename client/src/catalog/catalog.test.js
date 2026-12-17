@@ -62,3 +62,15 @@ test("every Strategy framework has 3–5 'what good looks like' points", () => {
     for (const p of points) expect(p.length, `${t}: ${p}`).toBeLessThan(140);
   }
 });
+
+const LEADERSHIP = "eisenhower_matrix okr product_roadmap project_charter raci retrospective sprint_planning critical_path project_workspace capacity_planning skill_matrix three_sixty_feedback performance_review".split(" ");
+
+test("every Leadership framework has 3–5 'what good looks like' points", () => {
+  for (const t of LEADERSHIP) {
+    const points = GOOD_LOOKS_LIKE[t];
+    expect(Array.isArray(points), t).toBe(true);
+    expect(points.length, t).toBeGreaterThanOrEqual(3);
+    expect(points.length, t).toBeLessThanOrEqual(5);
+    for (const p of points) expect(p.length, `${t}: ${p}`).toBeLessThan(140);
+  }
+});

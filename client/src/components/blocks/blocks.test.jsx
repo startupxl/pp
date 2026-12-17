@@ -81,3 +81,51 @@ test("EmptyHint gives an example", () => {
   render(<EmptyHint example="Our pricing page">Write what you'd change.</EmptyHint>);
   expect(screen.getByText(/Write what you'd change\./)).toHaveTextContent("For example: Our pricing page");
 });
+
+test("ProgressField reports a number from the slider", async () => {
+  const { ProgressField } = await import("./index");
+  const onChange = vi.fn();
+  render(<ProgressField label="Progress, Signups" value={40} onChange={onChange} />);
+  const slider = screen.getByRole("slider", { name: "Progress, Signups" });
+  fireEvent.change(slider, { target: { value: "65" } });
+  expect(onChange).toHaveBeenLastCalledWith(65);
+  expect(screen.getByText("40%")).toBeInTheDocument();
+});
+
+test("ProgressField keeps a stored string a string", async () => {
+  const { ProgressField } = await import("./index");
+  const onChange = vi.fn();
+  render(<ProgressField label="Progress" value="40" onChange={onChange} />);
+  fireEvent.change(screen.getByRole("slider", { name: "Progress" }), { target: { value: "50" } });
+  expect(onChange).toHaveBeenLastCalledWith("50");
+});
+
+test("RatingField arrow keys change the rating and clicks set it", async () => {
+  const { RatingField } = await import("./index");
+  const onChange = vi.fn();
+  render(<RatingField label="Rating, Execution" value={3} onChange={onChange} />);
+  const group = screen.getByRole("radiogroup", { name: "Rating, Execution" });
+  const checked = within(group).getByRole("radio", { checked: true });
+  expect(checked).toHaveAccessibleName("3 of 5");
+  fireEvent.keyDown(checked, { key: "ArrowRight" });
+  expect(onChange).toHaveBeenLastCalledWith(4);
+  fireEvent.click(within(group).getByRole("radio", { name: "1 of 5" }));
+  expect(onChange).toHaveBeenLastCalledWith(1);
+});
+
+test("ChoiceCell shows the short code and reports the value", async () => {
+  const { ChoiceCell } = await import("./index");
+  const onChange = vi.fn();
+  const options = [
+    { value: "R", short: "R", long: "Responsible" },
+    { value: "A", short: "A", long: "Accountable" },
+    { value: "", short: "—", long: "No role" },
+  ];
+  const { rerender } = render(<ChoiceCell label="Ana's role in Launch" value="R" options={options} onChange={onChange} />);
+  const select = screen.getByRole("combobox", { name: "Ana's role in Launch" });
+  expect(screen.getByText("R", { selector: "[aria-hidden]" })).toBeInTheDocument();
+  fireEvent.change(select, { target: { value: "A" } });
+  expect(onChange).toHaveBeenLastCalledWith("A");
+  rerender(<ChoiceCell label="Ana's role in Launch" value="" options={options} onChange={onChange} />);
+  expect(screen.getByText("—", { selector: "[aria-hidden]" })).toBeInTheDocument();
+});

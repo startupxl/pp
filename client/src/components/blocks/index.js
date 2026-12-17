@@ -4,3 +4,6 @@ export { default as ItemList } from "./ItemList";
 export { default as PlotGrid } from "./PlotGrid";
 export { default as NumberField } from "./NumberField";
 export { default as EmptyHint } from "./EmptyHint";
+export { default as ProgressField } from "./ProgressField";
+export { default as RatingField } from "./RatingField";
+export { default as ChoiceCell } from "./ChoiceCell";
