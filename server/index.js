@@ -139,8 +139,14 @@ app.post(
   })
 );
 
+// Set while the data store couldn't be prepared at startup: an error code only
+// (e.g. ER_ACCESS_DENIED_ERROR, ECONNREFUSED), never credentials.
+let storeError = null;
+
 app.get("/api/health", async (req, res) => {
-  res.json({ ok: true, dataStore: store.usingMysql ? "mysql" : "json-file" });
+  const dataStore = store.usingMysql ? "mysql" : "json-file";
+  if (storeError) return res.status(503).json({ ok: false, dataStore, error: storeError });
+  res.json({ ok: true, dataStore });
 });
 
 // ---------- Generic tool documents (Issue Tree, MECE, Pyramid, SCQA, etc.) ----------
@@ -230,8 +236,22 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: "Internal server error" });
 });
 
+// If the database can't be reached, keep serving (health says why) and retry
+// every 30 s, instead of exiting and leaving the host to show a bare 503.
+async function initStore() {
+  try {
+    await store.init();
+    if (storeError) console.log("Data store ready after retry");
+    storeError = null;
+  } catch (err) {
+    storeError = String(err?.code || err?.name || "INIT_FAILED").replace(/[^A-Z0-9_]/gi, "").slice(0, 60);
+    console.error(`Data store not ready (${storeError}); retrying in 30 s:`, err?.message);
+    setTimeout(initStore, 30_000).unref();
+  }
+}
+
 async function start() {
-  await store.init();
+  await initStore();
   app.listen(PORT, () => {
     console.log(
       `Principle Pitch listening on http://localhost:${PORT} (data store: ${
