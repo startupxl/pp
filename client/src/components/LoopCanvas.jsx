@@ -279,10 +279,10 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
           <svg width={WORLD_WIDTH} height={WORLD_HEIGHT} className="absolute top-0 left-0">
             <defs>
               <marker id="lc-arrow-primary" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                <polygon points="0 0, 10 3.5, 0 7" fill="#101828" />
+                <polygon points="0 0, 10 3.5, 0 7" style={{ fill: "var(--color-ink)" }} />
               </marker>
               <marker id="lc-arrow-secondary" markerWidth="10" markerHeight="7" refX="9" refY="3.5" orient="auto">
-                <polygon points="0 0, 10 3.5, 0 7" fill="#444ce7" />
+                <polygon points="0 0, 10 3.5, 0 7" style={{ fill: "var(--color-accent)" }} />
               </marker>
             </defs>
             {edges
@@ -300,12 +300,12 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                 if (isBalancing) balancingSeen += 1;
                 else reinforcingSeen += 1;
                 const label = isBalancing ? `B${balancingSeen}` : `R${reinforcingSeen}`;
-                const color = isBalancing ? "#444ce7" : "#101828";
+                const color = isBalancing ? "var(--color-accent)" : "var(--color-ink)";
                 return (
                   <g key={e.id}>
                     <path
                       d={`M ${x1} ${y1} Q ${mx} ${my}, ${x2} ${y2}`}
-                      stroke={color}
+                      style={{ stroke: color }}
                       strokeWidth={2}
                       strokeDasharray="4"
                       fill="none"
@@ -316,14 +316,14 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
                       onClick={() => deleteEdge(e.id)}
                       style={{ pointerEvents: "auto" }}
                     >
-                      <circle cx={mx} cy={my} r="12" fill="white" stroke={color} strokeWidth="1.5" />
+                      <circle cx={mx} cy={my} r="12" strokeWidth="1.5" style={{ fill: "var(--color-bg)", stroke: color }} />
                       <text
                         x={mx}
                         y={my + 4}
                         textAnchor="middle"
                         fontSize="10"
                         fontWeight="700"
-                        fill={color}
+                        style={{ fill: color }}
                       >
                         {label}
                       </text>
