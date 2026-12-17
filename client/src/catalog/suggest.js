@@ -33,19 +33,25 @@ function hits(words, haystackWords) {
  * Up to `limit` frameworks that fit what the person typed, best first, one per tool.
  * Keywords count most, then the name, then the description and "use it when" line.
  */
-export function suggestFrameworks(text, frameworks, limit = 3) {
-  const words = tokens(text);
-  if (!words.length) return [];
+function scoreOf(f, words) {
+  const keywords = FRAMEWORK_META[f.tool]?.keywords || [];
+  return (
+    3 * hits(words, keywords) +
+    2 * hits(words, tokens(f.name)) +
+    hits(words, tokens(`${f.description || ""} ${whenToUse(f)}`))
+  );
+}
+
+function ranked(words, frameworks, { onePerTool }) {
   const scored = [];
   const seen = new Set();
   for (const f of frameworks) {
-    if (!f?.tool || seen.has(f.tool)) continue;
-    seen.add(f.tool);
-    const keywords = FRAMEWORK_META[f.tool]?.keywords || [];
-    const score =
-      3 * hits(words, keywords) +
-      2 * hits(words, tokens(f.name)) +
-      hits(words, tokens(`${f.description || ""} ${whenToUse(f)}`));
+    if (!f?.tool) continue;
+    if (onePerTool) {
+      if (seen.has(f.tool)) continue;
+      seen.add(f.tool);
+    }
+    const score = scoreOf(f, words);
     if (score > 0) scored.push({ f, score });
   }
   scored.sort(
@@ -54,7 +60,19 @@ export function suggestFrameworks(text, frameworks, limit = 3) {
       Number(Boolean(b.f.featured)) - Number(Boolean(a.f.featured)) ||
       a.f.name.localeCompare(b.f.name)
   );
-  const picks = scored.slice(0, limit).map((s) => s.f);
+  return scored.map((s) => s.f);
+}
+
+/** Library search: every framework that matches, best first. Empty query returns the list unchanged. */
+export function searchFrameworks(text, frameworks) {
+  const words = tokens(text);
+  return words.length ? ranked(words, frameworks, { onePerTool: false }) : frameworks;
+}
+
+export function suggestFrameworks(text, frameworks, limit = 3) {
+  const words = tokens(text);
+  if (!words.length) return [];
+  const picks = ranked(words, frameworks, { onePerTool: true }).slice(0, limit);
   // Top up a short list with other frameworks for the same goal as the best match.
   if (picks.length && picks.length < limit) {
     const goal = FRAMEWORK_META[picks[0].tool]?.goal;
