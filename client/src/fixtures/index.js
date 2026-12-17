@@ -1,0 +1,11 @@
+import * as issue_tree from "./issue_tree.js";
+import * as burn_rate from "./burn_rate.js";
+import * as lean_canvas from "./lean_canvas.js";
+
+export const FIXTURES = { issue_tree, burn_rate, lean_canvas };
+
+export const SAMPLE_WORK = [
+  { id: 1, type: "issue_tree", title: "Why are trial sign-ups down 18% since July?", updatedAt: new Date(Date.now() - 2 * 3600e3).toISOString() },
+  { id: 2, type: "burn_rate", title: "Runway after the October hire", updatedAt: new Date(Date.now() - 26 * 3600e3).toISOString() },
+  { id: 3, type: "lean_canvas", title: "Meal kits for night-shift nurses", updatedAt: new Date(Date.now() - 3 * 86400e3).toISOString() },
+];

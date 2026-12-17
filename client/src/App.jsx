@@ -1,7 +1,11 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Home from "./pages/Home";
 import Library from "./pages/Library";
 import MyWork from "./pages/MyWork";
+
+// Dev-only screen gallery with sample data (dropped from production builds).
+const Gallery = import.meta.env.DEV ? lazy(() => import("./dev/Gallery")) : null;
 import Workshop from "./pages/Workshop";
 import Dashboard from "./pages/Dashboard";
 import IssueTree from "./pages/IssueTree";
@@ -85,6 +89,16 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
+        {Gallery && (
+          <Route
+            path="/dev/gallery/:screen/:variant?"
+            element={
+              <Suspense fallback={null}>
+                <Gallery />
+              </Suspense>
+            }
+          />
+        )}
         <Route path="/signin" element={<SignIn />} />
         <Route path="/signup" element={<SignUp />} />
         <Route

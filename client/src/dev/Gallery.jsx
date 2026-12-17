@@ -1,0 +1,48 @@
+// Dev-only: renders redesigned screens with sample data and no sign-in, so
+// they can be checked and screenshotted locally. Not included in production builds.
+//   /dev/gallery/home/full   /dev/gallery/burn_rate/sparse?plan=pro
+import { useMemo } from "react";
+import { useParams, useSearchParams } from "react-router-dom";
+import { api } from "../api";
+import { resetPlanCache } from "../hooks/usePlan";
+import { frameworks } from "../../../server/seed.js";
+import { FIXTURES, SAMPLE_WORK } from "../fixtures";
+import Home from "../pages/Home";
+import Library from "../pages/Library";
+import MyWork from "../pages/MyWork";
+import IssueTree from "../pages/IssueTree";
+import BurnRate from "../pages/BurnRate";
+import LeanCanvas from "../pages/LeanCanvas";
+
+const PAGES = { home: Home, library: Library, work: MyWork, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas };
+const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
+
+function installMockApi(screen, variant, plan) {
+  const data = structuredClone(FIXTURES[screen]?.[variant] ?? {});
+  const ai = plan !== "free";
+  Object.assign(api, {
+    getFrameworks: async () => ({ frameworks }),
+    listDocuments: async () => ({ documents: variant === "empty" ? [] : SAMPLE_WORK }),
+    getSessions: async () => ({ sessions: [] }),
+    getBillingStatus: async () => ({ plan, aiIncluded: ai }),
+    getDocument: async () => ({ id: 1, type: screen, title: TITLES[screen] || "Sample", data }),
+    updateDocument: async (id, patch) => ({ id, type: screen, ...patch }),
+    aiCoach: async () => ({
+      reply: "Two things to look at.",
+      suggestions: [{ id: "s1", title: "Add seasonality", body: "Sign-ups dipped in July and August last year too.", action: { type: "add_branch", payload: { text: "Seasonal dip, same as last summer" } } }],
+    }),
+    aiNarrative: async () => ({ text: "Sample pitch text." }),
+    aiRecommend: async () => ({ recommendations: [] }),
+  });
+  resetPlanCache();
+}
+
+export default function Gallery() {
+  const { screen, variant = "full" } = useParams();
+  const [params] = useSearchParams();
+  const plan = params.get("plan") || "free";
+  useMemo(() => installMockApi(screen, variant, plan), [screen, variant, plan]);
+  const Page = PAGES[screen];
+  if (!Page) return <p style={{ padding: 24 }}>Screens: {Object.keys(PAGES).join(", ")}</p>;
+  return <Page key={`${screen}-${variant}-${plan}`} />;
+}
