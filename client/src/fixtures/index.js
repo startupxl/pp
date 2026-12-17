@@ -1,6 +1,8 @@
 import * as issue_tree from "./issue_tree.js";
 import * as burn_rate from "./burn_rate.js";
 import * as lean_canvas from "./lean_canvas.js";
+import * as balanced_scorecard from "./balanced_scorecard.js";
+import * as gtm_strategy from "./gtm_strategy.js";
 import * as first_principles from "./first_principles.js";
 import * as hypothesis from "./hypothesis.js";
 import * as initiative_workshop from "./initiative_workshop.js";
@@ -18,7 +20,7 @@ import * as stakeholder_mapping from "./stakeholder_mapping.js";
 import * as core_competency from "./core_competency.js";
 import * as vrio from "./vrio.js";
 
-export const FIXTURES = { issue_tree, burn_rate, lean_canvas, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
+export const FIXTURES = { issue_tree, burn_rate, lean_canvas, balanced_scorecard, gtm_strategy, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
 
 export const SAMPLE_WORK = [
   { id: 1, type: "issue_tree", title: "Why are trial sign-ups down 18% since July?", updatedAt: new Date(Date.now() - 2 * 3600e3).toISOString() },

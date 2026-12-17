@@ -1,5 +1,5 @@
 /** The dark "answer first" card: the one number or verdict the framework produces. */
-export default function AnswerCard({ label, value, unit, sub, children, className = "" }) {
+export default function AnswerCard({ label, value, unit, sub, children, className = "", valueClassName = "text-[32px]" }) {
   return (
     <section aria-label={label} className={`relative overflow-hidden rounded-[16px] border border-ink bg-ink p-4 text-white ${className}`}>
       <span
@@ -9,7 +9,7 @@ export default function AnswerCard({ label, value, unit, sub, children, classNam
       />
       <p className="relative text-[13px] text-glow-1">{label}</p>
       {value !== undefined && value !== null && (
-        <p className="relative mt-0.5 text-[32px] font-extrabold leading-tight tracking-[-0.03em]">
+        <p className={`relative mt-0.5 ${valueClassName} font-extrabold leading-tight tracking-[-0.03em]`}>
           {value} {unit && <span className="text-lg font-semibold">{unit}</span>}
         </p>
       )}
