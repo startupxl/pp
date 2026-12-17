@@ -1,6 +1,6 @@
 import { test, expect } from "vitest";
 import { frameworks } from "../../../server/seed.js";
-import { GOALS, FRAMEWORK_META, GLYPH_KINDS, metaFor, useWhen } from "./frameworkMeta.js";
+import { GOALS, FRAMEWORK_META, GLYPH_KINDS, metaFor, whenToUse } from "./frameworkMeta.js";
 import { GOOD_LOOKS_LIKE } from "./goodLooksLike.js";
 
 const goalKeys = GOALS.map((g) => g.key);
@@ -40,9 +40,9 @@ test("every goal has at least three frameworks", () => {
   }
 });
 
-test("useWhen prefers the guide's when-to-use line, else the description", () => {
-  expect(useWhen({ tool: "swot", description: "d" })).toMatch(/shared-language snapshot/);
-  expect(useWhen({ tool: "nope", description: "fallback" })).toBe("fallback");
+test("whenToUse prefers the guide's when-to-use line, else the description", () => {
+  expect(whenToUse({ tool: "swot", description: "d" })).toMatch(/shared-language snapshot/);
+  expect(whenToUse({ tool: "nope", description: "fallback" })).toBe("fallback");
 });
 
 test("what good looks like is written for the three sample pages", () => {

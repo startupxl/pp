@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import Icon from "../Icon";
 import { useAuth } from "../../AuthContext";
 
-export function initials(user) {
+function initials(user) {
   const source = user?.displayName || user?.email || "";
   const parts = source.split(/[\s@.]+/).filter(Boolean);
   if (parts.length === 0) return "?";

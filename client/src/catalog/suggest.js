@@ -1,4 +1,4 @@
-import { FRAMEWORK_META, useWhen } from "./frameworkMeta.js";
+import { FRAMEWORK_META, whenToUse } from "./frameworkMeta.js";
 
 const STOP = new Set(
   "a an and are as at be but by can do does for from get how i if in into is it its me my of on or our should so that the their them then there they this to us we what when where which who why will with would you your about need want".split(" ")
@@ -45,7 +45,7 @@ export function suggestFrameworks(text, frameworks, limit = 3) {
     const score =
       3 * hits(words, keywords) +
       2 * hits(words, tokens(f.name)) +
-      hits(words, tokens(`${f.description || ""} ${useWhen(f)}`));
+      hits(words, tokens(`${f.description || ""} ${whenToUse(f)}`));
     if (score > 0) scored.push({ f, score });
   }
   scored.sort(

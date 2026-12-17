@@ -6,7 +6,7 @@ import Glyph from "../catalog/Glyph";
 import { api } from "../api";
 import { usePlan } from "../hooks/usePlan";
 import { startFrameworkSession } from "../startTool";
-import { GOALS, metaFor, useWhen } from "../catalog/frameworkMeta";
+import { GOALS, metaFor, whenToUse } from "../catalog/frameworkMeta";
 import { suggestFrameworks } from "../catalog/suggest";
 import { loadAllWork, frameworkName } from "../catalog/work";
 import { routeFor } from "../catalog/routes";
@@ -63,7 +63,7 @@ export default function Home() {
   const byTool = useMemo(() => new Map(frameworks.map((f) => [f.tool, f])), [frameworks]);
 
   function keywordSuggestions(query) {
-    return suggestFrameworks(query, frameworks).map((f) => ({ framework: f, why: useWhen(f) }));
+    return suggestFrameworks(query, frameworks).map((f) => ({ framework: f, why: whenToUse(f) }));
   }
 
   async function suggest(query = text) {

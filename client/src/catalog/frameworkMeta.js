@@ -111,6 +111,6 @@ export function metaFor(framework) {
 }
 
 /** One line on when to reach for a framework. */
-export function useWhen(framework) {
+export function whenToUse(framework) {
   return FRAMEWORK_GUIDES[framework?.tool]?.whenToUse || framework?.description || "";
 }
