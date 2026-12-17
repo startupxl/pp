@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import Home from "./pages/Home";
 import Library from "./pages/Library";
+import MyWork from "./pages/MyWork";
 import Workshop from "./pages/Workshop";
 import Dashboard from "./pages/Dashboard";
 import IssueTree from "./pages/IssueTree";
@@ -99,6 +100,14 @@ function App() {
           element={
             <ProtectedRoute>
               <Library />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/work"
+          element={
+            <ProtectedRoute>
+              <MyWork />
             </ProtectedRoute>
           }
         />
