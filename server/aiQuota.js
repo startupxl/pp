@@ -1,5 +1,5 @@
 // Express middleware that resolves the caller's plan + this month's AI-assist
-// usage, blocks the request with 402 if they're out of allowance, and
+// usage, blocks the request with 402 if their plan has no AI (Free) or they're out of allowance, and
 // attaches req.aiQuota so the route handler can record usage after a
 // successful (billable) AI call. Must run after requireAuth().
 import * as store from "./store.js";
@@ -13,6 +13,14 @@ export function requireAIQuota(cost = 1) {
       const limits = planLimitsFor(subscription);
       const period = currentPeriod();
       const usage = await store.getUsage(userId, period);
+
+      if (!limits.aiIncluded) {
+        return res.status(402).json({
+          error: "AI features come with the Pro and Team plans.",
+          code: "AI_PAID_ONLY",
+          plan: limits.plan,
+        });
+      }
 
       const remaining = limits.unlimited
         ? Infinity

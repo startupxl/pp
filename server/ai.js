@@ -57,6 +57,7 @@ router.get(
         plan: limits.plan,
         monthlyActions: limits.monthlyActions,
         unlimited: limits.unlimited,
+        aiIncluded: limits.aiIncluded,
         used: usage.used,
         addonBalance: usage.addonBalance,
         remaining: limits.unlimited

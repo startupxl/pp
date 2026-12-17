@@ -101,3 +101,14 @@ CREATE TABLE IF NOT EXISTS ai_usage_log (
   created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_ai_usage_log_user (user_id)
 );
+
+-- Which version of the Terms and Privacy Policy each account accepted, and
+-- when. One row per acceptance, so a later version adds a row.
+CREATE TABLE IF NOT EXISTS consents (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id VARCHAR(128) NOT NULL,
+  terms_version VARCHAR(20) NOT NULL,
+  method VARCHAR(20) NOT NULL,
+  accepted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_consents_user (user_id)
+);

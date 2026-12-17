@@ -6,9 +6,21 @@ import {
   signInWithPopup,
   signOut,
   updateProfile,
+  getAdditionalUserInfo,
 } from "firebase/auth";
 import { auth, googleProvider } from "./firebase";
-import { setAuthTokenGetter } from "./api";
+import { api, setAuthTokenGetter } from "./api";
+import { TERMS_VERSION } from "./legal";
+
+// Records which Terms/Privacy version a new account accepted. Never blocks
+// sign-up: if it fails, it's logged and the account still works.
+async function recordConsent(method) {
+  try {
+    await api.recordConsent({ termsVersion: TERMS_VERSION, method });
+  } catch (err) {
+    console.error("Could not record terms acceptance", err);
+  }
+}
 
 const AuthContext = createContext(null);
 
@@ -37,10 +49,15 @@ export function AuthProvider({ children }) {
     if (name) {
       await updateProfile(cred.user, { displayName: name });
     }
+    await recordConsent("signup");
     return cred;
   }, []);
 
-  const loginWithGoogle = useCallback(() => signInWithPopup(auth, googleProvider), []);
+  const loginWithGoogle = useCallback(async () => {
+    const cred = await signInWithPopup(auth, googleProvider);
+    if (getAdditionalUserInfo(cred)?.isNewUser) await recordConsent("google");
+    return cred;
+  }, []);
 
   const logout = useCallback(() => signOut(auth), []);
 

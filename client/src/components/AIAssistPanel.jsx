@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import Icon from "./Icon";
 import { api } from "../api";
+import AIUpgradeNote, { aiLimitKind } from "./AIUpgradeNote";
 
 /**
  * Collapsible AI coach panel scoped to a single framework. Two modes:
  *  - "coach": free-form chat, answers are restricted server-side to this tool
  *  - "narrative": one-click narrative/pitch draft generated from documentData
  * Usage is metered server-side against the user's plan; a 402 response
- * (AI_QUOTA_EXCEEDED) surfaces an inline upgrade prompt instead of erroring.
+ * (AI_PAID_ONLY on Free, AI_QUOTA_EXCEEDED when the allowance is used up)
+ * surfaces an inline upgrade prompt instead of erroring.
  */
 export default function AIAssistPanel({
   toolKey,
@@ -23,7 +24,7 @@ export default function AIAssistPanel({
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [limitKind, setLimitKind] = useState(null);
   const [narrative, setNarrative] = useState("");
   const [error, setError] = useState("");
   const scrollRef = useRef(null);
@@ -44,7 +45,7 @@ export default function AIAssistPanel({
       const res = await api.aiCoach({ tool: toolKey, message: text, history: messages });
       setMessages([...history, { role: "assistant", content: res.text }]);
     } catch (err) {
-      if (err.status === 402) setQuotaExceeded(true);
+      if (aiLimitKind(err)) setLimitKind(aiLimitKind(err));
       else setError(err.message || "Something went wrong. Please try again.");
     } finally {
       setBusy(false);
@@ -63,7 +64,7 @@ export default function AIAssistPanel({
       });
       setNarrative(res.text);
     } catch (err) {
-      if (err.status === 402) setQuotaExceeded(true);
+      if (aiLimitKind(err)) setLimitKind(aiLimitKind(err));
       else setError(err.message || "Something went wrong. Please try again.");
     } finally {
       setBusy(false);
@@ -105,16 +106,12 @@ export default function AIAssistPanel({
             </div>
           )}
 
-          {quotaExceeded && (
+          {limitKind && (
             <div className="mb-3 p-3 rounded-lg bg-error-container/20 border border-error/20 text-xs text-error">
-              You've used this month's AI-assist allowance.{" "}
-              <Link to="/billing" className="font-semibold underline">
-                Upgrade your plan
-              </Link>{" "}
-              or add an AI-assist pack for more.
+              <AIUpgradeNote kind={limitKind} />
             </div>
           )}
-          {error && !quotaExceeded && (
+          {error && !limitKind && (
             <div className="mb-3 p-3 rounded-lg bg-error-container/20 border border-error/20 text-xs text-error">
               {error}
             </div>

@@ -191,7 +191,9 @@ export async function upsertSubscription(userId, patch) {
     };
     db.subscriptions.push(sub);
   }
-  Object.assign(sub, patch, { updatedAt: now });
+  // Same merge rule as mysqlStore: a null/undefined field in the patch keeps the stored value.
+  for (const [k, v] of Object.entries(patch)) if (v !== undefined && v !== null) sub[k] = v;
+  sub.updatedAt = now;
   writeDB(db);
   return sub;
 }
@@ -245,4 +247,43 @@ export async function logAIUsage({ userId, feature, tool, tokensIn, tokensOut })
     createdAt: new Date().toISOString(),
   });
   writeDB(db);
+}
+
+// ---------- Terms acceptance ----------
+export async function recordConsent({ userId, termsVersion, method }) {
+  const db = readDB();
+  const row = {
+    id: nextId(db.consents),
+    userId,
+    termsVersion,
+    method,
+    acceptedAt: new Date().toISOString(),
+  };
+  db.consents.push(row);
+  writeDB(db);
+  return row;
+}
+
+export async function listConsents(userId) {
+  const db = readDB();
+  return db.consents.filter((c) => c.userId === userId);
+}
+
+// ---------- Account deletion: every row tagged with this Firebase UID ----------
+export async function deleteUserData(userId) {
+  const db = readDB();
+  const sessionIds = new Set(db.sessions.filter((s) => s.userId === userId).map((s) => s.id));
+  const counts = {
+    sessions: sessionIds.size,
+    documents: db.documents.filter((d) => d.userId === userId).length,
+  };
+  db.sessions = db.sessions.filter((s) => s.userId !== userId);
+  db.analyses = db.analyses.filter((a) => !sessionIds.has(a.sessionId));
+  db.documents = db.documents.filter((d) => d.userId !== userId);
+  db.subscriptions = db.subscriptions.filter((s) => s.userId !== userId);
+  db.aiUsage = db.aiUsage.filter((u) => u.userId !== userId);
+  db.aiUsageLog = db.aiUsageLog.filter((u) => u.userId !== userId);
+  db.consents = db.consents.filter((c) => c.userId !== userId);
+  writeDB(db);
+  return counts;
 }

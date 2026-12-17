@@ -3,14 +3,22 @@ import { useSearchParams } from "react-router-dom";
 import Layout from "../components/Layout";
 import Icon from "../components/Icon";
 import { api } from "../api";
+import { LEGAL_LINKS } from "../legal";
+
+function formatDate(value) {
+  const d = value ? new Date(value) : null;
+  return d && !Number.isNaN(d.getTime())
+    ? d.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })
+    : null;
+}
 
 const PLANS = [
   {
     key: "free",
     name: "Free",
     price: "$0",
-    actions: 20,
-    blurb: "For individuals exploring their first frameworks.",
+    actions: 0,
+    blurb: "For individuals exploring their first frameworks. No AI features.",
   },
   {
     key: "pro",
@@ -84,12 +92,25 @@ export default function Billing() {
   }
 
   async function handleCancel() {
-    if (!confirm("Cancel your paid plan? You'll drop to the Free tier's AI-assist allowance.")) return;
+    const ends = formatDate(status?.currentPeriodEnd);
+    if (
+      !confirm(
+        ends
+          ? `Cancel your plan? You'll keep it, including AI features, until ${ends}. Then your account moves to Free, which has no AI features.`
+          : "Cancel your plan? You'll keep it until the end of the period you've paid for. Then your account moves to Free, which has no AI features."
+      )
+    )
+      return;
     setBusyPlan("cancel");
     setMessage("");
     try {
-      await api.cancelSubscription();
-      setMessage("Your subscription has been cancelled.");
+      const res = await api.cancelSubscription();
+      const until = formatDate(res?.currentPeriodEnd);
+      setMessage(
+        until
+          ? `Your subscription is cancelled. You keep your plan until ${until}, and you won't be charged again.`
+          : "Your subscription is cancelled, and you won't be charged again."
+      );
       await refresh();
     } catch (err) {
       setMessage(err.message || "Could not cancel.");
@@ -99,14 +120,16 @@ export default function Billing() {
   }
 
   const currentPlan = status?.plan || "free";
+  const cancelledUntil = status?.status === "cancelled" ? formatDate(status?.currentPeriodEnd) : null;
+  const paidPlanActive = currentPlan !== "free" && (status?.status === "active" || status?.status === "cancelled");
 
   return (
     <Layout>
       <div className="max-w-[1000px] mx-auto px-8 py-10">
         <h1 className="text-2xl font-bold text-primary mb-1">Plan & billing</h1>
         <p className="text-sm text-on-surface-variant mb-6">
-          Every plan includes the full deterministic scoring engine. AI-assist allowances scale with the
-          tier and reset each billing month.
+          Every plan includes the full deterministic scoring engine. The AI coach and AI-assist actions come
+          with Pro and Team, with allowances that reset each calendar month.
         </p>
 
         {!billingConfigured && (
@@ -121,7 +144,14 @@ export default function Billing() {
           </div>
         )}
 
-        {usage && (
+        {cancelledUntil && (
+          <div className="mb-6 p-4 rounded-lg bg-surface-container-low border border-outline-variant text-sm text-on-surface">
+            Your {currentPlan === "team" ? "Team" : "Pro"} plan is cancelled. You keep it until {cancelledUntil}, then
+            your account moves to Free. You won&apos;t be charged again.
+          </div>
+        )}
+
+        {usage && usage.aiIncluded !== false && (
           <div className="mb-8 bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
             <div className="flex items-center justify-between mb-2">
               <h3 className="font-bold text-primary">This month's AI-assist usage</h3>
@@ -150,7 +180,7 @@ export default function Billing() {
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-5 mb-8">
           {PLANS.map((p) => {
-            const isCurrent = currentPlan === p.key && status?.status === "active";
+            const isCurrent = currentPlan === p.key && (p.key === "free" || paidPlanActive);
             return (
               <div
                 key={p.key}
@@ -163,12 +193,12 @@ export default function Billing() {
                 <p className="text-xs text-on-surface-variant mb-4">{p.blurb}</p>
                 <p className="text-sm flex items-center gap-1.5 mb-6">
                   <Icon name="smart_toy" className="text-secondary text-[18px]" />
-                  {p.actions} AI-assist actions / month
+                  {p.actions ? `AI coach + ${p.actions} AI-assist actions / month` : "No AI features"}
                 </p>
                 <div className="mt-auto">
                   {isCurrent ? (
                     <span className="block text-center text-xs font-semibold uppercase text-secondary py-2.5">
-                      Current plan
+                      {cancelledUntil && p.key !== "free" ? `Current plan, ends ${cancelledUntil}` : "Current plan"}
                     </span>
                   ) : p.key === "free" ? (
                     <span className="block text-center text-xs text-on-surface-variant py-2.5">
@@ -177,7 +207,7 @@ export default function Billing() {
                   ) : (
                     <button
                       onClick={() => handleSubscribe(p.key)}
-                      disabled={!billingConfigured || busyPlan === p.key}
+                      disabled={!billingConfigured || busyPlan === p.key || paidPlanActive}
                       className="w-full py-2.5 rounded-lg bg-primary text-white text-sm font-semibold disabled:opacity-50"
                     >
                       {busyPlan === p.key ? "Redirecting…" : `Get ${p.name}`}
@@ -187,6 +217,20 @@ export default function Billing() {
               </div>
             );
           })}
+        </div>
+
+        <div className="mb-6 p-4 rounded-lg bg-surface-container-low border border-outline-variant text-xs text-on-surface-variant leading-relaxed">
+          <p className="mb-1">
+            <span className="font-semibold text-on-surface">How paid plans work.</span> Prices are in US dollars. You pay
+            through PayPal, which shows the total, including any tax, before you confirm. Your plan renews automatically
+            each month until you cancel.
+          </p>
+          <p>
+            You can cancel here at any time. You keep your plan until the end of the period you&apos;ve paid for, and
+            you won&apos;t be charged again. See our{" "}
+            <a href={LEGAL_LINKS.terms} target="_blank" rel="noopener" className="underline">Terms of Service</a> and{" "}
+            <a href={LEGAL_LINKS.refunds} target="_blank" rel="noopener" className="underline">Refund & Cancellation Policy</a>.
+          </p>
         </div>
 
         {currentPlan !== "free" && status?.status === "active" && (

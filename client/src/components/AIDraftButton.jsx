@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Link } from "react-router-dom";
 import Icon from "./Icon";
 import { api } from "../api";
+import AIUpgradeNote, { aiLimitKind } from "./AIUpgradeNote";
 
 /**
  * Small inline "Draft with AI" button for a single field. Calls onInsert(text)
@@ -10,19 +10,19 @@ import { api } from "../api";
  */
 export default function AIDraftButton({ toolKey, fieldLabel, context, onInsert, className = "" }) {
   const [busy, setBusy] = useState(false);
-  const [quotaExceeded, setQuotaExceeded] = useState(false);
+  const [limitKind, setLimitKind] = useState(null);
   const [error, setError] = useState("");
 
   async function handleClick() {
     if (busy) return;
     setBusy(true);
     setError("");
-    setQuotaExceeded(false);
+    setLimitKind(null);
     try {
       const res = await api.aiDraft({ tool: toolKey, fieldLabel, context });
       onInsert?.(res.text);
     } catch (err) {
-      if (err.status === 402) setQuotaExceeded(true);
+      if (aiLimitKind(err)) setLimitKind(aiLimitKind(err));
       else setError(err.message || "Could not generate a draft.");
     } finally {
       setBusy(false);
@@ -40,15 +40,8 @@ export default function AIDraftButton({ toolKey, fieldLabel, context, onInsert, 
         <Icon name="auto_awesome" className="text-[14px]" />
         {busy ? "Drafting…" : `Draft ${fieldLabel ? `"${fieldLabel}"` : "this"} with AI`}
       </button>
-      {quotaExceeded && (
-        <span className="text-[11px] text-error">
-          AI allowance used up.{" "}
-          <Link to="/billing" className="underline font-semibold">
-            Upgrade
-          </Link>
-        </span>
-      )}
-      {error && !quotaExceeded && <span className="text-[11px] text-error">{error}</span>}
+      <AIUpgradeNote kind={limitKind} className="text-[11px] text-error" />
+      {error && !limitKind && <span className="text-[11px] text-error">{error}</span>}
     </span>
   );
 }

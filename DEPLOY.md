@@ -103,10 +103,25 @@ return `{"ok":true,"dataStore":"mysql"}`. If it says `"dataStore":"json-file"` i
 the app didn't see all three of `DB_HOST`/`DB_USER`/`DB_NAME` — double check the env vars
 and restart again.
 
+**Moving existing data out of the JSON file.** If `/api/health` says `json-file` on the live
+app, people's work is in `server/data/db.json` on the server, and a redeploy can replace it
+with the copy in git. Before setting the `DB_*` variables:
+
+1. hPanel → File Manager: download the live `server/data/db.json` (keep a copy as a backup).
+2. On your computer, with the live database's details (hPanel → Databases → Remote MySQL
+   may need your IP allowed first):
+   `DB_HOST=… DB_USER=… DB_PASSWORD=… DB_NAME=… node server/migrate-json-to-mysql.js db.json`
+   This is a dry run: it lists what it would copy. Add `--apply` to copy. IDs are kept, so
+   links to workspaces still work, and running it twice copies nothing twice.
+3. Set the `DB_*` variables on the app, restart, and check `/api/health` says `mysql`.
+
 **Local dev:** if you don't set these env vars locally, the app automatically falls back
 to the JSON file store (`server/data/db.json`) so you don't need a local MySQL install
 just to run the app on your machine. Only the deployed Hostinger app needs the real
 database.
+
+**Tests:** `npm test` runs the server tests on a throwaway JSON file. To run them against
+MySQL, point the `DB_*` variables at an empty scratch database and add `TEST_MYSQL=1`.
 
 ## 5. Authentication (Firebase)
 

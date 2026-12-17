@@ -39,4 +39,7 @@ export const {
   incrementUsage,
   addAddonActions,
   logAIUsage,
+  recordConsent,
+  listConsents,
+  deleteUserData,
 } = impl;

@@ -77,6 +77,7 @@ import HeroJourney from "./pages/HeroJourney";
 import Billing from "./pages/Billing";
 import SignIn from "./pages/SignIn";
 import SignUp from "./pages/SignUp";
+import Account from "./pages/Account";
 import ProtectedRoute from "./components/ProtectedRoute";
 
 function App() {
@@ -106,6 +107,14 @@ function App() {
           element={
             <ProtectedRoute>
               <Billing />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/account"
+          element={
+            <ProtectedRoute>
+              <Account />
             </ProtectedRoute>
           }
         />

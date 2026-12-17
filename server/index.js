@@ -10,6 +10,7 @@ import { generateSwot } from "./analysisEngine.js";
 import { requireAuth } from "./auth.js";
 import aiRouter from "./ai.js";
 import billingRouter from "./billing.js";
+import accountRouter from "./account.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = path.join(__dirname, "..", "client", "dist");
@@ -199,6 +200,9 @@ app.use("/api/ai", aiRouter);
 
 // ---------- Billing (PayPal subscriptions) ----------
 app.use("/api/billing", billingRouter);
+
+// ---------- Account (terms acceptance, account deletion) ----------
+app.use("/api/account", accountRouter);
 
 // ---------- Serve the built React app (production) ----------
 // In local dev, Vite runs its own server on :5173 and proxies /api here, so this

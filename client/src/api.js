@@ -65,8 +65,8 @@ export const api = {
     request(`/documents/${id}`, { method: "PATCH", body: JSON.stringify(payload) }),
   deleteDocument: (id) => request(`/documents/${id}`, { method: "DELETE" }),
 
-  // AI-assist (draft content, coach, narrative, recommendations) — every
-  // paid/free tier gets a monthly allowance, enforced server-side.
+  // AI-assist (draft content, coach, narrative, recommendations) — Pro and
+  // Team only, with a monthly allowance; enforced server-side (402 otherwise).
   getAIUsage: () => request("/ai/usage"),
   aiDraft: (payload) => request("/ai/draft", { method: "POST", body: JSON.stringify(payload) }),
   aiCoach: (payload) => request("/ai/coach", { method: "POST", body: JSON.stringify(payload) }),
@@ -83,4 +83,9 @@ export const api = {
   confirmSubscription: (subscriptionId) =>
     request("/billing/confirm", { method: "POST", body: JSON.stringify({ subscriptionId }) }),
   cancelSubscription: () => request("/billing/cancel", { method: "POST" }),
+
+  // Account
+  recordConsent: (payload) =>
+    request("/account/consent", { method: "POST", body: JSON.stringify(payload) }),
+  deleteAccount: () => request("/account", { method: "DELETE" }),
 };

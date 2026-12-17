@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import Layout from "../components/Layout";
 import Icon from "../components/Icon";
 import FrameworkGuide from "../components/FrameworkGuide";
 import { api } from "../api";
+import AIUpgradeNote, { aiLimitKind } from "../components/AIUpgradeNote";
 import { startFrameworkSession } from "../startTool";
 
 const DOCUMENT_TYPES = [
@@ -179,7 +180,7 @@ export default function Home() {
       setAiRecs(res.recommendations);
       setSelectedChallenge(null);
     } catch (err) {
-      if (err.status === 402) setAiQuotaExceeded(true);
+      if (aiLimitKind(err)) setAiQuotaExceeded(aiLimitKind(err));
       else setAiError(err.message || "Could not get a recommendation.");
     } finally {
       setAiBusy(false);
@@ -332,11 +333,7 @@ export default function Home() {
             </div>
             {aiQuotaExceeded && (
               <p className="text-xs text-error mt-2">
-                You've used this month's AI-assist allowance.{" "}
-                <Link to="/billing" className="font-semibold underline">
-                  Upgrade your plan
-                </Link>{" "}
-                for more.
+                <AIUpgradeNote kind={aiQuotaExceeded} />
               </p>
             )}
             {aiError && !aiQuotaExceeded && <p className="text-xs text-error mt-2">{aiError}</p>}

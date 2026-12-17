@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Icon from "./Icon";
 import { useAuth } from "../AuthContext";
+import { LegalFooter } from "./LegalLinks";
 
 const NAV_ITEMS = [
   { label: "Home", to: "/", icon: "grid_view" },
@@ -93,6 +94,14 @@ export default function Layout({ children }) {
                   <Icon name="workspace_premium" className="text-[18px]" />
                   Plan & billing
                 </Link>
+                <Link
+                  to="/account"
+                  onClick={() => setMenuOpen(false)}
+                  className="w-full text-left px-4 py-2 text-sm text-on-surface hover:bg-surface-container flex items-center gap-2"
+                >
+                  <Icon name="manage_accounts" className="text-[18px]" />
+                  Account & privacy
+                </Link>
                 <button
                   onClick={handleLogout}
                   className="w-full text-left px-4 py-2 text-sm text-on-surface hover:bg-surface-container flex items-center gap-2"
@@ -106,6 +115,9 @@ export default function Layout({ children }) {
         </div>
       </header>
       <main className="flex-1">{children}</main>
+      <div className="px-6 pb-6">
+        <LegalFooter />
+      </div>
     </div>
   );
 }

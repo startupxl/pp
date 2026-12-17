@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import Icon from "../components/Icon";
 import { useAuth } from "../AuthContext";
+import { LegalFooter, TermsNotice } from "../components/LegalLinks";
 
 function friendlyAuthError(err) {
   const code = err?.code || "";
@@ -18,6 +19,7 @@ export default function SignIn() {
   const navigate = useNavigate();
   const location = useLocation();
   const from = location.state?.from?.pathname || "/";
+  const notice = location.state?.notice || "";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -70,6 +72,12 @@ export default function SignIn() {
           {error && (
             <div className="mb-5 rounded-lg bg-error-container text-on-error-container text-sm px-4 py-3">
               {error}
+            </div>
+          )}
+
+          {notice && (
+            <div role="status" className="mb-5 rounded-lg bg-secondary-container/30 text-on-surface text-sm px-4 py-3">
+              {notice}
             </div>
           )}
 
@@ -150,6 +158,9 @@ export default function SignIn() {
             </svg>
             <span>Google</span>
           </button>
+          <div className="mt-3">
+            <TermsNotice action="continuing with Google to create an account" />
+          </div>
 
           <div className="mt-8 text-center">
             <p className="text-sm text-on-surface-variant">
@@ -161,11 +172,7 @@ export default function SignIn() {
           </div>
         </div>
 
-        <footer className="mt-8 text-center">
-          <div className="flex flex-col md:flex-row justify-center items-center gap-4 text-outline text-xs">
-            <span>© 2026 Principle Pitch. All rights reserved.</span>
-          </div>
-        </footer>
+        <LegalFooter />
       </main>
     </div>
   );

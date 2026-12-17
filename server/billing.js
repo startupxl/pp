@@ -6,7 +6,7 @@
 import express from "express";
 import { requireAuth } from "./auth.js";
 import * as store from "./store.js";
-import { planLimitsFor } from "./plans.js";
+import { planLimitsFor, hasPaidAccess } from "./plans.js";
 import * as paypal from "./paypal.js";
 import { PayPalConfigError } from "./paypal.js";
 
@@ -37,11 +37,13 @@ router.get("/status", requireAuth(), async (req, res, next) => {
     const limits = planLimitsFor(subscription);
     res.json({
       plan: limits.plan,
-      status: subscription?.status || "active",
+      // "cancelled" with a future currentPeriodEnd means paid access continues until then.
+      status: limits.plan === "free" ? "active" : subscription.status,
       seats: subscription?.seats || 1,
       currentPeriodEnd: subscription?.currentPeriodEnd || null,
       monthlyActions: limits.monthlyActions,
       unlimited: limits.unlimited,
+      aiIncluded: limits.aiIncluded,
     });
   } catch (err) {
     next(err);
@@ -53,6 +55,15 @@ router.post("/subscribe", requireAuth(), async (req, res, next) => {
     const { plan } = req.body;
     const planIdGetter = PLAN_ID_BY_KEY[plan];
     if (!planIdGetter) return res.status(400).json({ error: "plan must be 'pro' or 'team'" });
+    // One paid plan per account. Subscribing again while paid access continues
+    // would replace the row with a "pending" one and cut that access off.
+    const current = await store.getSubscription(req.user.uid);
+    if (hasPaidAccess(current)) {
+      const ends = current.status === "cancelled" ? " until " + new Date(current.currentPeriodEnd).toDateString() : "";
+      return res.status(409).json({
+        error: `You already have ${current.plan === "team" ? "Team" : "Pro"}${ends}. To change plans, email hello@principlepitch.com.`,
+      });
+    }
     const planId = planIdGetter();
     if (!planId) {
       return res.status(503).json({
@@ -111,9 +122,21 @@ router.post("/cancel", requireAuth(), async (req, res, next) => {
     if (!subscription?.paypalSubscriptionId) {
       return res.status(400).json({ error: "No active paid subscription to cancel." });
     }
+    if (subscription.status !== "active") {
+      return res.status(400).json({ error: "This subscription is already cancelled." });
+    }
+    // Paid access continues until the end of the period already paid for, so
+    // record when that is (PayPal's next billing time) before cancelling.
+    let currentPeriodEnd = subscription.currentPeriodEnd || null;
+    try {
+      const details = await paypal.getSubscription(subscription.paypalSubscriptionId);
+      currentPeriodEnd = details.billing_info?.next_billing_time || currentPeriodEnd;
+    } catch {
+      /* keep the stored period end */
+    }
     await paypal.cancelSubscription(subscription.paypalSubscriptionId);
-    await store.upsertSubscription(req.user.uid, { status: "cancelled" });
-    res.json({ ok: true });
+    const updated = await store.upsertSubscription(req.user.uid, { status: "cancelled", currentPeriodEnd });
+    res.json({ ok: true, currentPeriodEnd: updated.currentPeriodEnd || null });
   } catch (err) {
     next(err);
   }
@@ -176,9 +199,15 @@ router.post("/webhook", async (req, res, next) => {
         console.warn(`PayPal payment failed for subscription ${paypalSubscriptionId} (user ${userId})`);
         break;
       case "BILLING.SUBSCRIPTION.CANCELLED":
-      case "BILLING.SUBSCRIPTION.EXPIRED":
-      case "BILLING.SUBSCRIPTION.SUSPENDED":
+        // Cancelled (here or in PayPal): access continues to currentPeriodEnd.
         await store.upsertSubscription(userId, { status: "cancelled" });
+        break;
+      case "BILLING.SUBSCRIPTION.EXPIRED":
+        await store.upsertSubscription(userId, { status: "expired" });
+        break;
+      case "BILLING.SUBSCRIPTION.SUSPENDED":
+        // PayPal gave up collecting a payment: the account moves to Free.
+        await store.upsertSubscription(userId, { status: "suspended" });
         break;
       default:
         break;

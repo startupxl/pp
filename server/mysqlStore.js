@@ -10,7 +10,7 @@ import { frameworks as seedFrameworks } from "./seed.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
-const pool = mysql.createPool({
+export const pool = mysql.createPool({
   host: process.env.DB_HOST,
   port: Number(process.env.DB_PORT) || 3306,
   user: process.env.DB_USER,
@@ -327,6 +327,12 @@ export async function upsertSubscription(userId, patch) {
     paypalPlanId: patch.paypalPlanId ?? existing?.paypalPlanId ?? null,
     currentPeriodEnd: patch.currentPeriodEnd ?? existing?.currentPeriodEnd ?? null,
   };
+  // PayPal sends ISO strings ("2027-01-05T10:00:00Z"), which MySQL's TIMESTAMP
+  // column rejects; mysql2 converts a Date correctly.
+  if (merged.currentPeriodEnd && !(merged.currentPeriodEnd instanceof Date)) {
+    const d = new Date(merged.currentPeriodEnd);
+    merged.currentPeriodEnd = Number.isNaN(d.getTime()) ? null : d;
+  }
   await pool.query(
     `INSERT INTO subscriptions (user_id, plan, status, seats, paypal_subscription_id, paypal_plan_id, current_period_end)
      VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -383,4 +389,45 @@ export async function logAIUsage({ userId, feature, tool, tokensIn, tokensOut })
     "INSERT INTO ai_usage_log (user_id, feature, tool, tokens_in, tokens_out) VALUES (?, ?, ?, ?, ?)",
     [userId, feature, tool || null, tokensIn || null, tokensOut || null]
   );
+}
+
+// ---------- Terms acceptance ----------
+export async function recordConsent({ userId, termsVersion, method }) {
+  const [result] = await pool.query(
+    "INSERT INTO consents (user_id, terms_version, method) VALUES (?, ?, ?)",
+    [userId, termsVersion, method]
+  );
+  return { id: result.insertId, userId, termsVersion, method };
+}
+
+export async function listConsents(userId) {
+  const [rows] = await pool.query("SELECT * FROM consents WHERE user_id = ? ORDER BY id", [userId]);
+  return rows.map((r) => ({
+    id: r.id,
+    userId: r.user_id,
+    termsVersion: r.terms_version,
+    method: r.method,
+    acceptedAt: toIso(r.accepted_at),
+  }));
+}
+
+// ---------- Account deletion: every row tagged with this Firebase UID ----------
+export async function deleteUserData(userId) {
+  const conn = await pool.getConnection();
+  try {
+    await conn.beginTransaction();
+    // analyses go with their sessions (ON DELETE CASCADE)
+    const [s] = await conn.query("DELETE FROM sessions WHERE user_id = ?", [userId]);
+    const [d] = await conn.query("DELETE FROM tool_documents WHERE user_id = ?", [userId]);
+    for (const table of ["subscriptions", "ai_usage", "ai_usage_log", "consents"]) {
+      await conn.query(`DELETE FROM ${table} WHERE user_id = ?`, [userId]);
+    }
+    await conn.commit();
+    return { sessions: s.affectedRows, documents: d.affectedRows };
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
 }

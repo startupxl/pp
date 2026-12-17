@@ -3,7 +3,8 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const DB_FILE = path.join(__dirname, "data", "db.json");
+// JSON_DB_FILE lets tests use a throwaway file instead of the real one.
+const DB_FILE = process.env.JSON_DB_FILE || path.join(__dirname, "data", "db.json");
 
 // Note: no `users` collection here — accounts and passwords live entirely
 // in Firebase Authentication. Sessions/documents are tagged with the
@@ -17,6 +18,7 @@ function defaultData() {
     subscriptions: [],
     aiUsage: [],
     aiUsageLog: [],
+    consents: [],
   };
 }
 
@@ -31,6 +33,7 @@ export function readDB() {
     if (!parsed.subscriptions) parsed.subscriptions = [];
     if (!parsed.aiUsage) parsed.aiUsage = [];
     if (!parsed.aiUsageLog) parsed.aiUsageLog = [];
+    if (!parsed.consents) parsed.consents = [];
     return parsed;
   } catch {
     return defaultData();
