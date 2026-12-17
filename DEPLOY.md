@@ -104,8 +104,10 @@ the app didn't see all three of `DB_HOST`/`DB_USER`/`DB_NAME` — double check t
 and restart again.
 
 **Moving existing data out of the JSON file.** If `/api/health` says `json-file` on the live
-app, people's work is in `server/data/db.json` on the server, and a redeploy can replace it
-with the copy in git. Before setting the `DB_*` variables:
+app, people's work is in `server/data/db.json` on the server. That file is no longer in git
+(it used to be, so a redeploy could replace it), and the first deploy after it was removed
+deletes it from the server: move the data to MySQL **before** deploying. Before setting the
+`DB_*` variables:
 
 1. hPanel → File Manager: download the live `server/data/db.json` (keep a copy as a backup).
 2. On your computer, with the live database's details (hPanel → Databases → Remote MySQL

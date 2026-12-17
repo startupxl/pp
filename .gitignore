@@ -10,3 +10,6 @@ dist_stale_*/
 
 # Original design reference mockups — not part of the deployable app
 /New Folder With Items/
+
+# Local dev data store (the live app uses MySQL). Never commit: a deploy would overwrite live data.
+/server/data/db.json
