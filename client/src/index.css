@@ -1,56 +1,75 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap");
-@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap");
 @import "tailwindcss";
 
+/* Principle Pitch design tokens: the same system as principlepitch.com
+   (marketing-site/assets/css/site.css). Fonts and icons are bundled (see main.jsx). */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-surface: #f8f9ff;
-  --color-surface-dim: #cbdbf5;
-  --color-surface-bright: #f8f9ff;
+  --color-bg: #ffffff;
+  --color-bg-soft: #f9fafb;
+  --color-line: #eaecf0;
+  --color-line-2: #d0d5dd;
+  --color-ink: #101828;
+  --color-ink-2: #475467;
+  --color-ink-3: #667085;
+  --color-accent: #444ce7;
+  --color-accent-hover: #3538cd;
+  --color-accent-tint: #eef2ff;
+  --color-success: #12b76a;
+  --color-success-tint: #ecfdf3;
+  --color-flag: #c8361c;
+  --color-flag-tint: #fef3f2;
+  --color-warn: #b54708;
+  --color-warn-tint: #fffaeb;
+  --color-glow-1: #c7d7fe;
+  --color-glow-2: #fde4cf;
+  --color-glow-3: #d1fadf;
+
+  /* Old names, kept so pages not yet redesigned still render in the new colours.
+     Remove once every page uses the names above. */
+  --color-surface: #f9fafb;
+  --color-surface-dim: #eaecf0;
+  --color-surface-bright: #f9fafb;
   --color-surface-container-lowest: #ffffff;
-  --color-surface-container-low: #eff4ff;
-  --color-surface-container: #e5eeff;
-  --color-surface-container-high: #dce9ff;
-  --color-surface-container-highest: #d3e4fe;
-  --color-surface-variant: #d3e4fe;
-
-  --color-on-surface: #0b1c30;
-  --color-on-surface-variant: #44474c;
-  --color-inverse-surface: #213145;
-  --color-inverse-on-surface: #eaf1ff;
-
-  --color-outline: #74777d;
-  --color-outline-variant: #c4c6cd;
-
-  --color-primary: #041627;
+  --color-surface-container-low: #f9fafb;
+  --color-surface-container: #f9fafb;
+  --color-surface-container-high: #eef2ff;
+  --color-surface-container-highest: #eef2ff;
+  --color-surface-variant: #eef2ff;
+  --color-on-surface: #101828;
+  --color-on-surface-variant: #475467;
+  --color-inverse-surface: #101828;
+  --color-inverse-on-surface: #ffffff;
+  --color-outline: #667085;
+  --color-outline-variant: #d0d5dd;
+  --color-primary: #101828;
   --color-on-primary: #ffffff;
-  --color-primary-container: #1a2b3c;
-  --color-on-primary-container: #8192a7;
-  --color-inverse-primary: #b7c8de;
-
-  --color-secondary: #006970;
+  --color-primary-container: #101828;
+  --color-on-primary-container: #c7d7fe;
+  --color-inverse-primary: #c7d7fe;
+  --color-secondary: #444ce7;
   --color-on-secondary: #ffffff;
-  --color-secondary-container: #98edf6;
-  --color-on-secondary-container: #006e75;
-
-  --color-tertiary: #0f161b;
+  --color-secondary-container: #eef2ff;
+  --color-on-secondary-container: #444ce7;
+  --color-tertiary: #101828;
   --color-on-tertiary: #ffffff;
-  --color-tertiary-container: #242a30;
-  --color-on-tertiary-container: #8b9198;
-
-  --color-error: #ba1a1a;
+  --color-tertiary-container: #475467;
+  --color-on-tertiary-container: #d0d5dd;
+  --color-error: #c8361c;
   --color-on-error: #ffffff;
-  --color-error-container: #ffdad6;
-  --color-on-error-container: #93000a;
+  --color-error-container: #fef3f2;
+  --color-on-error-container: #c8361c;
+  --color-background: #f9fafb;
+  --color-on-background: #101828;
 
-  --color-background: #f8f9ff;
-  --color-on-background: #0b1c30;
-
-  --radius-sm: 0.25rem;
-  --radius-md: 0.75rem;
-  --radius-lg: 1rem;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
   --radius-xl: 1.5rem;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.04), 0 12px 32px -14px rgba(16, 24, 40, 0.16);
+  --shadow-lift: 0 2px 4px rgba(16, 24, 40, 0.03), 0 32px 64px -28px rgba(16, 24, 40, 0.32);
 }
 
 * {
@@ -66,23 +85,28 @@ body,
 }
 
 body {
-  font-family: "Inter", sans-serif;
-  background-color: var(--color-background);
-  color: var(--color-on-background);
+  font-family: var(--font-sans);
+  background-color: var(--color-bg-soft);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
 }
 
-.material-symbols-outlined {
-  font-family: "Material Symbols Outlined";
-  font-weight: normal;
-  font-style: normal;
-  font-size: 24px;
-  line-height: 1;
-  letter-spacing: normal;
-  text-transform: none;
-  display: inline-block;
-  white-space: nowrap;
-  word-wrap: normal;
-  direction: ltr;
-  -webkit-font-feature-settings: "liga";
-  -webkit-font-smoothing: antialiased;
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.mono {
+  font-family: var(--font-mono);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
