@@ -42,11 +42,19 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
   const pendingRef = useRef(null);
   const timerRef = useRef(null);
   const inFlightRef = useRef(0);
+  const idRef = useRef(id); // the document on screen; saves for an earlier one never touch its state
   const defaultsRef = useRef(defaults);
   defaultsRef.current = defaults;
 
   useEffect(() => {
     let cancelled = false;
+    if (idRef.current !== id) {
+      // Same page, different document: start clean (the old one's waiting save was sent on the way out).
+      idRef.current = id;
+      pendingRef.current = null;
+      inFlightRef.current = 0;
+      setSaveState("saved");
+    }
     setState({ loading: true, notFound: false, error: null, doc: null });
     src
       .load(id)
@@ -77,12 +85,15 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
     pendingRef.current = null;
     inFlightRef.current += 1;
     setSaveState("saving");
+    const stillShowing = () => idRef.current === id;
     try {
       const saved = await src.save(id, patch);
+      if (!stillShowing()) return;
       if (saved) setState((s) => ({ ...s, doc: { ...s.doc, ...saved } }));
       inFlightRef.current -= 1;
       if (!pendingRef.current && inFlightRef.current === 0) setSaveState("saved");
     } catch {
+      if (!stillShowing()) return; // the edit was for a document no longer on screen
       inFlightRef.current -= 1;
       // Keep the failed changes, merged under anything newer, for retry().
       pendingRef.current = { ...patch, ...(pendingRef.current || {}) };

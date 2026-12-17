@@ -105,3 +105,36 @@ test("steps follow progress", async () => {
   expect(within(bar2).getByRole("button", { name: /Frame the question/ })).toHaveTextContent("done");
   expect(within(bar2).getByRole("button", { name: /Pick what to test/ })).toHaveTextContent("done");
 });
+
+test("Backspace on a node with sub-points asks first, and Cancel keeps the whole branch", async () => {
+  open(full);
+  await screen.findByText("Paid search budget cut in June");
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  const branch = node("Fewer people reach the sign-up page");
+  fireEvent.keyDown(branch, { key: "Backspace" });
+  expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/and its 2 sub-points/));
+  expect(node("Paid search budget cut in June")).toBeInTheDocument();
+  confirm.mockRestore();
+});
+
+test("Backspace on a single point with nothing under it removes just that point", async () => {
+  open(full);
+  await screen.findByText("Paid search budget cut in June");
+  const confirm = vi.spyOn(window, "confirm");
+  fireEvent.keyDown(node("Paid search budget cut in June"), { key: "Backspace" });
+  expect(confirm).not.toHaveBeenCalled();
+  expect(screen.queryByRole("treeitem", { name: /Paid search budget cut/ })).not.toBeInTheDocument();
+  expect(node("Organic traffic flat")).toBeInTheDocument();
+  confirm.mockRestore();
+});
+
+test("Escape while editing an existing node with no text never deletes its branch", async () => {
+  const old = { nodes: [{ id: "root", text: "Why?", parentId: null }, { id: "m", text: "", parentId: "root" }, { id: "k", text: "Child point", parentId: "m" }] };
+  open(old);
+  await screen.findByText("Child point");
+  const empty = screen.getAllByRole("treeitem").find((el) => el.dataset.parent === "root");
+  fireEvent.doubleClick(empty);
+  fireEvent.keyDown(screen.getByRole("textbox", { name: "Node text" }), { key: "Escape" });
+  expect(node("Child point")).toBeInTheDocument();
+  expect(screen.getAllByRole("treeitem")).toHaveLength(3);
+});

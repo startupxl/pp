@@ -3,6 +3,7 @@ import { useSearchParams } from "react-router-dom";
 import Layout from "../components/Layout";
 import Icon from "../components/Icon";
 import { api } from "../api";
+import { resetPlanCache } from "../hooks/usePlan";
 import { LEGAL_LINKS } from "../legal";
 import { btn, btnPrimary, card, page } from "../components/ui";
 
@@ -68,6 +69,7 @@ export default function Billing() {
       api
         .confirmSubscription(subscriptionId)
         .then(() => {
+          resetPlanCache(); // the sidebar and coach pick up the new plan now, not next session
           setMessage("Your subscription is confirmed. Thanks for upgrading!");
           setSearchParams({}, { replace: true });
           refresh().catch(() => {});
@@ -106,6 +108,7 @@ export default function Billing() {
     setMessage("");
     try {
       const res = await api.cancelSubscription();
+      resetPlanCache();
       const until = formatDate(res?.currentPeriodEnd);
       setMessage(
         until

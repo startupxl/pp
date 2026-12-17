@@ -73,6 +73,7 @@ export default function TreeCanvas({
   const viewportRef = useRef(null);
   const dragState = useRef(null);
   const nodesRef = useRef(nodes);
+  const createdRef = useRef(new Set()); // points added in this visit (Escape may drop them while empty)
   nodesRef.current = nodes;
 
   const setSelectedId = useCallback(
@@ -152,9 +153,36 @@ export default function TreeCanvas({
     const siblings = base.filter((n) => n.parentId === parentId);
     const id = newId();
     const newNode = { id, text, parentId, x: (parent?.x ?? 0) + COL, y: (parent?.y ?? 0) + siblings.length * ROW };
+    createdRef.current.add(id);
     onNodesChange([...base, newNode]);
     setSelectedId(id);
     setEditingId(id);
+  }
+
+  function descendantsOf(id) {
+    const found = new Set([id]);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const n of nodesRef.current) {
+        if (found.has(n.parentId) && !found.has(n.id)) {
+          found.add(n.id);
+          changed = true;
+        }
+      }
+    }
+    found.delete(id);
+    return found;
+  }
+
+  /** Deletes a point. A point with others under it asks first, since its whole branch goes too. */
+  function confirmDelete(node) {
+    const under = descendantsOf(node.id).size;
+    if (under > 0) {
+      const name = node.text ? `“${node.text}”` : "this point";
+      if (!window.confirm(`Delete ${name} and its ${under} sub-point${under === 1 ? "" : "s"}?`)) return;
+    }
+    deleteNode(node.id);
   }
 
   function deleteNode(id) {
@@ -182,8 +210,8 @@ export default function TreeCanvas({
     if (e.key === "Escape") {
       e.preventDefault();
       setEditingId(null);
-      // A brand-new empty node is dropped on Escape.
-      if (!node.text) deleteNode(node.id);
+      // A point just added and left empty is dropped on Escape; an existing one never is.
+      if (!node.text && createdRef.current.has(node.id) && descendantsOf(node.id).size === 0) deleteNode(node.id);
       return;
     }
     if (e.key === "Tab" && !e.shiftKey) {
@@ -209,7 +237,7 @@ export default function TreeCanvas({
       setEditingId(node.id);
     } else if ((e.key === "Delete" || e.key === "Backspace") && node.parentId) {
       e.preventDefault();
-      deleteNode(node.id);
+      confirmDelete(node);
     }
   }
 
@@ -338,7 +366,7 @@ export default function TreeCanvas({
                     type="button"
                     tabIndex={-1}
                     onMouseDown={(e) => e.stopPropagation()}
-                    onClick={() => deleteNode(node.id)}
+                    onClick={() => confirmDelete(node)}
                     className="absolute right-1 top-1 grid h-5 w-5 place-items-center rounded text-ink-3 hover:bg-bg-soft hover:text-ink"
                     aria-label={`Delete ${node.text || "node"}`}
                   >

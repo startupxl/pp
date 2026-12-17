@@ -3,7 +3,8 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { test, expect, vi, beforeEach } from "vitest";
 
-const { auth, api, sendPasswordResetEmail } = vi.hoisted(() => ({
+const { auth, api, sendPasswordResetEmail, resetPlanCache } = vi.hoisted(() => ({
+  resetPlanCache: vi.fn(),
   auth: { user: { email: "ada@example.com", providerData: [{ providerId: "password" }] }, login: vi.fn(), signup: vi.fn(), loginWithGoogle: vi.fn(), logout: vi.fn() },
   api: {
     getBillingStatus: vi.fn(),
@@ -12,12 +13,14 @@ const { auth, api, sendPasswordResetEmail } = vi.hoisted(() => ({
     listDocuments: vi.fn(),
     getSessions: vi.fn(),
     deleteAccount: vi.fn(),
+    confirmSubscription: vi.fn(),
+    cancelSubscription: vi.fn(),
   },
   sendPasswordResetEmail: vi.fn(),
 }));
 vi.mock("../AuthContext", () => ({ useAuth: () => auth }));
 vi.mock("../api", () => ({ api }));
-vi.mock("../hooks/usePlan", () => ({ usePlan: () => ({ loading: false, plan: "pro", aiIncluded: true }) }));
+vi.mock("../hooks/usePlan", () => ({ usePlan: () => ({ loading: false, plan: "pro", aiIncluded: true }), resetPlanCache }));
 vi.mock("../firebase", () => ({ auth: { currentUser: {} }, googleProvider: {} }));
 vi.mock("firebase/auth", () => ({
   EmailAuthProvider: { credential: vi.fn() },
@@ -32,7 +35,7 @@ import SignUp from "./SignUp";
 import Billing from "./Billing";
 import Account from "./Account";
 
-const show = (Page) => render(<MemoryRouter><Page /></MemoryRouter>);
+const show = (Page, path = "/") => render(<MemoryRouter initialEntries={[path]}><Page /></MemoryRouter>);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -90,4 +93,21 @@ test("account keeps delete behind a typed confirmation", async () => {
   await userEvent.type(screen.getByLabelText("Your password"), "secret12");
   await userEvent.type(screen.getByLabelText("Type DELETE to confirm"), "DELETE");
   expect(del).toBeEnabled();
+});
+
+test("billing refreshes the plan everywhere once PayPal confirms the upgrade", async () => {
+  api.confirmSubscription.mockResolvedValue({});
+  show(Billing, "/billing?subscription_id=I-123");
+  await screen.findByText(/subscription is confirmed/);
+  expect(api.confirmSubscription).toHaveBeenCalledWith("I-123");
+  expect(resetPlanCache).toHaveBeenCalled();
+});
+
+test("billing refreshes the plan everywhere after cancelling", async () => {
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  api.cancelSubscription.mockResolvedValue({ currentPeriodEnd: "2027-01-17" });
+  show(Billing);
+  await userEvent.click(await screen.findByRole("button", { name: "Cancel my subscription" }));
+  await screen.findByText(/subscription is cancelled/);
+  expect(resetPlanCache).toHaveBeenCalled();
 });

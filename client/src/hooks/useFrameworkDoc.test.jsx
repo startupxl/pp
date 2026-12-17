@@ -82,6 +82,23 @@ describe("useFrameworkDoc", () => {
     expect(result.current.saveState).toBe("saved");
   });
 
+  test("switching documents sends the first one's edit to the first one, and a failure never spills onto the second", async () => {
+    api.getDocument.mockImplementation(async (id) =>
+      id === "8" ? { id: "8", title: "Other", type: "burn_rate", data: { cashBalance: 5 } } : structuredClone(stored)
+    );
+    const hook = await loaded();
+    api.updateDocument.mockRejectedValueOnce(new Error("offline"));
+    act(() => hook.result.current.update((d) => ({ ...d, cashBalance: 42 })));
+    hook.rerender({ id: "8" });
+    await waitFor(() => expect(hook.result.current.data?.cashBalance).toBe(5));
+    expect(api.updateDocument).toHaveBeenCalledTimes(1);
+    expect(api.updateDocument.mock.calls[0][0]).toBe("7");
+    expect(hook.result.current.saveState).toBe("saved");
+    await act(async () => { await hook.result.current.retry(); });
+    expect(api.updateDocument.mock.calls.filter(([id]) => id === "8")).toHaveLength(0);
+    expect(hook.result.current.doc.id).toBe("8");
+  });
+
   test("flushes a pending save on unmount", async () => {
     const { result, unmount } = await loaded();
     vi.useFakeTimers();
