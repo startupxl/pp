@@ -13,3 +13,6 @@ dist_stale_*/
 
 # Local dev data store (the live app uses MySQL). Never commit: a deploy would overwrite live data.
 /server/data/db.json
+
+# Design mockups (brainstorming companion)
+.superpowers/
