@@ -46,7 +46,7 @@ export default function CompetitiveBenchmarking() {
         <section aria-labelledby="cb-scores" className={`${card} min-w-0 p-4`}>
           <h2 id="cb-scores" className="mb-1 text-[15px] font-semibold text-ink">Scores, 1 to 5</h2>
           <p className="mb-3 text-[13px] text-ink-3">Score each area as buyers would. The top score in each row is highlighted.</p>
-          <div className="-mx-4 overflow-x-auto px-4">
+          <div className="relative -mx-4 overflow-x-auto px-4">
             <table className="w-full min-w-[480px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-line text-left text-xs text-ink-3">

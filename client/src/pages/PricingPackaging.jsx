@@ -94,7 +94,7 @@ export default function PricingPackaging() {
         {featureList.length > 0 && (
           <section aria-labelledby="pp-feat" className={`${card} min-w-0 p-4`}>
             <h2 id="pp-feat" className="mb-3 text-[15px] font-semibold text-ink">Features against competitors</h2>
-            <div className="-mx-4 overflow-x-auto px-4">
+            <div className="relative -mx-4 overflow-x-auto px-4">
               <table className="w-full min-w-[420px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-line text-left text-xs text-ink-3">

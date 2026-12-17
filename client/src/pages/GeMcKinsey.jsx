@@ -66,7 +66,7 @@ export default function GeMcKinsey() {
             <h2 id="ge-units" className="mb-3 text-[15px] font-semibold text-ink">Business units</h2>
             {list.length === 0 && <EmptyHint example="“Smart ovens, $4.2M a year”" className="mb-3">Add each product line or business unit you want to compare.</EmptyHint>}
             {list.length > 0 && (
-              <div className="-mx-4 overflow-x-auto px-4">
+              <div className="relative -mx-4 overflow-x-auto px-4">
                 <table className="w-full min-w-[560px] border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-xs text-ink-3">

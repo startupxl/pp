@@ -88,7 +88,7 @@ export default function RiskAssessment() {
             <h2 id="ra-register" className="mb-3 text-[15px] font-semibold text-ink">Risk register <span className="text-[13px] font-normal text-ink-3">highest first</span></h2>
             {list.length === 0 && <EmptyHint example="“Partner bank delays approval by 6 weeks”" className="mb-3">Add an event that could happen and would hurt the plan.</EmptyHint>}
             {list.length > 0 && (
-              <div className="-mx-4 overflow-x-auto px-4">
+              <div className="relative -mx-4 overflow-x-auto px-4">
                 <table className="w-full min-w-[760px] border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-line text-left text-xs text-ink-3">

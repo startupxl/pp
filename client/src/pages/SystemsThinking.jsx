@@ -74,7 +74,7 @@ export default function SystemsThinking() {
         </section>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <section id="st-connect" aria-labelledby="st-connect-h" className={`${card} p-4`}>
+          <section id="st-connect" aria-labelledby="st-connect-h" className={`${card} min-w-0 p-4`}>
             <h2 id="st-connect-h" className="mb-3 text-[15px] font-semibold text-ink">Connections</h2>
             <form aria-label="Add a connection" onSubmit={connect} className="mb-3 flex flex-wrap items-center gap-2">
               <select aria-label="From" value={link.from} onChange={(e) => setLink((l) => ({ ...l, from: e.target.value }))} className={`${field} flex-[1_1_120px]`}>
@@ -106,7 +106,7 @@ export default function SystemsThinking() {
             </ul>
           </section>
 
-          <section id="st-leverage" aria-labelledby="st-lev-h" className={`${card} p-4`}>
+          <section id="st-leverage" aria-labelledby="st-lev-h" className={`${card} min-w-0 p-4`}>
             <div className="mb-3 flex flex-wrap items-center gap-2">
               <h2 id="st-lev-h" className="flex-1 text-[15px] font-semibold text-ink">Where to intervene</h2>
               <button type="button" disabled={!edges.length} onClick={() => set({ leveragePoints: [suggestLeveragePoint(a), ...points] })} className={`${btn} disabled:opacity-50`}>

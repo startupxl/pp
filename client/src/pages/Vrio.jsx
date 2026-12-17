@@ -72,7 +72,7 @@ export default function Vrio() {
             </EmptyHint>
           )}
           {resources.length > 0 && (
-            <div className="-mx-4 overflow-x-auto px-4">
+            <div className="relative -mx-4 overflow-x-auto px-4">
               <table className="w-full min-w-[720px] border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-line text-left text-xs text-ink-3">
