@@ -1,368 +1,146 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, ChoiceCell, EmptyHint } from "../components/blocks";
+import { btnPrimary, card } from "../components/ui";
+import { ROLES, analyzeRaci, removePerson } from "./raci/model";
 
-const ROLE_LETTERS = ["R", "A", "C", "I", ""];
-const ROLE_DEFS = [
-  { key: "R", label: "Responsible", desc: "Person who performs the work.", classes: "bg-primary" },
-  { key: "A", label: "Accountable", desc: "Owner of the final result.", classes: "bg-secondary" },
-  { key: "C", label: "Consulted", desc: "Active two-way communication.", classes: "bg-outline" },
-  { key: "I", label: "Informed", desc: "Kept up to date on progress.", classes: "bg-outline-variant/60" },
+const COACH_ACTIONS = [{ type: "add_task", label: "Add this task", payload: '{"name": "the task"}' }];
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const arr = (v) => (Array.isArray(v) ? v : []);
+const LEGEND = [
+  ["R", "Responsible", "does the work"],
+  ["A", "Accountable", "owns the result. One per task."],
+  ["C", "Consulted", "asked before"],
+  ["I", "Informed", "told after"],
 ];
-const CELL_TEXT_CLASSES = {
-  R: "text-primary font-bold",
-  A: "text-secondary font-bold",
-  C: "text-on-surface-variant font-semibold",
-  I: "text-on-surface-variant",
-  "": "text-outline-variant",
-};
-
-function analyzeRaci(people, tasks) {
-  if (people.length === 0 || tasks.length === 0) {
-    return {
-      hasContent: false,
-      ambiguityScore: 0,
-      bottleneckMessage: "Add people and tasks to run a balance check.",
-      loadByPerson: [],
-    };
-  }
-  const total = tasks.length;
-  let ambiguous = 0;
-  const accountableCount = {};
-  const activeCount = {};
-  people.forEach((p) => {
-    accountableCount[p.id] = 0;
-    activeCount[p.id] = 0;
-  });
-
-  tasks.forEach((t) => {
-    const values = Object.values(t.assignments || {});
-    const aCount = values.filter((v) => v === "A").length;
-    if (aCount !== 1) ambiguous += 1;
-    people.forEach((p) => {
-      const v = (t.assignments || {})[p.id];
-      if (v === "A") accountableCount[p.id] += 1;
-      if (v === "R" || v === "A") activeCount[p.id] += 1;
-    });
-  });
-
-  const ambiguityScore = Math.round((ambiguous / total) * 100);
-  const loadByPerson = people.map((p) => ({
-    ...p,
-    accountablePct: Math.round((accountableCount[p.id] / total) * 100),
-    loadPct: Math.round((activeCount[p.id] / total) * 100),
-  }));
-  const bottleneck = [...loadByPerson].sort((a, b) => b.accountablePct - a.accountablePct)[0];
-
-  const bottleneckMessage =
-    bottleneck && bottleneck.accountablePct >= 50
-      ? `${bottleneck.name} is Accountable for ${bottleneck.accountablePct}% of tasks. Consider delegating some ownership.`
-      : "No single owner is overloaded — accountability looks well distributed.";
-
-  return { hasContent: true, ambiguityScore, bottleneckMessage, loadByPerson };
-}
 
 export default function Raci() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newPerson, setNewPerson] = useState({ name: "", role: "" });
-  const [newTask, setNewTask] = useState("");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const [person, setPerson] = useState({ name: "", role: "" });
+  const [taskName, setTaskName] = useState("");
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="raci" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const people = arr(data.people);
+  const tasks = arr(data.tasks);
+  const a = analyzeRaci(people, tasks);
+  const addTask = (name) => update((d) => ({ ...d, tasks: [...arr(d.tasks), { id: `t${Date.now()}`, name, assignments: {} }] }));
+  const setRole = (ti, pid, value) =>
+    update((d) => ({ ...d, tasks: arr(d.tasks).map((t, j) => (j === ti ? { ...t, assignments: { ...(t.assignments || {}), [pid]: value } } : t)) }));
 
-  function updateData(patch) {
-    const nextData = { ...doc.data, ...patch };
-    setDoc((d) => ({ ...d, data: nextData }));
-    scheduleSave({ data: nextData });
+  function onAddPerson(e) {
+    e.preventDefault();
+    if (!person.name.trim()) return;
+    update((d) => ({ ...d, people: [...arr(d.people), { id: `p${Date.now()}`, name: person.name.trim(), role: person.role.trim() }] }));
+    setPerson({ name: "", role: "" });
   }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
+  function onAddTask(e) {
+    e.preventDefault();
+    if (!taskName.trim()) return;
+    addTask(taskName.trim());
+    setTaskName("");
   }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading RACI matrix…</div>
-      </Layout>
-    );
+  function applySuggestion(s) {
+    const name = String(s.action?.payload?.name || "").trim();
+    if (s.action?.type !== "add_task" || !name) return false;
+    addTask(name);
+    return true;
   }
-
-  const people = doc.data?.people || [];
-  const tasks = doc.data?.tasks || [];
-
-  function addPerson() {
-    if (!newPerson.name.trim()) return;
-    updateData({
-      people: [...people, { id: `p${Date.now()}`, name: newPerson.name.trim(), role: newPerson.role.trim() }],
-    });
-    setNewPerson({ name: "", role: "" });
-  }
-  function removePerson(pid) {
-    updateData({
-      people: people.filter((p) => p.id !== pid),
-      tasks: tasks.map((t) => {
-        const { [pid]: _drop, ...rest } = t.assignments || {};
-        return { ...t, assignments: rest };
-      }),
-    });
-  }
-  function addTask() {
-    if (!newTask.trim()) return;
-    updateData({ tasks: [...tasks, { id: `t${Date.now()}`, name: newTask.trim(), assignments: {} }] });
-    setNewTask("");
-  }
-  function removeTask(tid) {
-    updateData({ tasks: tasks.filter((t) => t.id !== tid) });
-  }
-  function setAssignment(tid, pid, value) {
-    updateData({
-      tasks: tasks.map((t) =>
-        t.id === tid ? { ...t, assignments: { ...t.assignments, [pid]: value } } : t
-      ),
-    });
-  }
-  function cycleAssignment(tid, pid) {
-    const current = (tasks.find((t) => t.id === tid)?.assignments || {})[pid] || "";
-    const idx = ROLE_LETTERS.indexOf(current);
-    const next = ROLE_LETTERS[(idx + 1) % ROLE_LETTERS.length];
-    setAssignment(tid, pid, next);
-  }
-
-  const analysis = analyzeRaci(people, tasks);
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              RACI Matrix Workshop
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
+    <FrameworkFrame tool="raci" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard label="Tasks without one clear owner" value={a.hasContent ? `${a.ambiguous} of ${tasks.length}` : "—"} sub={a.bottleneckMessage} />
 
-        <p className="text-on-surface-variant max-w-2xl mb-8">
-          Clarify roles and responsibilities across your cross-functional team to eliminate ambiguity
-          and streamline execution.
-        </p>
-
-        <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-6">
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full border-collapse">
+        <section aria-labelledby="raci-grid" className={`${card} min-w-0 p-4`}>
+          <h2 id="raci-grid" className="text-[15px] font-semibold text-ink">Who does what</h2>
+          <ul aria-label="What the letters mean" className="mt-1 mb-3 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-ink-3">
+            {LEGEND.map(([k, label, desc]) => (
+              <li key={k}><b className="mono text-ink">{k}</b> {label}: {desc}</li>
+            ))}
+          </ul>
+          {people.length === 0 || tasks.length === 0 ? (
+            <EmptyHint example="People: Priya (product), Tom (engineering). Task: choose the vendor">Add the people involved and the tasks, then give each person a role in each task.</EmptyHint>
+          ) : (
+            <div className="relative -mx-4 overflow-x-auto px-4">
+              <table className="w-full min-w-[420px] border-collapse text-sm">
                 <thead>
-                  <tr className="bg-surface-container-low">
-                    <th className="p-4 text-left w-[260px] border-r border-outline-variant/30 sticky left-0 bg-surface-container-low z-10">
-                      <span className="text-xs uppercase text-on-surface-variant tracking-wider">
-                        Tasks &amp; Deliverables
-                      </span>
-                    </th>
-                    {people.map((p) => (
-                      <th key={p.id} className="p-3 min-w-[130px] text-center group">
-                        <div className="flex flex-col items-center gap-1">
-                          <span className="font-semibold text-primary text-sm">{p.name}</span>
-                          <span className="text-[10px] uppercase text-on-surface-variant">{p.role}</span>
-                          <button
-                            onClick={() => removePerson(p.id)}
-                            className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"
-                          >
-                            <Icon name="close" className="text-[12px]" />
-                          </button>
-                        </div>
+                  <tr className="border-b border-line text-left text-xs text-ink-3">
+                    <th scope="col" className="py-2 pr-3 font-medium">Task</th>
+                    {people.map((p, pi) => (
+                      <th key={p.id ?? pi} scope="col" className="px-1 py-2 text-center font-medium">
+                        <span className="block font-semibold text-ink">{p.name}</span>
+                        {p.role && <span className="block font-normal">{p.role}</span>}
                       </th>
                     ))}
-                    <th className="p-3 min-w-[160px]">
-                      <div className="flex gap-1">
-                        <input
-                          value={newPerson.name}
-                          onChange={(e) => setNewPerson((v) => ({ ...v, name: e.target.value }))}
-                          placeholder="Name"
-                          className="w-full text-xs border border-outline-variant rounded px-2 py-1 outline-none focus:border-secondary"
-                        />
-                      </div>
-                      <div className="flex gap-1 mt-1">
-                        <input
-                          value={newPerson.role}
-                          onChange={(e) => setNewPerson((v) => ({ ...v, role: e.target.value }))}
-                          placeholder="Role"
-                          className="w-full text-xs border border-outline-variant rounded px-2 py-1 outline-none focus:border-secondary"
-                        />
-                        <button
-                          onClick={addPerson}
-                          disabled={!newPerson.name.trim()}
-                          className="px-2 bg-primary text-white rounded text-xs disabled:opacity-40"
-                        >
-                          <Icon name="add" className="text-[14px]" />
-                        </button>
-                      </div>
-                    </th>
+                    <th scope="col"><span className="sr-only">Remove</span></th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-outline-variant/20">
-                  {tasks.map((t) => (
-                    <tr key={t.id} className="group hover:bg-surface-container-low/50">
-                      <td className="p-3 border-r border-outline-variant/30 sticky left-0 bg-white group-hover:bg-surface-container-low/50">
-                        <div className="flex items-center justify-between gap-2">
-                          <input
-                            value={t.name}
-                            onChange={(e) =>
-                              updateData({
-                                tasks: tasks.map((x) =>
-                                  x.id === t.id ? { ...x, name: e.target.value } : x
-                                ),
-                              })
-                            }
-                            className="text-sm bg-transparent outline-none flex-1"
-                          />
-                          <button
-                            onClick={() => removeTask(t.id)}
-                            className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"
-                          >
-                            <Icon name="close" className="text-[14px]" />
-                          </button>
-                        </div>
+                <tbody>
+                  {tasks.map((t, ti) => (
+                    <tr key={t.id ?? ti} className="border-b border-line last:border-0">
+                      <th scope="row" className="py-2 pr-3 text-left font-medium text-ink">
+                        <input aria-label={`Task ${ti + 1}`} value={t.name ?? ""} onChange={(e) => update((d) => ({ ...d, tasks: arr(d.tasks).map((x, j) => (j === ti ? { ...x, name: e.target.value } : x)) }))} className="w-full min-w-[140px] rounded-md border border-transparent bg-transparent px-1 py-0.5 hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none" />
+                      </th>
+                      {people.map((p, pi) => (
+                        <td key={p.id ?? pi} className="px-1 py-2 text-center">
+                          <ChoiceCell label={`${p.name}'s role in ${t.name || `task ${ti + 1}`}`} value={(t.assignments || {})[p.id] ?? ""} options={ROLES} onChange={(v) => setRole(ti, p.id, v)} />
+                        </td>
+                      ))}
+                      <td className="py-2 pl-1">
+                        <button type="button" aria-label={`Remove ${t.name || `task ${ti + 1}`}`} onClick={() => update((d) => ({ ...d, tasks: arr(d.tasks).filter((_, j) => j !== ti) }))} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                          <Icon name="close" className="text-[17px]" />
+                        </button>
                       </td>
-                      {people.map((p) => {
-                        const val = (t.assignments || {})[p.id] || "";
-                        return (
-                          <td key={p.id} className="p-2 text-center">
-                            <button
-                              onClick={() => cycleAssignment(t.id, p.id)}
-                              className={`w-full py-1 rounded ${CELL_TEXT_CLASSES[val]} hover:bg-surface-container-low transition-colors`}
-                              title="Click to cycle R / A / C / I"
-                            >
-                              {val || "–"}
-                            </button>
-                          </td>
-                        );
-                      })}
-                      <td />
                     </tr>
                   ))}
-                  {tasks.length === 0 && (
-                    <tr>
-                      <td colSpan={people.length + 2} className="p-8 text-center text-sm text-on-surface-variant">
-                        No tasks yet — add one below.
-                      </td>
-                    </tr>
-                  )}
                 </tbody>
               </table>
             </div>
-            <div className="p-4 border-t border-outline-variant bg-surface-container-low/30 flex gap-2">
-              <input
-                value={newTask}
-                onChange={(e) => setNewTask(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && addTask()}
-                placeholder="New task or deliverable"
-                className="flex-1 text-sm border border-outline-variant rounded-md px-3 py-2 outline-none focus:border-secondary"
-              />
-              <button
-                onClick={addTask}
-                disabled={!newTask.trim()}
-                className="flex items-center gap-2 px-4 py-2 bg-primary text-white rounded-md text-sm disabled:opacity-40"
-              >
-                <Icon name="add_task" className="text-[16px]" />
-                Add Task
-              </button>
-            </div>
-          </div>
+          )}
+          <form aria-label="Add a task" onSubmit={onAddTask} className="mt-3 flex flex-wrap gap-2">
+            <input aria-label="New task" placeholder="A task, e.g. train reception staff" value={taskName} onChange={(e) => setTaskName(e.target.value)} className={`${field} flex-[1_1_220px]`} />
+            <button type="submit" className={btnPrimary}>Add task</button>
+          </form>
+        </section>
 
-          <aside className="flex flex-col gap-6">
-            <div className="bg-white rounded-xl p-6 border border-outline-variant shadow-sm">
-              <h4 className="text-sm font-bold text-primary mb-4 flex items-center gap-2">
-                <Icon name="info" className="text-secondary" />
-                Role Definitions
-              </h4>
-              <ul className="space-y-3">
-                {ROLE_DEFS.map((r) => (
-                  <li key={r.key} className="flex gap-3">
-                    <div className={`w-8 h-8 rounded flex items-center justify-center shrink-0 ${r.classes}`}>
-                      <span className="font-bold text-white text-sm">{r.key}</span>
-                    </div>
-                    <div>
-                      <p className="text-sm font-semibold text-primary">{r.label}</p>
-                      <p className="text-xs text-on-surface-variant">{r.desc}</p>
-                    </div>
+        <section aria-labelledby="raci-people" className={`${card} p-4`}>
+          <h2 id="raci-people" className="mb-2 text-[15px] font-semibold text-ink">People and their load</h2>
+          {people.length > 0 && (
+            <ul className="mb-3 flex flex-col gap-2">
+              {people.map((p, pi) => {
+                const load = a.loadByPerson.find((x) => x.id === p.id);
+                return (
+                  <li key={p.id ?? pi} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[10px] border border-line px-3 py-2">
+                    <span className="min-w-0 flex-[1_1_160px]">
+                      <span className="font-semibold text-ink">{p.name}</span>
+                      {p.role && <span className="text-[13px] text-ink-3">, {p.role}</span>}
+                    </span>
+                    {load && (
+                      <span className="mono text-[13px] text-ink-2">
+                        Owns {load.accountablePct}%, works on {load.loadPct}%
+                      </span>
+                    )}
+                    <button type="button" aria-label={`Remove ${p.name || `person ${pi + 1}`}`} onClick={() => update((d) => removePerson(d, pi))} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+                      <Icon name="close" className="text-[17px]" />
+                    </button>
                   </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="bg-surface-container border border-secondary/20 rounded-xl p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <Icon name="bolt" filled className="text-secondary" />
-                <h4 className="text-xs font-semibold uppercase tracking-wider text-primary">
-                  Balance Check
-                </h4>
-              </div>
-              <div className="p-3 bg-white/60 rounded-lg border border-white mb-3">
-                <p className="text-sm text-on-surface">{analysis.bottleneckMessage}</p>
-              </div>
-              <div className="p-3 bg-white/60 rounded-lg border border-white">
-                <p className="text-xs uppercase text-on-surface-variant mb-1">Ambiguity Score</p>
-                <p className="text-2xl font-bold text-primary">{analysis.ambiguityScore}/100</p>
-                <p className="text-xs text-on-surface-variant mt-1">
-                  % of tasks without exactly one Accountable owner
-                </p>
-              </div>
-            </div>
-
-            <div className="bg-white rounded-xl p-6 border border-outline-variant shadow-sm">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-primary mb-4">
-                Load Distribution
-              </h4>
-              <div className="space-y-3">
-                {analysis.loadByPerson.map((p) => (
-                  <div key={p.id}>
-                    <div className="flex justify-between text-xs mb-1">
-                      <span>{p.name}</span>
-                      <span>{p.loadPct}%</span>
-                    </div>
-                    <div className="h-2 w-full bg-surface-container rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${p.loadPct >= 80 ? "bg-error" : "bg-secondary"}`}
-                        style={{ width: `${p.loadPct}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-                {analysis.loadByPerson.length === 0 && (
-                  <p className="text-sm text-on-surface-variant">Add people to see load distribution.</p>
-                )}
-              </div>
-            </div>
-          </aside>
-        </div>
+                );
+              })}
+            </ul>
+          )}
+          <form aria-label="Add a person" onSubmit={onAddPerson} className="flex flex-wrap gap-2">
+            <input aria-label="Person's name" placeholder="Name" value={person.name} onChange={(e) => setPerson((v) => ({ ...v, name: e.target.value }))} className={`${field} flex-[2_1_160px]`} />
+            <input aria-label="Person's role" placeholder="Role (optional)" value={person.role} onChange={(e) => setPerson((v) => ({ ...v, role: e.target.value }))} className={`${field} flex-[1_1_120px]`} />
+            <button type="submit" className={btnPrimary}>Add person</button>
+          </form>
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
