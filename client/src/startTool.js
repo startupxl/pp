@@ -593,6 +593,13 @@ const TOOL_CONFIG = {
   },
 };
 
+/** tool -> route segment, for linking to saved documents (My work, Recent). */
+export const TOOL_ROUTES = Object.fromEntries(
+  Object.entries(TOOL_CONFIG)
+    .filter(([, c]) => c)
+    .map(([tool, c]) => [tool, c.route])
+);
+
 /**
  * Starts a new session/document for the given framework and navigates to the
  * right workspace. Falls back to the SWOT workshop for frameworks without a
