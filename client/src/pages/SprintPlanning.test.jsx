@@ -51,3 +51,10 @@ test("remove buttons are always visible, not only on hover", async () => {
   await frameReady();
   expect(screen.getByRole("button", { name: "Remove Fix time zones on reminder texts" }).className).not.toMatch(/opacity-0/);
 });
+
+test("moving a task keeps keyboard focus on its move button", async () => {
+  open(full);
+  await frameReady();
+  fireEvent.click(screen.getByRole("button", { name: "Move Waitlist for cancelled slots to the sprint" }));
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move Waitlist for cancelled slots to the backlog" }));
+});

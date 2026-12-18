@@ -21,3 +21,7 @@ test("zero capacity or zero project hours give 0, not NaN", () => {
   expect(analyzeCapacity([{ name: "X", capacityHours: 0, allocatedHours: 10 }]).withPct[0].pct).toBe(0);
   expect(projectPct({ totalHours: 0, allocatedHours: 5 })).toBe(0);
 });
+
+test("a member with no allocated hours shows 0%, not NaN", () => {
+  expect(analyzeCapacity([{ name: "X", capacityHours: 40 }]).withPct[0].pct).toBe(0);
+});

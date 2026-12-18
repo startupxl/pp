@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useFocusLater } from "../hooks/useFocusLater";
 import { AnswerCard, EmptyHint, NumberField } from "../components/blocks";
 import { btnGhost, btnPrimary, btnSm, card } from "../components/ui";
 import { moveTask, sprintStats } from "./sprintPlanning/model";
@@ -54,6 +55,7 @@ export default function SprintPlanning() {
   const { id } = useParams();
   const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [draft, setDraft] = useState(blank);
+  const focusLater = useFocusLater();
 
   if (loading || notFound || !data) return <FramePlaceholder tool="sprint_planning" loading={loading} />;
 
@@ -114,7 +116,7 @@ export default function SprintPlanning() {
               ) : (
                 <ul aria-label={label} className="flex flex-col gap-2">
                   {lists[key].map((t, i) => (
-                    <TaskCard key={t.id ?? i} task={t} from={key} onMove={() => update((d) => moveTask(d, key, i))} onRemove={() => update((d) => ({ ...d, [key]: arr(d[key]).filter((_, j) => j !== i) }))} />
+                    <TaskCard key={t.id ?? i} task={t} from={key} onMove={() => (focusLater(`Move ${t.title || t.key || "this task"} to the ${key}`), update((d) => moveTask(d, key, i)))} onRemove={() => update((d) => ({ ...d, [key]: arr(d[key]).filter((_, j) => j !== i) }))} />
                   ))}
                 </ul>
               )}

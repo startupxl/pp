@@ -4,8 +4,9 @@ export const PX_PER_DAY = 24;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function toDate(str, today = new Date()) {
+  // A year before 1900 is a half-typed year (the date input reports 0002, 0020, 0202 as you type).
   const d = new Date(`${str}T00:00:00`);
-  return Number.isNaN(d.getTime()) ? new Date(today) : d;
+  return Number.isNaN(d.getTime()) || d.getFullYear() < 1900 ? new Date(today) : d;
 }
 
 export function diffDays(a, b) {
@@ -14,7 +15,7 @@ export function diffDays(a, b) {
 
 const endOf = (t, today) => {
   const e = toDate(t.start, today);
-  e.setDate(e.getDate() + Number(t.duration || 0));
+  e.setDate(e.getDate() + (Number(t.duration) || 0));
   return e;
 };
 
@@ -30,7 +31,7 @@ export function computeTimeline(input, today = new Date()) {
     ...t,
     index,
     left: diffDays(rangeStart, toDate(t.start, today)) * PX_PER_DAY,
-    width: Math.max(t.milestone ? 0 : 8, Number(t.duration || 0) * PX_PER_DAY),
+    width: Math.max(t.milestone ? 0 : 8, (Number(t.duration) || 0) * PX_PER_DAY),
   }));
   return { tasks: positioned, rangeStart, totalDays };
 }

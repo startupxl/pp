@@ -48,3 +48,9 @@ test("confidence is chosen as a percentage and stored as a fraction", async () =
   const { lastSavedData } = await import("../test/pageKit");
   expect(lastSavedData().keyResults[0].confidence).toBe(0.6);
 });
+
+test("a confidence that isn't a number shows no NaN", async () => {
+  open({ ...full, keyResults: full.keyResults.map((k, i) => (i === 0 ? { ...k, confidence: "high" } : k)) });
+  await frameReady();
+  expect(document.body.textContent).not.toMatch(/NaN/);
+});

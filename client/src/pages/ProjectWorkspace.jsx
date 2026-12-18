@@ -15,6 +15,21 @@ const arr = (v) => (Array.isArray(v) ? v : []);
 const ROW = 40;
 const blank = { name: "", start: "", duration: 5, milestone: false };
 
+// Saves when you leave the field, so a half-typed year is never stored.
+function DateField({ label, value, onCommit, className }) {
+  return (
+    <input
+      key={value}
+      aria-label={label}
+      type="date"
+      defaultValue={value}
+      onBlur={(e) => e.target.value !== value && onCommit(e.target.value)}
+      onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+      className={className}
+    />
+  );
+}
+
 function Gantt({ timeline, today }) {
   const width = Math.max(600, timeline.totalDays * PX_PER_DAY);
   const todayOffset = diffDays(timeline.rangeStart, today);
@@ -112,7 +127,7 @@ export default function ProjectWorkspace() {
                 return (
                   <li key={t.id ?? i} className="flex flex-wrap items-center gap-2 rounded-[10px] border border-line px-2.5 py-2">
                     <input aria-label={`Task ${i + 1}`} value={t.name ?? ""} onChange={(e) => setAt(i, { name: e.target.value })} className={`${cell} flex-[2_1_180px] font-semibold`} />
-                    <input aria-label={`Start date, ${name}`} type="date" value={t.start ?? ""} onChange={(e) => setAt(i, { start: e.target.value })} className={`${cell} w-[150px]`} />
+                    <DateField label={`Start date, ${name}`} value={t.start ?? ""} onCommit={(v) => setAt(i, { start: v })} className={`${cell} w-[150px]`} />
                     {!t.milestone && <NumberField label={`Duration in days, ${name}`} value={t.duration} min={0} suffix="d" onChange={(v) => setAt(i, { duration: v })} className="w-[84px]" />}
                     <label className="flex items-center gap-1.5 text-xs text-ink-2">
                       <input type="checkbox" aria-label={`Milestone, ${name}`} checked={!!t.milestone} onChange={(e) => setAt(i, { milestone: e.target.checked, ...(e.target.checked ? { duration: 0 } : {}) })} className="accent-[var(--color-accent)]" />

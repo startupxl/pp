@@ -1,15 +1,21 @@
+import { useRef } from "react";
 import Icon from "../Icon";
 
 /** A 1–5 rating as a radio group: click a star, or use the arrow keys. */
 export default function RatingField({ label, value, onChange, max = 5, className = "" }) {
   const current = Math.round(Number(value) || 0);
+  const refs = useRef([]);
+  const go = (n) => {
+    onChange(n);
+    refs.current[n - 1]?.focus();
+  };
   const move = (e, n) => {
     if (e.key === "ArrowRight" || e.key === "ArrowUp") {
       e.preventDefault();
-      onChange(Math.min(max, n + 1));
+      go(Math.min(max, n + 1));
     } else if (e.key === "ArrowLeft" || e.key === "ArrowDown") {
       e.preventDefault();
-      onChange(Math.max(1, n - 1));
+      go(Math.max(1, n - 1));
     }
   };
   return (
@@ -20,6 +26,7 @@ export default function RatingField({ label, value, onChange, max = 5, className
         return (
           <button
             key={n}
+            ref={(el) => (refs.current[n - 1] = el)}
             type="button"
             role="radio"
             aria-checked={checked}

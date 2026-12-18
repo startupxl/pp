@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useFocusLater } from "../hooks/useFocusLater";
 import { AnswerCard, EmptyHint } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { ORDER, QUADRANTS, analyzeEisenhower, sampleTasks } from "./eisenhowerMatrix/model";
@@ -13,17 +14,17 @@ const DOT = { do: "bg-flag", schedule: "bg-accent", delegate: "bg-glow-1", delet
 const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 const defaults = (stored) => ({ ...stored, tasks: Array.isArray(stored.tasks) ? stored.tasks : sampleTasks() });
 
-function TaskRow({ task, onChange, onRemove }) {
+function TaskRow({ task, onChange, onRemove, onMoved }) {
   const name = task.text || "Untitled task";
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border border-line px-2.5 py-2">
-      <span className="min-w-0 flex-[1_1_180px] text-sm text-ink">{name}</span>
+      <input aria-label={`Task ${task.index + 1}`} value={task.text ?? ""} placeholder="Untitled task" onChange={(e) => onChange({ text: e.target.value })} className="min-w-0 flex-[1_1_180px] rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-ink hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none" />
       <label className="flex items-center gap-1.5 text-xs text-ink-2">
-        <input type="checkbox" aria-label={`Urgent, ${name}`} checked={!!task.urgent} onChange={(e) => onChange({ urgent: e.target.checked })} className="accent-[var(--color-accent)]" />
+        <input type="checkbox" aria-label={`Urgent, ${name}`} checked={!!task.urgent} onChange={(e) => (onMoved(`Urgent, ${name}`), onChange({ urgent: e.target.checked }))} className="accent-[var(--color-accent)]" />
         Urgent
       </label>
       <label className="flex items-center gap-1.5 text-xs text-ink-2">
-        <input type="checkbox" aria-label={`Important, ${name}`} checked={!!task.important} onChange={(e) => onChange({ important: e.target.checked })} className="accent-[var(--color-accent)]" />
+        <input type="checkbox" aria-label={`Important, ${name}`} checked={!!task.important} onChange={(e) => (onMoved(`Important, ${name}`), onChange({ important: e.target.checked }))} className="accent-[var(--color-accent)]" />
         Important
       </label>
       <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
@@ -37,6 +38,7 @@ export default function EisenhowerMatrix() {
   const { id } = useParams();
   const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [draft, setDraft] = useState({ text: "", urgent: false, important: false });
+  const focusLater = useFocusLater();
 
   if (loading || notFound || !data) return <FramePlaceholder tool="eisenhower_matrix" loading={loading} />;
 
@@ -87,7 +89,7 @@ export default function EisenhowerMatrix() {
                 {items.length > 0 ? (
                   <ul aria-label={QUADRANTS[q].label} className="mt-2 flex flex-col gap-2">
                     {items.map((t) => (
-                      <TaskRow key={t.index} task={t} onChange={(patch) => setAt(t.index, patch)} onRemove={() => removeAt(t.index)} />
+                      <TaskRow key={t.index} task={t} onMoved={focusLater} onChange={(patch) => setAt(t.index, patch)} onRemove={() => removeAt(t.index)} />
                     ))}
                   </ul>
                 ) : (

@@ -28,14 +28,14 @@ test("leads with what to do first and sorts tasks into the four boxes", async ()
   open(full);
   await frameReady();
   expect(screen.getByRole("region", { name: "Needs you now" })).toHaveTextContent("2 tasks");
-  expect(within(screen.getByRole("list", { name: "Schedule" })).getByText("Draft next quarter's staffing plan")).toBeInTheDocument();
-  expect(within(screen.getByRole("list", { name: "Drop" })).getByText("Tidy the shared drive")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Schedule" })).getByDisplayValue("Draft next quarter's staffing plan")).toBeInTheDocument();
+  expect(within(screen.getByRole("list", { name: "Drop" })).getByDisplayValue("Tidy the shared drive")).toBeInTheDocument();
 });
 
 test("an empty document shows the samples and saves nothing", async () => {
   open({});
   await frameReady();
-  expect(screen.getByText("Respond to investor diligence request")).toBeInTheDocument();
+  expect(screen.getByDisplayValue("Respond to investor diligence request")).toBeInTheDocument();
   await expectNoSaveOnOpen();
 });
 
@@ -43,4 +43,20 @@ test("has no AI panel of its own", async () => {
   open(full);
   await frameReady();
   expect(screen.queryByText(/AI Assist/i)).toBeNull();
+});
+
+test("ticking Urgent keeps keyboard focus on that task's checkbox after it moves", async () => {
+  open(full);
+  await frameReady();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Urgent, Draft next quarter's staffing plan" }));
+  expect(document.activeElement).toBe(screen.getByRole("checkbox", { name: "Urgent, Draft next quarter's staffing plan" }));
+});
+
+test("a task's text can be edited in place", async () => {
+  open(full);
+  await frameReady();
+  fireEvent.change(screen.getByRole("textbox", { name: "Task 2" }), { target: { value: "Reply to the CQC letter" } });
+  await new Promise((r) => setTimeout(r, 650));
+  const { lastSavedData } = await import("../test/pageKit");
+  expect(lastSavedData().tasks[1]).toEqual({ ...full.tasks[1], text: "Reply to the CQC letter" });
 });

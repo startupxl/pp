@@ -5,7 +5,7 @@ vi.mock("../api", async () => ({ api: (await import("../test/pageKit")).mockApi 
 vi.mock("../hooks/usePlan", async () => ({ usePlan: (await import("../test/pageKit")).mockUsePlan }));
 vi.mock("../AuthContext", async () => ({ useAuth: (await import("../test/pageKit")).mockUseAuth }));
 
-import { standardPageTests, renderFrameworkPage, frameReady } from "../test/pageKit";
+import { standardPageTests, renderFrameworkPage, frameReady, lastSavedData, mockApi } from "../test/pageKit";
 import { full } from "../fixtures/project_workspace";
 import ProjectWorkspace from "./ProjectWorkspace";
 
@@ -36,4 +36,17 @@ test("a task with no start date shows no NaN or Invalid Date", async () => {
   open({ tasks: [{ id: "x", name: "Unscheduled", start: "", duration: 3, progress: 0, milestone: false }] });
   await frameReady();
   expect(document.body.textContent).not.toMatch(/NaN|Invalid Date/);
+});
+
+test("a start date saves when you leave the field, not while the year is half typed", async () => {
+  open(full);
+  await frameReady();
+  const f = screen.getByLabelText("Start date, Sign the lease");
+  fireEvent.change(f, { target: { value: "0002-03-02" } });
+  await new Promise((r) => setTimeout(r, 650));
+  expect(mockApi.updateDocument).not.toHaveBeenCalled();
+  fireEvent.change(f, { target: { value: "2026-03-04" } });
+  fireEvent.blur(f);
+  await new Promise((r) => setTimeout(r, 650));
+  expect(lastSavedData().tasks[0].start).toBe("2026-03-04");
 });

@@ -16,7 +16,7 @@ const newKr = (title = "", owner = "") => ({ id: `kr${Date.now()}`, title, owner
 
 function KeyResultRow({ kr, index, onChange, onRemove }) {
   const name = kr.title || `Key result ${index + 1}`;
-  const conf = kr.confidence;
+  const conf = Number.isFinite(Number(kr.confidence)) && kr.confidence !== "" && kr.confidence !== null ? kr.confidence : undefined;
   const options = conf !== undefined && conf !== null && conf !== "" && !CONFIDENCE.includes(Number(conf)) ? [...CONFIDENCE, Number(conf)].sort((a, b) => a - b) : CONFIDENCE;
   return (
     <li className={`${card} flex flex-col gap-3 p-4`}>

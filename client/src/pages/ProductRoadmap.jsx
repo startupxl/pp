@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useFocusLater } from "../hooks/useFocusLater";
 import { AnswerCard, ProgressField } from "../components/blocks";
 import { btnSm, btnGhost, card } from "../components/ui";
 import { DEFAULT_QUARTERS, analyzeRoadmap, moveMilestone } from "./productRoadmap/model";
@@ -50,6 +51,7 @@ function Milestone({ m, prev, next, onChange, onMove, onRemove }) {
 export default function ProductRoadmap() {
   const { id } = useParams();
   const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const focusLater = useFocusLater();
   const [drafts, setDrafts] = useState({});
 
   if (loading || notFound || !data) return <FramePlaceholder tool="product_roadmap" loading={loading} />;
@@ -113,7 +115,7 @@ export default function ProductRoadmap() {
                         prev={qi > 0 ? quarters[qi - 1].label || `Quarter ${qi}` : null}
                         next={qi < quarters.length - 1 ? quarters[qi + 1].label || `Quarter ${qi + 2}` : null}
                         onChange={(patch) => setMs(qi, (list) => list.map((x, j) => (j === mi ? { ...x, ...patch } : x)))}
-                        onMove={(dir) => setQuarters((list) => moveMilestone(list, qi, mi, dir))}
+                        onMove={(dir) => (focusLater((l) => l.startsWith(`Move ${m.title || "Untitled milestone"} to `)), setQuarters((list) => moveMilestone(list, qi, mi, dir)))}
                         onRemove={() => setMs(qi, (list) => list.filter((_, j) => j !== mi))}
                       />
                     ))}

@@ -12,7 +12,7 @@ export function analyzeCapacity(input) {
   const withPct = members.map((m, index) => ({
     ...m,
     index,
-    pct: m.capacityHours > 0 ? Math.round((Number(m.allocatedHours) / Number(m.capacityHours)) * 100) : 0,
+    pct: Number(m.capacityHours) > 0 ? Math.round(((Number(m.allocatedHours) || 0) / Number(m.capacityHours)) * 100) : 0,
   }));
   const avgUtilization = Math.round(withPct.reduce((s, m) => s + m.pct, 0) / withPct.length);
   const overAllocated = withPct.filter((m) => m.pct > 100).sort((a, b) => b.pct - a.pct);

@@ -56,3 +56,10 @@ test("an empty document shows four quarters and saves nothing", async () => {
   expect(screen.getByRole("region", { name: "Q4: Intelligence" })).toBeInTheDocument();
   await expectNoSaveOnOpen();
 });
+
+test("moving a milestone keeps keyboard focus on one of its move buttons", async () => {
+  open(full);
+  await frameReady();
+  fireEvent.click(screen.getByRole("button", { name: "Move Stop double bookings to Q2: Scaling" }));
+  expect(document.activeElement?.getAttribute("aria-label")).toMatch(/^Move Stop double bookings to /);
+});

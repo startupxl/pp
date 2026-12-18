@@ -129,3 +129,19 @@ test("ChoiceCell shows the short code and reports the value", async () => {
   rerender(<ChoiceCell label="Ana's role in Launch" value="" options={options} onChange={onChange} />);
   expect(screen.getByText("—", { selector: "[aria-hidden]" })).toBeInTheDocument();
 });
+
+test("RatingField arrow keys move focus to the newly checked star", async () => {
+  const { RatingField } = await import("./index");
+  const { useState } = await import("react");
+  function Host() {
+    const [v, setV] = useState(3);
+    return <RatingField label="Rating, Culture" value={v} onChange={setV} />;
+  }
+  render(<Host />);
+  const three = screen.getByRole("radio", { name: "3 of 5" });
+  three.focus();
+  fireEvent.keyDown(three, { key: "ArrowRight" });
+  const four = screen.getByRole("radio", { name: "4 of 5" });
+  expect(four).toHaveAttribute("aria-checked", "true");
+  expect(document.activeElement).toBe(four);
+});
