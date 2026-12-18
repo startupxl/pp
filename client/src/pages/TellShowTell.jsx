@@ -1,305 +1,295 @@
-import { useEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
-import Icon from "../components/Icon";
-import { api } from "../api";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
+import { AnswerCard, LineField } from "../components/blocks";
+import { card } from "../components/ui";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { appendText } from "../lib/text";
+import { analyzeTST, withDefaults } from "./tellShowTell/model";
 
-function defaultData() {
-  return {
-    hook: "",
-    agendaPoints: ["", ""],
-    evidenceNotes: "",
-    checklist: [
-      { label: "Clear Objective", hint: "The end goal is explicitly stated.", done: false },
-      { label: "Social Proof Attached", hint: "Testimonials or case studies added.", done: false },
-      { label: "Interactive Demo Live", hint: "The 'Show' phase is ready for pilot.", done: false },
-    ],
-    takeaways: ["", "", ""],
-    cta: "",
-  };
+const COACH_ACTIONS = [
+  {
+    type: "add_takeaway",
+    label: "Add as a takeaway",
+    payload: '{"text": "the takeaway"}',
+  },
+  {
+    type: "add_evidence",
+    label: "Add to evidence",
+    payload: '{"text": "the proof, demo or visual"}',
+  },
+];
+
+const SECTION_IDS = { tell: "tst-tell", show: "tst-show", again: "tst-again" };
+const area =
+  "min-h-[4.5rem] w-full resize-y [field-sizing:content] rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+
+function Phase({ id, n, title, hint, children }) {
+  return (
+    <section
+      id={id}
+      aria-labelledby={`${id}-h`}
+      className={`${card} flex scroll-mt-4 flex-col gap-3 p-4`}
+    >
+      <div className="flex items-start gap-3">
+        <span
+          aria-hidden="true"
+          className="grid h-8 w-8 shrink-0 place-items-center rounded-[10px] bg-accent-tint text-sm font-extrabold text-accent"
+        >
+          {n}
+        </span>
+        <div className="min-w-0">
+          <h2 id={`${id}-h`} className="text-[15px] font-bold text-ink">
+            {title}
+          </h2>
+          <p className="text-[13px] text-ink-3">{hint}</p>
+        </div>
+      </div>
+      {children}
+    </section>
+  );
 }
 
-// Deterministic heuristic — no external LLM call.
-function analyzeTST(data) {
-  const hookFilled = data.hook.trim().length > 0;
-  const agendaFilled = data.agendaPoints.filter((p) => p.trim()).length;
-  const evidenceFilled = data.evidenceNotes.trim().length > 0;
-  const takeawaysFilled = data.takeaways.filter((t) => t.trim()).length;
-  const ctaFilled = data.cta.trim().length > 0;
-  const checklistDone = data.checklist.filter((c) => c.done).length;
+function TextArea({ label, value, onChange, rows = 3, placeholder }) {
+  const id = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-sm font-semibold text-ink">
+        {label}
+      </label>
+      <textarea
+        id={id}
+        rows={rows}
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className={area}
+      />
+    </div>
+  );
+}
 
-  const introScore = (hookFilled ? 12 : 0) + agendaFilled * 6;
-  const bodyScore = (evidenceFilled ? 15 : 0) + (checklistDone / data.checklist.length) * 25;
-  const outroScore = takeawaysFilled * 6 + (ctaFilled ? 15 : 0);
-
-  const readiness = Math.max(0, Math.min(100, Math.round(introScore + bodyScore + outroScore)));
-
-  const missing = [];
-  if (!hookFilled) missing.push("a one-sentence hook");
-  if (agendaFilled < 2) missing.push("both agenda points");
-  if (!evidenceFilled) missing.push("supporting evidence");
-  if (checklistDone < data.checklist.length) missing.push(`${data.checklist.length - checklistDone} verification item(s)`);
-  if (takeawaysFilled < 3) missing.push(`${3 - takeawaysFilled} key takeaway(s)`);
-  if (!ctaFilled) missing.push("a call to action");
-
-  let phase = "Intro";
-  if (readiness >= 70) phase = "Ready to deliver";
-  else if (evidenceFilled || checklistDone > 0) phase = "Body";
-  else if (hookFilled) phase = "Body";
-  if (takeawaysFilled > 0 || ctaFilled) phase = readiness >= 70 ? "Ready to deliver" : "Outro";
-
-  return { readiness, missing, phase, checklistDone };
+function Lines({ heading, label, items, onChange, placeholder }) {
+  const hid = useId();
+  return (
+    <div className="flex flex-col gap-1">
+      <p id={hid} className="text-sm font-semibold text-ink">
+        {heading}
+      </p>
+      <ol aria-labelledby={hid} className="flex flex-col gap-2">
+        {items.map((v, i) => (
+          <li key={i} className="flex items-center gap-2">
+            <span className="mono w-5 shrink-0 text-right text-[13px] text-ink-3">
+              {i + 1}
+            </span>
+            <LineField
+              label={`${label} ${i + 1}`}
+              value={String(v ?? "")}
+              placeholder={placeholder}
+              onChange={(text) => onChange(i, text)}
+              className="flex-1"
+            />
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
 }
 
 export default function TellShowTell() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } =
+    useFrameworkDoc({ id, defaults: withDefaults });
+  const [picked, setPicked] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      const merged = { ...defaultData(), ...(d.data || {}) };
-      if (!Array.isArray(merged.agendaPoints) || merged.agendaPoints.length < 2) merged.agendaPoints = ["", ""];
-      if (!Array.isArray(merged.checklist) || merged.checklist.length === 0) merged.checklist = defaultData().checklist;
-      if (!Array.isArray(merged.takeaways) || merged.takeaways.length === 0) merged.takeaways = ["", "", ""];
-      setDoc({ ...d, data: merged });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data)
+    return <FramePlaceholder tool="tell_show_tell" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeTST(data);
+  const checklist = data.checklist;
+  const steps = [
+    { key: "tell", label: "Tell", done: a.hookFilled && a.agendaFilled >= 2 },
+    {
+      key: "show",
+      label: "Show",
+      done: a.evidenceFilled && a.checklistDone === checklist.length,
+    },
+    {
+      key: "again",
+      label: "Tell again",
+      done: a.takeawaysFilled >= 3 && a.ctaFilled,
+    },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || "tell";
+
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setItem = (key) => (i, text) =>
+    update((d) => ({
+      ...d,
+      [key]: d[key].map((x, j) => (j === i ? text : x)),
+    }));
+
+  function applySuggestion(s) {
+    const text = String(s.action?.payload?.text || "").trim();
+    if (!text) return false;
+    if (s.action?.type === "add_takeaway") {
+      update((d) => {
+        const at = d.takeaways.findIndex((t) => !String(t ?? "").trim());
+        return {
+          ...d,
+          takeaways:
+            at === -1
+              ? [...d.takeaways, text]
+              : d.takeaways.map((t, j) => (j === at ? text : t)),
+        };
+      });
+      return true;
+    }
+    if (s.action?.type === "add_evidence") {
+      update((d) => ({
+        ...d,
+        evidenceNotes: appendText(d.evidenceNotes, text),
+      }));
+      return true;
+    }
+    return false;
   }
-
-  function updateField(key, value) {
-    setDoc((d) => {
-      const data = { ...d.data, [key]: value };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function updateAgenda(idx, value) {
-    setDoc((d) => {
-      const agendaPoints = [...d.data.agendaPoints];
-      agendaPoints[idx] = value;
-      const data = { ...d.data, agendaPoints };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function toggleChecklist(idx) {
-    setDoc((d) => {
-      const checklist = d.data.checklist.map((c, i) => (i === idx ? { ...c, done: !c.done } : c));
-      const data = { ...d.data, checklist };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function updateTakeaway(idx, value) {
-    setDoc((d) => {
-      const takeaways = [...d.data.takeaways];
-      takeaways[idx] = value;
-      const data = { ...d.data, takeaways };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading Tell → Show → Tell workshop…</div>
-      </Layout>
-    );
-  }
-
-  const analysis = analyzeTST(doc.data);
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Tell → Show → Tell Workshop</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
+    <FrameworkFrame
+      tool="tell_show_tell"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(key) => {
+        setPicked(key);
+        document
+          .getElementById(SECTION_IDS[key])
+          ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Readiness"
+          value={`${a.readiness}%`}
+          sub={
+            a.missing.length
+              ? `Still missing: ${a.missing.join(", ")}.`
+              : "Ready to deliver."
+          }
+        >
+          <div
+            className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15"
+            aria-hidden="true"
+          >
+            <div
+              className="h-full rounded-full bg-glow-1"
+              style={{ width: `${a.readiness}%` }}
             />
           </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-on-surface-variant max-w-2xl mb-8">
-          Structure any presentation with the classic three-part narrative: tell them what you'll
-          tell them, show them the proof, then tell them what you told them.
-        </p>
+        </AnswerCard>
 
-        {/* Phase progress */}
-        <div className="grid grid-cols-3 gap-4 mb-8">
-          {["Intro", "Body", "Outro"].map((phaseName, i) => {
-            const active = analysis.phase === phaseName || (analysis.phase === "Ready to deliver" && phaseName === "Outro");
-            return (
-              <div
-                key={phaseName}
-                className={`p-5 rounded-xl border transition-all ${
-                  active ? "border-l-4 border-secondary bg-surface-container-low border-outline-variant/0" : "border-outline-variant opacity-60"
-                }`}
-              >
-                <div className="flex items-center gap-2 text-secondary mb-1">
-                  <Icon name={["chat_bubble", "visibility", "assignment_turned_in"][i]} className="text-[18px]" />
-                  <span className="text-xs font-semibold">Phase 0{i + 1}</span>
-                </div>
-                <h3 className="font-bold text-primary text-sm">{["The Intro", "The Body", "The Outro"][i]}</h3>
-                <p className="text-xs text-on-surface-variant mt-1">
-                  {["Tell them what you are going to tell them.", "Show them. Prove it with evidence.", "Tell them what you told them."][i]}
-                </p>
-              </div>
-            );
-          })}
-        </div>
+        <Phase
+          id={SECTION_IDS.tell}
+          n="1"
+          title="Tell them what's coming"
+          hint="Open with why it matters to them, then name the two things you'll cover."
+        >
+          <TextArea
+            label="Hook"
+            rows={2}
+            value={data.hook}
+            onChange={(v) => set({ hook: v })}
+            placeholder="One sentence on what they'll get out of the next 20 minutes"
+          />
+          <Lines
+            heading="Agenda"
+            label="Agenda point"
+            items={data.agendaPoints}
+            onChange={setItem("agendaPoints")}
+            placeholder="What you'll cover"
+          />
+        </Phase>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-8">
-          <div className="space-y-6">
-            {/* Intro */}
-            <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-6">
-              <h4 className="text-secondary text-xs font-semibold uppercase tracking-wider mb-2">01. Setup the Hook</h4>
-              <h3 className="font-bold text-primary text-lg mb-4">Define the Core Narrative</h3>
-              <label className="block mb-4">
-                <span className="text-xs font-semibold uppercase text-on-surface-variant">The one-sentence hook</span>
-                <textarea
-                  value={doc.data.hook}
-                  onChange={(e) => updateField("hook", e.target.value)}
-                  rows={3}
-                  placeholder="What is the singular most compelling reason they should listen?"
-                  className="w-full mt-1 text-sm border border-outline-variant rounded-lg p-3 outline-none focus:border-secondary resize-none"
-                />
-              </label>
-              <div className="grid grid-cols-2 gap-4">
-                {doc.data.agendaPoints.map((p, i) => (
-                  <label key={i} className="block">
-                    <span className="text-xs font-semibold uppercase text-secondary">Agenda Point {i + 1}</span>
-                    <input
-                      value={p}
-                      onChange={(e) => updateAgenda(i, e.target.value)}
-                      placeholder={i === 0 ? "Initial context…" : "The key friction…"}
-                      className="w-full mt-1 text-sm border-b border-outline-variant bg-transparent outline-none focus:border-secondary py-1"
-                    />
-                  </label>
-                ))}
-              </div>
-            </div>
+        <Phase
+          id={SECTION_IDS.show}
+          n="2"
+          title="Show them"
+          hint="Prove it: a demo, a chart, a customer story. Then check you're ready."
+        >
+          <TextArea
+            label="Evidence and visuals"
+            rows={4}
+            value={data.evidenceNotes}
+            onChange={(v) => set({ evidenceNotes: v })}
+            placeholder="What you'll show, and the numbers behind it"
+          />
+          <ul className="flex flex-col divide-y divide-line rounded-[10px] border border-line">
+            {checklist.map((c, i) => {
+              const cid = `tst-check-${i}`;
+              return (
+                <li key={i} className="flex items-start gap-3 px-3 py-2.5">
+                  <input
+                    id={cid}
+                    type="checkbox"
+                    checked={Boolean(c?.done)}
+                    onChange={() =>
+                      set({
+                        checklist: checklist.map((x, j) =>
+                          j === i ? { ...x, done: !x?.done } : x,
+                        ),
+                      })
+                    }
+                    className="mt-1 h-4 w-4 shrink-0 accent-[var(--color-accent)]"
+                  />
+                  <span className="min-w-0">
+                    <label
+                      htmlFor={cid}
+                      className="block text-sm font-semibold text-ink"
+                    >
+                      {c?.label || `Check ${i + 1}`}
+                    </label>
+                    {c?.hint && (
+                      <span className="block text-[13px] text-ink-3">
+                        {c.hint}
+                      </span>
+                    )}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </Phase>
 
-            {/* Body */}
-            <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <Icon name="image" className="text-secondary" />
-                <h3 className="font-bold text-primary">Supporting Evidence &amp; Visuals</h3>
-              </div>
-              <textarea
-                value={doc.data.evidenceNotes}
-                onChange={(e) => updateField("evidenceNotes", e.target.value)}
-                rows={4}
-                placeholder="Describe the data, demo, or case study that proves your hook…"
-                className="w-full text-sm border border-outline-variant rounded-lg p-3 outline-none focus:border-secondary resize-none"
-              />
-            </div>
-
-            {/* Outro */}
-            <div className="bg-secondary rounded-xl p-6 text-white">
-              <h3 className="font-bold mb-2">Final Call to Action</h3>
-              <p className="text-sm opacity-90 mb-3">Tell them exactly what step to take next. No ambiguity.</p>
-              <input
-                value={doc.data.cta}
-                onChange={(e) => updateField("cta", e.target.value)}
-                placeholder="e.g. Approve the pilot budget by Friday"
-                className="w-full text-sm rounded-lg p-3 text-on-surface outline-none"
-              />
-            </div>
-          </div>
-
-          <aside className="flex flex-col gap-4 h-fit sticky top-24">
-            <div className="bg-white border border-outline-variant rounded-xl p-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-primary mb-4">Readiness Score</p>
-              <div className="flex items-center justify-center mb-4">
-                <div className="relative w-28 h-28">
-                  <svg className="w-full h-full -rotate-90">
-                    <circle cx="56" cy="56" r="48" fill="transparent" stroke="#e5eeff" strokeWidth="8" />
-                    <circle
-                      cx="56"
-                      cy="56"
-                      r="48"
-                      fill="transparent"
-                      stroke="#006970"
-                      strokeWidth="8"
-                      strokeDasharray={2 * Math.PI * 48}
-                      strokeDashoffset={2 * Math.PI * 48 - (analysis.readiness / 100) * (2 * Math.PI * 48)}
-                      strokeLinecap="round"
-                      style={{ transition: "stroke-dashoffset 0.5s" }}
-                    />
-                  </svg>
-                  <div className="absolute inset-0 flex flex-col items-center justify-center">
-                    <span className="text-2xl font-bold text-primary">{analysis.readiness}%</span>
-                  </div>
-                </div>
-              </div>
-              <p className="text-sm text-on-surface-variant text-center">
-                {analysis.missing.length === 0
-                  ? "Fully structured — ready to deliver."
-                  : `Still missing: ${analysis.missing.join(", ")}.`}
-              </p>
-            </div>
-
-            <div className="bg-primary-container p-6 rounded-xl text-on-primary">
-              <h4 className="text-secondary-fixed text-xs font-semibold uppercase mb-4">Verification Check</h4>
-              <ul className="space-y-3">
-                {doc.data.checklist.map((c, i) => (
-                  <li key={i} className="flex items-start gap-3 cursor-pointer" onClick={() => toggleChecklist(i)}>
-                    <div className={`mt-1 w-5 h-5 rounded border flex items-center justify-center shrink-0 ${c.done ? "border-secondary text-secondary" : "border-outline-variant"}`}>
-                      {c.done && <Icon name="check" className="text-[16px]" />}
-                    </div>
-                    <div>
-                      <p className={`text-sm font-medium ${c.done ? "" : "text-on-primary-container"}`}>{c.label}</p>
-                      <p className="text-on-primary-container/70 text-xs">{c.hint}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </div>
-
-            <div className="bg-white border border-outline-variant rounded-xl p-6">
-              <h4 className="text-secondary text-xs font-semibold uppercase mb-4">Key Takeaways</h4>
-              <div className="space-y-3">
-                {doc.data.takeaways.map((t, i) => (
-                  <div key={i} className="flex items-center gap-3">
-                    <div className="w-7 h-7 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center font-bold text-sm shrink-0">{i + 1}</div>
-                    <input
-                      value={t}
-                      onChange={(e) => updateTakeaway(i, e.target.value)}
-                      placeholder="What should stick after this presentation?"
-                      className="w-full text-sm border-b border-outline-variant/40 bg-transparent outline-none focus:border-secondary py-1"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </aside>
-        </div>
+        <Phase
+          id={SECTION_IDS.again}
+          n="3"
+          title="Tell them again"
+          hint="Repeat the three things to remember, then ask for one action."
+        >
+          <Lines
+            heading="Takeaways"
+            label="Takeaway"
+            items={data.takeaways}
+            onChange={setItem("takeaways")}
+            placeholder="One thing they should remember"
+          />
+          <TextArea
+            label="Call to action"
+            rows={2}
+            value={data.cta}
+            onChange={(v) => set({ cta: v })}
+            placeholder="The one thing they should do next"
+          />
+        </Phase>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

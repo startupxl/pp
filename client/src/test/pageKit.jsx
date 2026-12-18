@@ -134,3 +134,17 @@ export function standardPageTests({ Page, route, type, full, sparse = {}, edit }
     });
   }
 }
+
+/**
+ * On a page rendered with planName "pro": ask the coach, get one suggestion carrying
+ * `action`, and click its button (named by the page's coach action label).
+ * Waits for the debounced save afterwards.
+ */
+export async function applyCoach(action, label) {
+  const userEvent = (await import("@testing-library/user-event")).default;
+  mockApi.aiCoach.mockResolvedValue({ reply: "One idea.", suggestions: [{ id: "s1", title: "Idea", body: "Try this.", action }] });
+  await userEvent.click(screen.getByRole("tab", { name: "Coach" }));
+  await userEvent.click(screen.getByRole("button", { name: "Check my work" }));
+  await userEvent.click(await screen.findByRole("button", { name: label }));
+  await act(() => new Promise((r) => setTimeout(r, 650)));
+}

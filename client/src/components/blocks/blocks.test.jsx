@@ -145,3 +145,80 @@ test("RatingField arrow keys move focus to the newly checked star", async () => 
   expect(four).toHaveAttribute("aria-checked", "true");
   expect(document.activeElement).toBe(four);
 });
+
+import { BeatField, StoryPreview, CheckList, ProgressField as ProgressField3 } from "./index";
+import { act } from "@testing-library/react";
+
+test("BeatField names the textarea by its label", () => {
+  const onChange = vi.fn();
+  render(<BeatField letter="S" label="Situation" hint="Set the scene." value="" onChange={onChange} />);
+  const box = screen.getByLabelText("Situation");
+  expect(box.tagName).toBe("TEXTAREA");
+  expect(screen.getByText("Set the scene.")).toBeInTheDocument();
+  fireEvent.change(box, { target: { value: "We were late" } });
+  expect(onChange).toHaveBeenLastCalledWith("We were late");
+});
+
+test("StoryPreview copies the text", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { rerender } = render(<StoryPreview label="Your story" text="A. B." empty="Nothing yet." />);
+  expect(screen.getByRole("region", { name: "Your story" })).toHaveTextContent("A. B.");
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Copy" })));
+  expect(writeText).toHaveBeenCalledWith("A. B.");
+  expect(screen.getByRole("button", { name: "Copied" })).toBeInTheDocument();
+  rerender(<StoryPreview label="Your story" text="  " empty="Nothing yet." />);
+  expect(screen.getByText("Nothing yet.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Cop/ })).toBeNull();
+});
+
+test("CheckList shows pass and fail in words", () => {
+  render(
+    <CheckList
+      label="Logic check"
+      items={[
+        { label: "Mutually exclusive", pass: true },
+        { label: "Collectively exhaustive", pass: false, failText: "1 gap" },
+        { label: "Every argument has evidence", pass: false, hint: "Add one line each." },
+      ]}
+    />
+  );
+  const list = screen.getByRole("list", { name: "Logic check" });
+  const rows = within(list).getAllByRole("listitem");
+  expect(rows[0]).toHaveTextContent("Passed");
+  expect(rows[1]).toHaveTextContent("1 gap");
+  expect(rows[2]).toHaveTextContent("Not yet");
+  expect(rows[2]).toHaveTextContent("Add one line each.");
+});
+
+test("ProgressField takes a step and suffix", () => {
+  render(<ProgressField3 label="Clarity score" value={73} onChange={() => {}} step={1} suffix="" />);
+  const range = screen.getByRole("slider", { name: "Clarity score" });
+  expect(range).toHaveAttribute("step", "1");
+  expect(screen.getByText("73")).toBeInTheDocument();
+});
+
+import { LineField } from "./index";
+
+test("LineField is one line of text that grows, with no newlines", () => {
+  const onChange = vi.fn();
+  render(<LineField label="Evidence 1.1" value="a" onChange={onChange} />);
+  const box = screen.getByLabelText("Evidence 1.1");
+  expect(box.tagName).toBe("TEXTAREA");
+  fireEvent.change(box, { target: { value: "two\nlines" } });
+  expect(onChange).toHaveBeenLastCalledWith("two lines");
+});
+
+test("LineField sizes itself to its text where the browser can't", () => {
+  const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 64 });
+  const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
+  try {
+    render(<LineField label="Evidence 9.9" value="a long line" onChange={() => {}} />);
+    expect(screen.getByRole("textbox", { name: "Evidence 9.9" }).style.height).toBe("64px");
+  } finally {
+    supports.mockRestore();
+    if (desc) Object.defineProperty(HTMLElement.prototype, "scrollHeight", desc);
+    else delete HTMLElement.prototype.scrollHeight;
+  }
+});

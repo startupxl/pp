@@ -1,148 +1,133 @@
-import { useEffect, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import FrameworkGuide from "../components/FrameworkGuide";
-import AIAssistPanel from "../components/AIAssistPanel";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard } from "../components/blocks";
+import { btnGhost, btnSm, card } from "../components/ui";
+import { appendText, has } from "../lib/text";
+import { analyzeFiveWhys, deepestAnswer, withDefaults } from "./fiveWhys/model";
 
-function defaultData() {
-  return {
-    problem: "Onboarding completion rate dropped 18% last month",
-    whys: [
-      { id: "w1", text: "The setup wizard added a new mandatory integration step" },
-      { id: "w2", text: "The integration step requires a technical API key most users don't have handy" },
-      { id: "w3", text: "The team assumed all users were technical based on early beta testers" },
-      { id: "w4", text: "" },
-      { id: "w5", text: "" },
-    ],
-    rootCause: "",
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_why", label: "Add as the next why", payload: '{"text": "the next answer"}' },
+  { type: "add_to_root_cause", label: "Add to root cause and fix", payload: '{"text": "what to add"}' },
+];
+const area = "w-full resize-y rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
-// Deterministic heuristic — no external LLM call.
-function analyzeFiveWhys(data) {
-  const filled = (data.whys || []).filter((w) => w.text.trim().length > 0);
-  const depth = filled.length;
-  const complete = depth >= 5 || (data.rootCause || "").trim().length > 0;
-  return { depth, complete };
+function WhyRow({ n, previous, value, onChange }) {
+  const id = useId();
+  return (
+    <li className="flex gap-3">
+      <span aria-hidden="true" className="mono grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-tint text-sm font-bold text-accent">{n}</span>
+      <div className="min-w-0 flex-1">
+        <label htmlFor={id} className="block text-sm font-semibold text-ink">Why {n}</label>
+        <p className="mb-1 text-[13px] text-ink-3">{previous ? `Why did "${previous}" happen?` : "Why did that happen?"}</p>
+        <textarea id={id} rows={2} value={value ?? ""} onChange={(e) => onChange(e.target.value)} className={area} />
+      </div>
+    </li>
+  );
 }
 
 export default function FiveWhys() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const [picked, setPicked] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="five_whys" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const whys = data.whys;
+  const a = analyzeFiveWhys(data);
+  const deepest = deepestAnswer(data);
+  const steps = [
+    { key: "problem", label: "The problem", done: has(data.problem) },
+    { key: "whys", label: "Ask why", done: a.complete },
+    { key: "root", label: "Root cause and fix", done: has(data.rootCause) },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || steps[0].key;
+  const setWhy = (i, text) => update((d) => ({ ...d, whys: d.whys.map((w, j) => (j === i ? { ...w, text } : w)) }));
+
+  function applySuggestion(s) {
+    const text = String(s.action?.payload?.text || "").trim();
+    if (!text) return false;
+    if (s.action?.type === "add_why") {
+      update((d) => {
+        const at = d.whys.findIndex((w) => !has(w?.text));
+        if (at >= 0) return { ...d, whys: d.whys.map((w, j) => (j === at ? { ...w, text } : w)) };
+        return { ...d, whys: [...d.whys, { id: `w${Date.now()}`, text }] };
+      });
+      return true;
+    }
+    if (s.action?.type === "add_to_root_cause") {
+      update((d) => ({ ...d, rootCause: appendText(d.rootCause, text) }));
+      return true;
+    }
+    return false;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading 5 Whys workspace…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeFiveWhys(data);
-
-  function updateWhy(wid, text) {
-    updateData({ whys: data.whys.map((w) => (w.id === wid ? { ...w, text } : w)) });
-  }
+  let answer = "Start with the problem.";
+  if (has(data.rootCause)) answer = data.rootCause;
+  else if (deepest) answer = `Deepest answer so far: ${deepest}`;
 
   return (
-    <Layout>
-      <div className="max-w-[1000px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">5 Whys</div>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={onTitleBlur} className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant" />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-sm text-on-surface-variant mb-4">Start with the problem, then ask "why" repeatedly — each answer becomes the subject of the next question — until you reach a root cause you can act on.</p>
-        <FrameworkGuide toolKey="five_whys" className="mb-6" />
-        <AIAssistPanel
-          toolKey="five_whys"
-          frameworkName="5 Whys"
-          documentData={data}
-          documentTitle={title}
-          className="mb-6"
-        />
+    <FrameworkFrame
+      tool="five_whys"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(k) => {
+        setPicked(k);
+        document.getElementById(`why-${k}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Root cause"
+          sub={a.complete ? "Traced to a root cause. Make sure the fix names who does what." : `${a.depth} of 5 whys answered. Keep going until the answer is something you can change.`}
+        >
+          <p className={`mt-1 whitespace-pre-line text-[17px] font-semibold leading-snug ${has(data.rootCause) || deepest ? "text-white" : "text-line-2"}`}>{answer}</p>
+        </AnswerCard>
 
-        <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6 mb-6">
-          <label className="text-xs font-bold uppercase text-on-surface-variant tracking-wider">Problem Statement</label>
-          <textarea
-            value={data.problem}
-            onChange={(e) => updateData({ problem: e.target.value })}
-            rows={2}
-            className="w-full mt-2 text-sm border border-outline-variant rounded-lg p-3 outline-none focus:border-secondary resize-none"
-          />
-        </div>
+        <section id="why-problem" className={`${card} scroll-mt-4 p-4`}>
+          <label className="flex flex-col gap-1">
+            <span className="text-[15px] font-bold text-ink">The problem</span>
+            <span className="text-[13px] text-ink-3">One specific fact, with a number if you have one.</span>
+            <textarea rows={2} value={data.problem ?? ""} onChange={(e) => update((d) => ({ ...d, problem: e.target.value }))} className={`${area} mt-1`} />
+          </label>
+        </section>
 
-        <div className="space-y-3 mb-6">
-          {data.whys.map((w, i) => (
-            <div key={w.id} className="flex items-start gap-4">
-              <div className="w-10 h-10 shrink-0 rounded-full bg-primary text-white flex items-center justify-center font-bold text-sm mt-1">{i + 1}</div>
-              <div className="flex-1 bg-white rounded-xl border border-outline-variant shadow-sm p-4">
-                <label className="text-xs font-bold uppercase text-on-surface-variant tracking-wider">Why #{i + 1}</label>
-                <input
-                  value={w.text}
-                  onChange={(e) => updateWhy(w.id, e.target.value)}
-                  placeholder="Why did that happen?"
-                  className="w-full mt-1 text-sm bg-transparent outline-none border-b border-transparent focus:border-outline-variant py-1"
-                />
-              </div>
-            </div>
-          ))}
-        </div>
+        <section id="why-whys" aria-labelledby="why-h-whys" className={`${card} scroll-mt-4 p-4`}>
+          <h2 id="why-h-whys" className="mb-3 text-[15px] font-bold text-ink">Ask why</h2>
+          <ol className="flex flex-col gap-4">
+            {whys.map((w, i) => (
+              <WhyRow
+                key={w?.id ?? i}
+                n={i + 1}
+                previous={String((i === 0 ? data.problem : whys[i - 1]?.text) ?? "").trim()}
+                value={w?.text}
+                onChange={(v) => setWhy(i, v)}
+              />
+            ))}
+          </ol>
+          <button type="button" className={`${btnGhost} ${btnSm} mt-3`} onClick={() => update((d) => ({ ...d, whys: [...d.whys, { id: `w${Date.now()}`, text: "" }] }))}>
+            <Icon name="add" className="text-[16px]" /> Ask another why
+          </button>
+        </section>
 
-        <div className="bg-secondary-container/20 rounded-2xl border border-secondary/20 p-6">
-          <label className="text-xs font-bold uppercase text-secondary tracking-wider">Root Cause & Fix</label>
-          <textarea
-            value={data.rootCause}
-            onChange={(e) => updateData({ rootCause: e.target.value })}
-            rows={2}
-            placeholder="What's the underlying root cause, and what will you do about it?"
-            className="w-full mt-2 text-sm bg-transparent outline-none resize-none"
-          />
-        </div>
-
-        <div className="mt-6 flex items-center gap-2 text-sm text-on-surface-variant">
-          <Icon name={analysis.complete ? "check_circle" : "radio_button_unchecked"} className={analysis.complete ? "text-secondary" : ""} />
-          {analysis.complete
-            ? "You've traced this down to a root cause — capture the fix above."
-            : `${analysis.depth} of 5 whys answered — keep going until the answer points to something you can actually change.`}
-        </div>
+        <section id="why-root" className={`${card} scroll-mt-4 p-4`}>
+          <label className="flex flex-col gap-1">
+            <span className="text-[15px] font-bold text-ink">Root cause and fix</span>
+            <span className="text-[13px] text-ink-3">The cause your team can change, and what you'll do about it.</span>
+            <textarea rows={3} value={data.rootCause ?? ""} onChange={(e) => update((d) => ({ ...d, rootCause: e.target.value }))} className={`${area} mt-1`} />
+          </label>
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

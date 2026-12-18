@@ -5,6 +5,7 @@ import TreeCanvas from "../components/TreeCanvas";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
+import { addBranch } from "../components/tree/treeOps";
 
 // Root texts a new tree starts with; a root still saying one of these isn't framed yet.
 const STARTER_ROOTS = [
@@ -79,19 +80,9 @@ export default function IssueTree() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_branch") return false;
     const text = String(s.action.payload?.text || s.title || "").trim();
-    if (!text) return false;
-    update((d) => {
-      const root = d.nodes.find((n) => !n.parentId);
-      const wanted = String(s.action.payload?.parentText || "").trim().toLowerCase();
-      const parent = (wanted && d.nodes.find((n) => (n.text || "").trim().toLowerCase() === wanted)) || root;
-      const siblings = d.nodes.filter((n) => n.parentId === parent.id);
-      const px = Number.isFinite(parent.x) ? parent.x : 40;
-      const py = Number.isFinite(parent.y) ? parent.y : 40;
-      return {
-        ...d,
-        nodes: [...d.nodes, { id: `n${Date.now()}`, text, parentId: parent.id, x: px + 260, y: py + siblings.length * 110 }],
-      };
-    });
+    if (!text || !data.nodes.some((n) => !n.parentId)) return false;
+    const id = `n${Date.now()}`;
+    update((d) => ({ ...d, nodes: addBranch(d.nodes, { text, parentText: s.action.payload?.parentText }, id) || d.nodes }));
     return true;
   }
 

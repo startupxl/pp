@@ -1,254 +1,147 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, CheckList, LineField } from "../components/blocks";
+import { btnGhost, btnSm, card } from "../components/ui";
+import { has } from "../lib/text";
+import { computeAudit, computeReadiness, withDefaults } from "./pyramid/model";
 
-const EVIDENCE_ICONS = ["bar_chart", "groups", "verified", "savings"];
+const COACH_ACTIONS = [
+  { type: "add_evidence", label: "Add as evidence", payload: '{"argument": "exact argument heading", "text": "the evidence"}' },
+];
+const arr = (v) => (Array.isArray(v) ? v : []);
+const field = "w-full rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
-function defaultData() {
-  return {
-    answer: "",
-    arguments: [
-      { id: "a1", label: "Market Opportunity", text: "", evidence: [] },
-      { id: "a2", label: "Competitive Advantage", text: "", evidence: [] },
-      { id: "a3", label: "Financial Feasibility", text: "", evidence: [] },
-    ],
-  };
-}
-
-function computeAudit(data) {
-  const args = data.arguments || [];
-  const texts = args.map((a) => (a.text || "").trim().toLowerCase()).filter(Boolean);
-  const mutuallyExclusive = new Set(texts).size === texts.length;
-  const filledArgs = args.filter((a) => a.text?.trim());
-  const collectivelyExhaustive = filledArgs.length >= 3;
-  const hierarchicalGrouping = args.every((a) => !a.text?.trim() || a.evidence.length > 0);
-  const gapCount = args.length - filledArgs.length;
-  return { mutuallyExclusive, collectivelyExhaustive, hierarchicalGrouping, gapCount };
-}
-
-function computeReadiness(data) {
-  const args = data.arguments || [];
-  let score = data.answer?.trim() ? 25 : 0;
-  const perArg = 75 / Math.max(args.length, 1);
-  args.forEach((a) => {
-    if (a.text?.trim()) score += perArg * 0.5;
-    if (a.evidence.length > 0) score += perArg * 0.5;
-  });
-  return Math.round(Math.min(100, score));
+function ArgumentColumn({ arg, n, onPatch, onEvidence, onAddEvidence, onRemoveEvidence }) {
+  const evidence = arr(arg?.evidence);
+  return (
+    <section className={`${card} flex flex-col gap-2 p-4`}>
+      <input
+        aria-label={`Argument ${n} heading`}
+        value={arg?.label ?? ""}
+        placeholder={`Argument ${n}`}
+        onChange={(e) => onPatch({ label: e.target.value })}
+        className="w-full rounded-md border border-transparent bg-transparent px-1 py-0.5 text-[15px] font-bold text-ink hover:border-line focus:border-accent focus:outline-none"
+      />
+      <textarea
+        aria-label={`Argument ${n}`}
+        rows={3}
+        value={arg?.text ?? ""}
+        placeholder="Why does this support the recommendation?"
+        onChange={(e) => onPatch({ text: e.target.value })}
+        className={`${field} resize-y`}
+      />
+      <p className="mt-1 text-[13px] font-semibold text-ink-2">Evidence</p>
+      <ul className="flex flex-col gap-1.5">
+        {evidence.map((ev, m) => (
+          <li key={ev?.id ?? m} className="flex items-start gap-1.5">
+            <LineField
+              label={`Evidence ${n}.${m + 1}`}
+              value={ev?.text}
+              placeholder="A number, a source or an example"
+              onChange={(v) => onEvidence(m, v)}
+              className="w-0 flex-1 py-1.5"
+            />
+            <button type="button" aria-label={`Remove evidence ${n}.${m + 1}`} onClick={() => onRemoveEvidence(m)} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+              <Icon name="close" className="text-[18px]" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" aria-label={`Add evidence to argument ${n}`} onClick={onAddEvidence} className={`${btnGhost} ${btnSm} self-start`}>
+        <Icon name="add" className="text-[16px]" /> Add evidence
+      </button>
+    </section>
+  );
 }
 
 export default function Pyramid() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const [picked, setPicked] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      const data = { ...defaultData(), ...(d.data || {}) };
-      setDoc({ ...d, data });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="pyramid" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const args = arr(data.arguments);
+  const audit = computeAudit(data);
+  const readiness = computeReadiness(data);
+  const steps = [
+    { key: "answer", label: "Recommendation", done: has(data.answer) },
+    { key: "arguments", label: "Arguments", done: args.length > 0 && args.every((a) => has(a?.text)) },
+    { key: "evidence", label: "Evidence", done: args.some((a) => has(a?.text)) && audit.hierarchicalGrouping },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || steps[0].key;
+  const patchArg = (i, fn) => update((d) => ({ ...d, arguments: arr(d.arguments).map((a, j) => (j === i ? fn(a) : a)) }));
+  const addEvidence = (i, text) => patchArg(i, (a) => ({ ...a, evidence: [...arr(a.evidence), { id: `e${Date.now()}`, text }] }));
+
+  function applySuggestion(s) {
+    const wanted = String(s.action?.payload?.argument || "").trim().toLowerCase();
+    const text = String(s.action?.payload?.text || "").trim();
+    const i = args.findIndex((a) => String(a?.label || "").trim().toLowerCase() === wanted);
+    if (s.action?.type !== "add_evidence" || i < 0 || !text) return false;
+    addEvidence(i, text);
+    return true;
   }
-
-  function updateData(mutator) {
-    setDoc((d) => {
-      const nextData = mutator(structuredCloneSafe(d.data));
-      scheduleSave({ data: nextData });
-      return { ...d, data: nextData };
-    });
-  }
-
-  function structuredCloneSafe(obj) {
-    return typeof structuredClone === "function" ? structuredClone(obj) : JSON.parse(JSON.stringify(obj));
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  function addEvidence(argId) {
-    updateData((data) => {
-      const arg = data.arguments.find((a) => a.id === argId);
-      arg.evidence.push({ id: `e${Date.now()}`, text: "" });
-      return data;
-    });
-  }
-
-  function updateEvidence(argId, evId, text) {
-    updateData((data) => {
-      const arg = data.arguments.find((a) => a.id === argId);
-      const ev = arg.evidence.find((e) => e.id === evId);
-      ev.text = text;
-      return data;
-    });
-  }
-
-  function removeEvidence(argId, evId) {
-    updateData((data) => {
-      const arg = data.arguments.find((a) => a.id === argId);
-      arg.evidence = arg.evidence.filter((e) => e.id !== evId);
-      return data;
-    });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading pyramid workspace…</div>
-      </Layout>
-    );
-  }
-
-  const audit = computeAudit(doc.data);
-  const readiness = computeReadiness(doc.data);
 
   return (
-    <Layout>
-      <div className="max-w-[1400px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Pyramid Principle Workspace
+    <FrameworkFrame
+      tool="pyramid"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(k) => {
+        setPicked(k);
+        document.getElementById(`pyr-${k === "evidence" ? "arguments" : k}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid items-start gap-3 md:grid-cols-[1fr_1.3fr]">
+          <AnswerCard label="Readiness" value={readiness} unit="%" sub="Recommendation, arguments and evidence, together.">
+            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15" aria-hidden="true">
+              <div className="h-full rounded-full bg-glow-1" style={{ width: `${readiness}%` }} />
             </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-on-surface-variant">{saveState}</span>
-            <button className="flex items-center gap-2 border border-outline-variant bg-white px-4 py-2 rounded-md text-sm font-semibold">
-              Save Draft
-            </button>
-            <button className="flex items-center gap-2 bg-primary text-white px-4 py-2 rounded-md text-sm font-semibold">
-              <Icon name="slideshow" className="text-[18px]" />
-              Export Slides
-            </button>
-          </div>
-        </div>
-
-        {/* Level 1 */}
-        <div className="mb-8">
-          <div className="text-xs font-semibold uppercase text-on-surface-variant mb-2">
-            Level 1 — Key Recommendation
-          </div>
-          <textarea
-            value={doc.data.answer}
-            onChange={(e) => updateData((data) => ({ ...data, answer: e.target.value }))}
-            placeholder="State the single, top-line answer your audience should walk away with…"
-            rows={2}
-            className="w-full bg-primary text-white placeholder-white/50 rounded-lg p-5 text-lg font-semibold outline-none resize-none"
+          </AnswerCard>
+          <CheckList
+            label="Logic check"
+            items={[
+              { label: "Mutually exclusive", pass: audit.mutuallyExclusive, failText: "Two say the same", hint: "No two arguments repeat each other." },
+              { label: "Collectively exhaustive", pass: audit.collectivelyExhaustive, failText: `${audit.gapCount} gap${audit.gapCount === 1 ? "" : "s"}`, hint: "At least three arguments, all written." },
+              { label: "Every argument has evidence", pass: audit.hierarchicalGrouping, hint: "One number, source or example each." },
+            ]}
           />
         </div>
 
-        {/* Level 2 */}
-        <div className="mb-3 text-xs font-semibold uppercase text-on-surface-variant">
-          Level 2 — Supporting Arguments
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
-          {doc.data.arguments.map((arg, i) => (
-            <div key={arg.id} className="bg-white border border-outline-variant rounded-lg p-4">
-              <div className="text-sm font-bold mb-2">{arg.label}</div>
-              <textarea
-                value={arg.text}
-                onChange={(e) =>
-                  updateData((data) => {
-                    data.arguments[i].text = e.target.value;
-                    return data;
-                  })
-                }
-                placeholder="Why does this support the recommendation?"
-                rows={3}
-                className="w-full text-sm outline-none resize-none border border-outline-variant rounded-md p-2"
-              />
+        <section id="pyr-answer" className="scroll-mt-4 rounded-[16px] border-2 border-accent bg-accent-tint/40 p-4">
+          <label className="flex flex-col gap-1">
+            <span className="text-[15px] font-bold text-ink">Your recommendation</span>
+            <span className="text-[13px] text-ink-3">The one answer your audience should walk away with.</span>
+            <textarea rows={2} value={data.answer ?? ""} onChange={(e) => update((d) => ({ ...d, answer: e.target.value }))} className={`${field} mt-1 resize-y text-[15px]`} />
+          </label>
+        </section>
 
-              {/* Level 3 evidence for this argument */}
-              <div className="mt-3 space-y-2">
-                {arg.evidence.map((ev, idx) => (
-                  <div key={ev.id} className="flex items-start gap-2 bg-surface-container-low rounded-md p-2">
-                    <Icon
-                      name={EVIDENCE_ICONS[idx % EVIDENCE_ICONS.length]}
-                      className="text-secondary text-[16px] mt-0.5"
-                    />
-                    <input
-                      value={ev.text}
-                      onChange={(e) => updateEvidence(arg.id, ev.id, e.target.value)}
-                      placeholder="Supporting evidence…"
-                      className="flex-1 text-xs bg-transparent outline-none"
-                    />
-                    <button
-                      onClick={() => removeEvidence(arg.id, ev.id)}
-                      className="text-on-surface-variant hover:text-on-surface"
-                    >
-                      <Icon name="close" className="text-[14px]" />
-                    </button>
-                  </div>
-                ))}
-                <button
-                  onClick={() => addEvidence(arg.id)}
-                  className="w-full text-xs font-semibold text-secondary border border-dashed border-outline-variant rounded-md py-1.5 flex items-center justify-center gap-1"
-                >
-                  <Icon name="add" className="text-[14px]" />
-                  Add Evidence
-                </button>
-              </div>
-            </div>
+        <div id="pyr-arguments" className="grid scroll-mt-4 gap-3 md:grid-cols-3">
+          {args.map((a, i) => (
+            <ArgumentColumn
+              key={a?.id ?? i}
+              arg={a}
+              n={i + 1}
+              onPatch={(patch) => patchArg(i, (x) => ({ ...x, ...patch }))}
+              onEvidence={(m, text) => patchArg(i, (x) => ({ ...x, evidence: arr(x.evidence).map((e, k) => (k === m ? { ...e, text } : e)) }))}
+              onAddEvidence={() => addEvidence(i, "")}
+              onRemoveEvidence={(m) => patchArg(i, (x) => ({ ...x, evidence: arr(x.evidence).filter((_, k) => k !== m) }))}
+            />
           ))}
         </div>
-
-        {/* Bottom widgets */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-white border border-outline-variant rounded-lg p-5">
-            <div className="text-sm font-semibold mb-2">Presentation Readiness</div>
-            <div className="text-2xl font-bold mb-2">{readiness}%</div>
-            <div className="h-1.5 rounded-full bg-surface-container-high overflow-hidden">
-              <div className="h-full bg-secondary" style={{ width: `${readiness}%` }} />
-            </div>
-          </div>
-          <div className="bg-white border border-outline-variant rounded-lg p-5">
-            <div className="text-sm font-semibold mb-3">Logical Flow Auditor</div>
-            <div className="space-y-2 text-sm">
-              <AuditRow label="Mutually Exclusive" pass={audit.mutuallyExclusive} />
-              <AuditRow
-                label="Collectively Exhaustive"
-                pass={audit.collectivelyExhaustive}
-                failText={`${audit.gapCount} GAP${audit.gapCount === 1 ? "" : "S"} FOUND`}
-              />
-              <AuditRow label="Hierarchical Grouping" pass={audit.hierarchicalGrouping} />
-            </div>
-          </div>
-        </div>
       </div>
-    </Layout>
-  );
-}
-
-function AuditRow({ label, pass, failText }) {
-  return (
-    <div className="flex items-center justify-between">
-      <span className="text-on-surface-variant">{label}</span>
-      <span
-        className={`text-xs font-semibold px-2 py-0.5 rounded-full ${
-          pass ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700"
-        }`}
-      >
-        {pass ? "PASSED" : failText || "FAILED"}
-      </span>
-    </div>
+    </FrameworkFrame>
   );
 }

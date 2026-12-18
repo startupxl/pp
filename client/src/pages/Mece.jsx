@@ -1,187 +1,111 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
-import Icon from "../components/Icon";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import TreeCanvas from "../components/TreeCanvas";
-import { api } from "../api";
+import Icon from "../components/Icon";
+import { AnswerCard } from "../components/blocks";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { addBranch } from "../components/tree/treeOps";
+import { auditDetails, toOutline, withRoot, ROOT } from "./mece/model";
 
-function runAudit(nodes) {
-  const byParent = {};
-  nodes.forEach((n) => {
-    if (n.parentId) {
-      byParent[n.parentId] = byParent[n.parentId] || [];
-      byParent[n.parentId].push(n);
-    }
-  });
+const COACH_ACTIONS = [{ type: "add_branch", label: "Add as a branch", payload: '{"text": "the branch", "parentText": "exact text of the branch it goes under, or leave out for the top"}' }];
 
-  let overlaps = false;
-  let gaps = false;
-  Object.values(byParent).forEach((siblings) => {
-    const texts = siblings.map((s) => (s.text || "").trim().toLowerCase());
-    if (new Set(texts).size !== texts.length) overlaps = true;
-    if (siblings.length < 2) gaps = true;
-  });
+const HINTS = {
+  define: "Write the problem at the top as one clear question, e.g. “Why did gross margin fall 4 points in Q3?”",
+  break: "Split the question into two to four branches. Each branch is one part of the answer.",
+  check: "Fix anything listed above: no two branches under the same parent should say the same thing, and every split needs at least two branches.",
+};
 
-  return { overlaps, gaps, checkedAt: new Date().toISOString() };
+function meceSteps(nodes, details) {
+  const root = nodes.find((n) => !n.parentId);
+  const defined = Boolean(root && String(root.text ?? "").trim() && root.text !== ROOT.text && root.text !== "New node");
+  const broken = Boolean(root) && nodes.filter((n) => n.parentId === root.id).length >= 2;
+  const clean = broken && details.overlaps.length === 0 && details.gaps.length === 0;
+  return [
+    { key: "define", label: "Define the problem", done: defined },
+    { key: "break", label: "Break it down", done: broken },
+    { key: "check", label: "Check overlaps and gaps", done: clean },
+  ];
+}
+
+function issues(nodes, details) {
+  const name = (id) => String(nodes.find((n) => n.id === id)?.text ?? "").trim() || "Untitled";
+  return [
+    ...details.overlaps.map((o) => (o.empty ? `Empty branches under "${name(o.parentId)}"` : `Overlap under "${name(o.parentId)}"`)),
+    ...details.gaps.map((id) => `Only one branch under "${name(id)}"`),
+  ];
 }
 
 export default function Mece() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [audit, setAudit] = useState(null);
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withRoot });
+  const [pickedStep, setPickedStep] = useState(null);
+  const setNodes = useCallback((nodes) => update((d) => ({ ...d, nodes })), [update]);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-      setAudit(runAudit(d.data?.nodes || []));
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="mece" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
+  const nodes = data.nodes;
+  const details = auditDetails(nodes);
+  const steps = meceSteps(nodes, details);
+  const currentStep = pickedStep || steps.find((s) => !s.done)?.key || "check";
+  const list = issues(nodes, details);
+  const hasBranches = nodes.some((n) => n.parentId);
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_branch") return false;
+    const text = String(s.action.payload?.text || s.title || "").trim();
+    if (!text || !data.nodes.some((n) => !n.parentId)) return false;
+    const newId = `n${Date.now()}`;
+    update((d) => ({ ...d, nodes: addBranch(d.nodes, { text, parentText: s.action.payload?.parentText }, newId) || d.nodes }));
+    return true;
   }
 
-  function onNodesChange(nodes) {
-    setDoc((d) => ({ ...d, data: { ...d.data, nodes } }));
-    setAudit(runAudit(nodes));
-    scheduleSave({ data: { ...doc.data, nodes } });
-  }
+  const exportOptions = [
+    { label: "Copy as outline", icon: "content_copy", onSelect: () => navigator.clipboard?.writeText(toOutline(nodes)).catch(() => {}) },
+  ];
 
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  function exportLogic() {
-    const nodes = doc.data?.nodes || [];
-    const byParent = {};
-    nodes.forEach((n) => {
-      byParent[n.parentId ?? "root"] = byParent[n.parentId ?? "root"] || [];
-      byParent[n.parentId ?? "root"].push(n);
-    });
-    const root = nodes.find((n) => !n.parentId);
-    function render(node, depth) {
-      const children = byParent[node.id] || [];
-      return (
-        "  ".repeat(depth) +
-        "- " +
-        node.text +
-        "\n" +
-        children.map((c) => render(c, depth + 1)).join("")
-      );
-    }
-    const text = root ? render(root, 0) : "";
-    navigator.clipboard?.writeText(text).catch(() => {});
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading MECE workspace…</div>
-      </Layout>
-    );
-  }
-
-  const nodes = doc.data?.nodes || [];
+  const verdict = !hasBranches ? "Add branches to check" : list.length === 0 ? "No overlaps or gaps" : `${list.length} ${list.length === 1 ? "thing" : "things"} to fix`;
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              MECE Workspace
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-on-surface-variant">{saveState}</span>
-            <span
-              className={`text-xs font-semibold px-3 py-1.5 rounded-full ${
-                audit?.overlaps
-                  ? "bg-red-100 text-red-700"
-                  : "bg-emerald-100 text-emerald-700"
-              }`}
-            >
-              {audit?.overlaps ? "Overlaps Detected" : "No Overlaps Active"}
-            </span>
-            <span
-              className={`text-xs font-semibold px-3 py-1.5 rounded-full ${
-                audit?.gaps
-                  ? "bg-amber-100 text-amber-700"
-                  : "bg-emerald-100 text-emerald-700"
-              }`}
-            >
-              {audit?.gaps ? "Gaps Possible" : "No Gaps Verified"}
-            </span>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_280px] gap-6">
-          <TreeCanvas
-            nodes={nodes}
-            onNodesChange={onNodesChange}
-            accentClass="border-secondary"
-            emptyHint="Add the core problem, then branch it into mutually exclusive categories."
-          />
-
-          <div className="flex flex-col gap-4">
-            <div className="bg-white border border-outline-variant rounded-lg p-5">
-              <div className="text-sm font-semibold mb-3">Visual Audit</div>
-              <div className="space-y-2 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="text-on-surface-variant">Mutually Exclusive</span>
-                  <span className={audit?.overlaps ? "text-red-600" : "text-emerald-600"}>
-                    {audit?.overlaps ? "FAILED" : "PASSED"}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-on-surface-variant">Collectively Exhaustive</span>
-                  <span className={audit?.gaps ? "text-amber-600" : "text-emerald-600"}>
-                    {audit?.gaps ? "GAPS FOUND" : "PASSED"}
-                  </span>
-                </div>
-              </div>
-              <div className="flex flex-col gap-2 mt-4">
-                <button
-                  onClick={() => setAudit(runAudit(nodes))}
-                  className="bg-primary text-white text-sm font-semibold px-3 py-2 rounded-md"
-                >
-                  Run Audit
-                </button>
-                <button
-                  onClick={exportLogic}
-                  className="border border-outline-variant text-sm font-semibold px-3 py-2 rounded-md flex items-center justify-center gap-2"
-                >
-                  <Icon name="content_copy" className="text-[16px]" />
-                  Export Logic
-                </button>
-              </div>
-            </div>
-            <div className="bg-white border border-outline-variant rounded-lg p-5">
-              <div className="text-sm font-semibold mb-2">MECE Tip</div>
-              <p className="text-sm text-on-surface-variant">
-                Every group of sibling nodes should cover the whole problem with no
-                overlap. Aim for at least two categories per branch.
-              </p>
-            </div>
-          </div>
-        </div>
+    <FrameworkFrame
+      tool="mece"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={currentStep}
+      onStepChange={setPickedStep}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      exportOptions={exportOptions}
+      data={data}
+    >
+      <div className="flex flex-col gap-3 p-4 md:p-5">
+        <AnswerCard label="MECE check" value={verdict} valueClassName="text-[24px]">
+          {list.length > 0 && (
+            <ul className="mt-1 flex flex-col gap-0.5 text-sm text-line-2">
+              {list.map((t) => (
+                <li key={t} className="flex items-start gap-1.5">
+                  <Icon name="error" className="mt-px text-[16px] text-glow-2" />
+                  {t}
+                </li>
+              ))}
+            </ul>
+          )}
+        </AnswerCard>
+        <p className="flex items-start gap-2 rounded-[10px] border border-line bg-bg px-3 py-2 text-[13px] text-ink-2">
+          <Icon name="lightbulb" className="mt-px text-[17px] text-accent" />
+          {HINTS[currentStep]}
+        </p>
+        <TreeCanvas
+          nodes={nodes}
+          onNodesChange={setNodes}
+          height="max(480px, calc(100vh - 280px))"
+          emptyHint="Write your question, then branch it out with Add node."
+        />
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
