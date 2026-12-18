@@ -1,365 +1,222 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { AnswerCard, EmptyHint } from "../components/blocks";
+import { btnGhost, btnSm, card } from "../components/ui";
+import { JOHARI, PRIORITIES, analyzeFeedback, defaultData } from "./threeSixtyFeedback/model";
 
-const JOHARI_META = {
-  open: {
-    label: "Open Area",
-    hint: "Known to self and others.",
-    dot: "bg-secondary",
-    chip: "bg-secondary-fixed text-on-secondary-fixed",
-  },
-  blind: {
-    label: "Blind Spot",
-    hint: "Known to others, not to self.",
-    dot: "bg-error",
-    chip: "bg-error-container text-on-error-container",
-  },
-  hidden: {
-    label: "Hidden Area",
-    hint: "Known to self, not to others.",
-    dot: "bg-primary",
-    chip: "bg-primary-container text-white",
-  },
-};
+const COACH_ACTIONS = [
+  { type: "add_johari", label: "Add to the window", payload: '{"area": one of ["open","blind","hidden"], "text": "the behaviour"}' },
+  { type: "add_start_doing", label: "Add to start doing", payload: '{"text": "something to try", "priority": one of ["High","Medium","Low"]}' },
+];
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const arr = (v) => (Array.isArray(v) ? v : []);
+const removeBtn = "grid h-7 w-7 flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag";
+const defaults = (stored) => ({ ...defaultData(), ...stored });
+const STEPS = [
+  { key: "scores", label: "Scores" },
+  { key: "johari", label: "Johari window" },
+  { key: "keepstart", label: "Keep and start" },
+];
 
-function defaultData() {
-  return {
-    competencies: [
-      { id: "c1", name: "Strategic Vision", score: 4 },
-      { id: "c2", name: "Operational Excellence", score: 4 },
-      { id: "c3", name: "Emotional Intelligence", score: 3 },
-      { id: "c4", name: "Team Development", score: 3 },
-    ],
-    johari: { open: [], blind: [], hidden: [] },
-    keepDoing: [],
-    startDoing: [],
-  };
-}
-
-// Deterministic heuristic — no external LLM call.
-function analyzeFeedback(data) {
-  const competencies = data.competencies || [];
-  if (competencies.length === 0) {
-    return {
-      hasContent: false,
-      summary: "Add competency scores and quadrant notes to generate a read on blind spots.",
-      avg: 0,
-      weakest: null,
-      blindSpotCount: 0,
-    };
-  }
-  const avg = competencies.reduce((s, c) => s + Number(c.score || 0), 0) / competencies.length;
-  const weakest = [...competencies].sort((a, b) => a.score - b.score)[0];
-  const blindSpotCount = (data.johari?.blind || []).length;
-  const keepCount = (data.keepDoing || []).length;
-  const startCount = (data.startDoing || []).length;
-
-  let summary;
-  if (blindSpotCount >= 2) {
-    summary = `${blindSpotCount} blind-spot themes were flagged — these are risks the respondents see that you likely don't. Address these before your next 1:1 cycle.`;
-  } else if (weakest && weakest.score <= 3) {
-    summary = `"${weakest.name}" is the lowest-rated competency (${weakest.score}/5). Pair it with a "Start Doing" action to close the gap.`;
-  } else {
-    summary = "Scores are consistently strong and no major blind spots were flagged — focus development on stretch goals rather than gap-closing.";
-  }
-
-  const balance =
-    startCount > keepCount
-      ? "More growth areas than reinforced strengths were raised — expect this cycle to feel like a stretch review."
-      : "Feedback skews toward reinforcing existing strengths — good sign for retention, but watch for complacency.";
-
-  return { hasContent: true, summary, avg: Math.round(avg * 10) / 10, weakest, blindSpotCount, balance };
+function AddRow({ label, placeholder, onAdd, children }) {
+  const [text, setText] = useState("");
+  return (
+    <form
+      aria-label={label}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        onAdd(text.trim());
+        setText("");
+      }}
+      className="mt-2 flex flex-wrap gap-2"
+    >
+      <input aria-label={label} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} className={`${field} w-0 flex-[1_1_160px]`} />
+      {children}
+      <button type="submit" className={`${btnGhost} ${btnSm}`}>Add</button>
+    </form>
+  );
 }
 
 export default function ThreeSixtyFeedback() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newJohari, setNewJohari] = useState({ open: "", blind: "", hidden: "" });
-  const [newKeep, setNewKeep] = useState({ text: "", source: "" });
-  const [newStart, setNewStart] = useState({ text: "", priority: "Medium" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const [picked, setPicked] = useState(null);
+  const [priority, setPriority] = useState("Medium");
+  const [source, setSource] = useState("");
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="three_sixty_feedback" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const comps = arr(data.competencies);
+  const johari = data.johari && typeof data.johari === "object" ? data.johari : {};
+  const keep = arr(data.keepDoing);
+  const start = arr(data.startDoing);
+  const a = analyzeFeedback(data);
+  const j = (d) => (d.johari && typeof d.johari === "object" ? d.johari : {});
+  const setJohari = (key, fn) => update((d) => ({ ...d, johari: { ...j(d), [key]: fn(arr(j(d)[key])) } }));
+  const addStart = (text, p) => update((d) => ({ ...d, startDoing: [...arr(d.startDoing), { id: `s${Date.now()}`, text, priority: p }] }));
+  const steps = [
+    { ...STEPS[0], done: comps.length > 0 },
+    { ...STEPS[1], done: JOHARI.some((q) => arr(johari[q.key]).length > 0) },
+    { ...STEPS[2], done: keep.length + start.length > 0 },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || "scores";
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading 360° feedback workshop…</div>
-      </Layout>
-    );
-  }
-
-  const { competencies, johari, keepDoing, startDoing } = doc.data;
-  const analysis = analyzeFeedback(doc.data);
-
-  function setScore(cid, score) {
-    updateData({ competencies: competencies.map((c) => (c.id === cid ? { ...c, score } : c)) });
-  }
-
-  function addJohariItem(key) {
-    const text = newJohari[key].trim();
-    if (!text) return;
-    updateData({ johari: { ...johari, [key]: [...(johari[key] || []), text] } });
-    setNewJohari((v) => ({ ...v, [key]: "" }));
-  }
-
-  function removeJohariItem(key, idx) {
-    updateData({ johari: { ...johari, [key]: johari[key].filter((_, i) => i !== idx) } });
-  }
-
-  function addKeep() {
-    if (!newKeep.text.trim()) return;
-    updateData({
-      keepDoing: [...keepDoing, { id: `k${Date.now()}`, text: newKeep.text.trim(), source: newKeep.source.trim() || "Peer" }],
-    });
-    setNewKeep({ text: "", source: "" });
-  }
-
-  function removeKeep(kid) {
-    updateData({ keepDoing: keepDoing.filter((k) => k.id !== kid) });
-  }
-
-  function addStart() {
-    if (!newStart.text.trim()) return;
-    updateData({
-      startDoing: [...startDoing, { id: `s${Date.now()}`, text: newStart.text.trim(), priority: newStart.priority }],
-    });
-    setNewStart({ text: "", priority: "Medium" });
-  }
-
-  function removeStart(sid) {
-    updateData({ startDoing: startDoing.filter((s) => s.id !== sid) });
+  function applySuggestion(s) {
+    const p = s.action?.payload || {};
+    const text = String(p.text || "").trim();
+    if (!text) return false;
+    if (s.action?.type === "add_johari" && JOHARI.some((q) => q.key === p.area)) {
+      setJohari(p.area, (list) => [...list, text]);
+      return true;
+    }
+    if (s.action?.type === "add_start_doing") {
+      addStart(text, PRIORITIES.includes(p.priority) ? p.priority : "Medium");
+      return true;
+    }
+    return false;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              360-Degree Feedback Workshop
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-on-surface-variant max-w-2xl mb-8">
-          Map self vs. external perception with the Johari Window, rate core competencies, and
-          capture qualitative "keep doing" / "start doing" feedback.
-        </p>
+    <FrameworkFrame
+      tool="three_sixty_feedback"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(k) => {
+        setPicked(k);
+        document.getElementById(`tsf-${k}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard label="Average score" value={a.hasContent ? `${a.avg} / 5` : "—"} sub={a.summary}>
+          {a.balance && <p className="mt-2 text-[13px] text-line-2">{a.balance}</p>}
+        </AnswerCard>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_340px] gap-8">
-          <div className="flex flex-col gap-8">
-            {/* Johari Window */}
-            <div className="bg-white rounded-xl border border-outline-variant shadow-sm overflow-hidden">
-              <div className="p-6 border-b border-outline-variant">
-                <h3 className="text-lg font-bold text-primary">Johari Window Analysis</h3>
-                <p className="text-sm text-on-surface-variant">Self vs. external perception mapping</p>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-6">
-                {["open", "blind", "hidden"].map((key) => {
-                  const meta = JOHARI_META[key];
-                  return (
-                    <div key={key} className="border border-outline-variant rounded-lg p-4">
-                      <h4 className="font-semibold text-primary mb-2 flex items-center gap-2 text-sm">
-                        <span className={`w-2 h-2 rounded-full ${meta.dot}`} />
-                        {meta.label}
-                      </h4>
-                      <p className="text-xs text-on-surface-variant mb-3">{meta.hint}</p>
-                      <div className="flex flex-wrap gap-2 mb-3 min-h-[24px]">
-                        {(johari[key] || []).map((item, idx) => (
-                          <span key={idx} className={`px-2 py-1 text-xs rounded ${meta.chip} flex items-center gap-1`}>
-                            {item}
-                            <button onClick={() => removeJohariItem(key, idx)} className="hover:opacity-70">
-                              <Icon name="close" className="text-[12px]" />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                      <input
-                        value={newJohari[key]}
-                        onChange={(e) => setNewJohari((v) => ({ ...v, [key]: e.target.value }))}
-                        onKeyDown={(e) => e.key === "Enter" && addJohariItem(key)}
-                        placeholder="Add trait + Enter"
-                        className="w-full text-xs border border-outline-variant rounded px-2 py-1.5 outline-none focus:border-secondary"
-                      />
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Competency Scores */}
-            <div className="bg-white rounded-xl p-8 border border-outline-variant shadow-sm">
-              <h3 className="text-lg font-bold text-primary mb-6">Competency Score</h3>
-              <div className="space-y-6">
-                {competencies.map((c) => (
-                  <div key={c.id}>
-                    <div className="flex justify-between mb-2 text-sm">
-                      <span className="font-medium">{c.name}</span>
-                      <span className="text-secondary font-semibold">{c.score.toFixed(1)}/5.0</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="0"
-                      max="5"
-                      step="0.1"
-                      value={c.score}
-                      onChange={(e) => setScore(c.id, Number(e.target.value))}
-                      className="w-full accent-secondary"
-                    />
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Keep Doing / Start Doing */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-6">
-                <div className="flex items-center gap-2 mb-4">
-                  <Icon name="check_circle" className="text-secondary" filled />
-                  <h3 className="font-bold text-primary">Keep Doing</h3>
-                </div>
-                <div className="space-y-3 mb-4">
-                  {keepDoing.map((k) => (
-                    <div key={k.id} className="p-3 rounded-lg border-l-4 border-secondary bg-surface-container-low group">
-                      <p className="text-sm italic mb-1">"{k.text}"</p>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs text-on-surface-variant">{k.source}</span>
-                        <button onClick={() => removeKeep(k.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error">
-                          <Icon name="close" className="text-[14px]" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {keepDoing.length === 0 && <p className="text-sm text-on-surface-variant">No entries yet.</p>}
-                </div>
-                <textarea
-                  value={newKeep.text}
-                  onChange={(e) => setNewKeep((v) => ({ ...v, text: e.target.value }))}
-                  placeholder="Quote or feedback to reinforce…"
-                  className="w-full text-sm border border-outline-variant rounded-md p-2 outline-none focus:border-secondary resize-none mb-2"
-                  rows={2}
-                />
-                <div className="flex gap-2">
+        <section id="tsf-scores" aria-labelledby="tsf-h-scores" className={`${card} scroll-mt-4 p-4`}>
+          <h2 id="tsf-h-scores" className="mb-3 text-[15px] font-semibold text-ink">Scores</h2>
+          <ul className="flex flex-col gap-3">
+            {comps.map((c, i) => {
+              const score = Number(c.score) || 0;
+              return (
+                <li key={c.id ?? i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1">
+                  <span className="text-sm font-semibold text-ink">{c.name}</span>
+                  <span className="mono text-sm text-ink-2">{score.toFixed(1)}</span>
                   <input
-                    value={newKeep.source}
-                    onChange={(e) => setNewKeep((v) => ({ ...v, source: e.target.value }))}
-                    placeholder="Source (e.g. Peer)"
-                    className="flex-1 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary"
+                    type="range"
+                    min={0}
+                    max={5}
+                    step={0.1}
+                    aria-label={`Score, ${c.name || `competency ${i + 1}`}`}
+                    value={score}
+                    onChange={(e) => update((d) => ({ ...d, competencies: arr(d.competencies).map((x, k) => (k === i ? { ...x, score: Number(e.target.value) } : x)) }))}
+                    className="col-span-2 h-1.5 cursor-pointer accent-[var(--color-accent)]"
                   />
-                  <button onClick={addKeep} className="px-3 py-1.5 bg-secondary text-white rounded-md text-xs font-semibold">
-                    Add
-                  </button>
-                </div>
-              </div>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
 
-              <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-6">
-                <div className="flex items-center gap-2 mb-4">
-                  <Icon name="rocket_launch" className="text-primary" />
-                  <h3 className="font-bold text-primary">Start Doing</h3>
-                </div>
-                <div className="space-y-3 mb-4">
-                  {startDoing.map((s) => (
-                    <div key={s.id} className="p-3 rounded-lg border-l-4 border-primary bg-surface-container-low group">
-                      <p className="text-sm italic mb-1">"{s.text}"</p>
-                      <div className="flex justify-between items-center">
-                        <span className="text-xs px-2 py-0.5 bg-surface-container rounded">{s.priority}</span>
-                        <button onClick={() => removeStart(s.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error">
-                          <Icon name="close" className="text-[14px]" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                  {startDoing.length === 0 && <p className="text-sm text-on-surface-variant">No entries yet.</p>}
-                </div>
-                <textarea
-                  value={newStart.text}
-                  onChange={(e) => setNewStart((v) => ({ ...v, text: e.target.value }))}
-                  placeholder="Growth suggestion…"
-                  className="w-full text-sm border border-outline-variant rounded-md p-2 outline-none focus:border-secondary resize-none mb-2"
-                  rows={2}
-                />
-                <div className="flex gap-2">
-                  <select
-                    value={newStart.priority}
-                    onChange={(e) => setNewStart((v) => ({ ...v, priority: e.target.value }))}
-                    className="flex-1 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary"
-                  >
-                    <option>High Priority</option>
-                    <option>Medium</option>
-                    <option>Well-being</option>
-                    <option>Growth Opportunity</option>
-                  </select>
-                  <button onClick={addStart} className="px-3 py-1.5 bg-primary text-white rounded-md text-xs font-semibold">
-                    Add
-                  </button>
-                </div>
-              </div>
-            </div>
+        <section id="tsf-johari" aria-labelledby="tsf-h-johari" className="scroll-mt-4">
+          <h2 id="tsf-h-johari" className="mb-2 text-[15px] font-semibold text-ink">Johari window</h2>
+          <div className="grid gap-3 md:grid-cols-2">
+            {JOHARI.map((q) => {
+              const items = arr(johari[q.key]);
+              return (
+                <section key={q.key} aria-labelledby={`tsf-j-${q.key}`} className={`${card} min-w-0 p-4`}>
+                  <h3 id={`tsf-j-${q.key}`} className="text-sm font-semibold text-ink">{q.label}</h3>
+                  <p className="text-[13px] text-ink-3">{q.hint}</p>
+                  {items.length > 0 && (
+                    <ul aria-label={`${q.label} notes`} className="mt-2 flex flex-col gap-1.5">
+                      {items.map((t, i) => (
+                        <li key={i} className="flex items-center gap-2 rounded-[10px] border border-line px-2.5 py-1.5 text-sm text-ink">
+                          <span className="min-w-0 flex-1">{t}</span>
+                          <button type="button" aria-label={`Remove ${t}`} onClick={() => setJohari(q.key, (list) => list.filter((_, k) => k !== i))} className={removeBtn}>
+                            <Icon name="close" className="text-[17px]" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  <AddRow label={`Add to ${q.label}`} placeholder={q.key === "blind" ? "Behaviour others saw, e.g. interrupts in reviews" : "A behaviour"} onAdd={(t) => setJohari(q.key, (list) => [...list, t])} />
+                </section>
+              );
+            })}
+            <section aria-labelledby="tsf-j-unknown" className="min-w-0 rounded-[16px] border border-dashed border-line-2 p-4">
+              <h3 id="tsf-j-unknown" className="text-sm font-semibold text-ink-2">Unknown</h3>
+              <p className="text-[13px] text-ink-3">Not known to you or to others yet. New roles and stretch work bring it out, so there's nothing to write here.</p>
+            </section>
           </div>
+        </section>
 
-          <aside className="bg-white border border-outline-variant rounded-xl p-6 flex flex-col h-fit sticky top-24">
-            <div className="flex items-center gap-2 mb-5">
-              <Icon name="auto_awesome" className="text-secondary" filled />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-primary">AI Insights Summary</h3>
-            </div>
-            <div className="p-4 bg-surface-container rounded-xl border border-secondary-container mb-4">
-              <p className="text-sm text-on-surface">{analysis.summary}</p>
-            </div>
-            {analysis.hasContent && (
-              <>
-                <div className="pt-4 border-t border-outline-variant mb-4">
-                  <div className="flex justify-between items-center text-xs uppercase text-on-surface-variant mb-1">
-                    <span>Average Score</span>
-                    <span className="text-secondary font-bold">{analysis.avg}/5.0</span>
-                  </div>
-                  <div className="w-full bg-surface-container-high h-2 rounded-full overflow-hidden">
-                    <div className="bg-secondary h-full transition-all duration-500" style={{ width: `${(analysis.avg / 5) * 100}%` }} />
-                  </div>
-                </div>
-                <p className="text-xs text-on-surface-variant">{analysis.balance}</p>
-              </>
+        <section id="tsf-keepstart" aria-labelledby="tsf-h-keepstart" className="grid scroll-mt-4 gap-3 md:grid-cols-2">
+          <h2 id="tsf-h-keepstart" className="sr-only">Keep and start</h2>
+          <section aria-labelledby="tsf-keep" className={`${card} min-w-0 p-4`}>
+            <h3 id="tsf-keep" className="text-sm font-semibold text-ink">Keep doing</h3>
+            {keep.length === 0 ? (
+              <EmptyHint example="Fixing rota gaps before anyone asks, from a peer" className="mt-1">Add the strengths people want to see more of.</EmptyHint>
+            ) : (
+              <ul aria-label="Keep doing" className="mt-2 flex flex-col gap-1.5">
+                {keep.map((k, i) => (
+                  <li key={k.id ?? i} className="flex items-center gap-2 rounded-[10px] border border-line px-2.5 py-1.5 text-sm">
+                    <span className="min-w-0 flex-1 text-ink">{k.text}</span>
+                    {k.source && <span className="text-xs text-ink-3">{k.source}</span>}
+                    <button type="button" aria-label={`Remove ${k.text || "item"}`} onClick={() => update((d) => ({ ...d, keepDoing: arr(d.keepDoing).filter((_, x) => x !== i) }))} className={removeBtn}>
+                      <Icon name="close" className="text-[17px]" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
-          </aside>
-        </div>
+            <AddRow
+              label="Add to keep doing"
+              placeholder="A strength to keep"
+              onAdd={(t) => {
+                update((d) => ({ ...d, keepDoing: [...arr(d.keepDoing), { id: `k${Date.now()}`, text: t, source: source.trim() || "Peer" }] }));
+                setSource("");
+              }}
+            >
+              <input aria-label="Who said it" placeholder="Who said it" value={source} onChange={(e) => setSource(e.target.value)} className={`${field} w-32`} />
+            </AddRow>
+          </section>
+          <section aria-labelledby="tsf-start" className={`${card} min-w-0 p-4`}>
+            <h3 id="tsf-start" className="text-sm font-semibold text-ink">Start doing</h3>
+            {start.length === 0 ? (
+              <EmptyHint example="Hold a monthly 1:1 with each nurse" className="mt-1">Add things you could try next week.</EmptyHint>
+            ) : (
+              <ul aria-label="Start doing" className="mt-2 flex flex-col gap-1.5">
+                {start.map((s, i) => (
+                  <li key={s.id ?? i} className="flex items-center gap-2 rounded-[10px] border border-line px-2.5 py-1.5 text-sm">
+                    <span className="min-w-0 flex-1 text-ink">{s.text}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${s.priority === "High" ? "bg-flag-tint text-flag" : s.priority === "Low" ? "bg-bg-soft text-ink-3" : "bg-warn-tint text-warn"}`}>{s.priority || "Medium"}</span>
+                    <button type="button" aria-label={`Remove ${s.text || "item"}`} onClick={() => update((d) => ({ ...d, startDoing: arr(d.startDoing).filter((_, x) => x !== i) }))} className={removeBtn}>
+                      <Icon name="close" className="text-[17px]" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <AddRow label="Add to start doing" placeholder="Something to try" onAdd={(t) => addStart(t, priority)}>
+              <select aria-label="Priority" value={priority} onChange={(e) => setPriority(e.target.value)} className={field}>
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>{p}</option>
+                ))}
+              </select>
+            </AddRow>
+          </section>
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

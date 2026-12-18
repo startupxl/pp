@@ -1,292 +1,140 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useFocusLater } from "../hooks/useFocusLater";
+import { AnswerCard, ProgressField } from "../components/blocks";
+import { btnSm, btnGhost, card } from "../components/ui";
+import { DEFAULT_QUARTERS, analyzeRoadmap, moveMilestone } from "./productRoadmap/model";
 
-const DEFAULT_QUARTERS = () => [
-  { id: "q1", label: "Q1: Foundation", milestones: [] },
-  { id: "q2", label: "Q2: Scaling", milestones: [] },
-  { id: "q3", label: "Q3: Ecosystem", milestones: [] },
-  { id: "q4", label: "Q4: Intelligence", milestones: [] },
-];
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const inline = "w-full min-w-0 rounded-md border border-transparent bg-transparent px-1 py-0.5 hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none";
+const defaults = (stored) => ({ ...stored, quarters: Array.isArray(stored.quarters) && stored.quarters.length ? stored.quarters : DEFAULT_QUARTERS() });
+const ms = (q) => (Array.isArray(q?.milestones) ? q.milestones : []);
+const emptyDraft = { category: "", title: "", description: "" };
 
-function analyzeRoadmap(quarters) {
-  const all = quarters.flatMap((q) => q.milestones);
-  if (all.length === 0) {
-    return { total: 0, avgProgress: 0, insight: "Add milestones to each quarter to see roadmap health." };
-  }
-  const avgProgress = Math.round(all.reduce((s, m) => s + Number(m.progress || 0), 0) / all.length);
-  const perQuarter = quarters.map((q) => ({
-    id: q.id,
-    label: q.label,
-    avg: q.milestones.length
-      ? Math.round(q.milestones.reduce((s, m) => s + Number(m.progress || 0), 0) / q.milestones.length)
-      : null,
-    count: q.milestones.length,
-  }));
-  const weakest = perQuarter.filter((q) => q.avg !== null).sort((a, b) => a.avg - b.avg)[0];
-  const insight = weakest
-    ? `${weakest.label} is trailing at ${weakest.avg}% average progress across ${weakest.count} milestone${weakest.count === 1 ? "" : "s"} — consider reprioritizing resources there.`
-    : "Add progress to your milestones to get a health read.";
-  return { total: all.length, avgProgress, insight, perQuarter };
+function Milestone({ m, prev, next, onChange, onMove, onRemove }) {
+  const name = m.title || "Untitled milestone";
+  return (
+    <li className="flex flex-col gap-2 rounded-[10px] border border-line bg-bg p-3">
+      <div className="flex items-start gap-1">
+        <div className="min-w-0 flex-1">
+          <input aria-label={`Category, ${name}`} value={m.category ?? ""} placeholder="Category" onChange={(e) => onChange({ category: e.target.value })} className={`${inline} w-auto max-w-full rounded-full bg-accent-tint px-2 text-xs font-semibold text-accent`} />
+          <input aria-label={`Milestone, ${name}`} value={m.title ?? ""} placeholder="What customers get" onChange={(e) => onChange({ title: e.target.value })} className={`${inline} mt-1 text-sm font-semibold text-ink`} />
+        </div>
+        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="grid h-7 w-7 flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+          <Icon name="close" className="text-[17px]" />
+        </button>
+      </div>
+      <textarea aria-label={`Description, ${name}`} rows={2} value={m.description ?? ""} placeholder="One line on why it matters" onChange={(e) => onChange({ description: e.target.value })} className={`${inline} resize-none text-[13px] text-ink-2`} />
+      <ProgressField label={`Progress, ${name}`} value={m.progress ?? 0} onChange={(v) => onChange({ progress: v })} />
+      {(prev || next) && (
+        <div className="flex flex-wrap gap-1">
+          {prev && (
+            <button type="button" aria-label={`Move ${name} to ${prev}`} onClick={() => onMove(-1)} className={`${btnGhost} ${btnSm}`}>
+              <Icon name="arrow_back" className="text-[16px]" /> Earlier
+            </button>
+          )}
+          {next && (
+            <button type="button" aria-label={`Move ${name} to ${next}`} onClick={() => onMove(1)} className={`${btnGhost} ${btnSm}`}>
+              Later <Icon name="arrow_forward" className="text-[16px]" />
+            </button>
+          )}
+        </div>
+      )}
+    </li>
+  );
 }
 
 export default function ProductRoadmap() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newMilestone, setNewMilestone] = useState({});
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const focusLater = useFocusLater();
+  const [drafts, setDrafts] = useState({});
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="product_roadmap" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
+  const quarters = data.quarters;
+  const a = analyzeRoadmap(quarters);
+  const coachActions = [
+    {
+      type: "add_milestone",
+      label: "Add to the roadmap",
+      payload: `{"quarter": one of ${JSON.stringify(quarters.map((q) => q.id).filter(Boolean))}, "title": "what customers get", "category": "short label", "description": "one line"}`,
+    },
+  ];
+  const qs = (d) => (Array.isArray(d.quarters) && d.quarters.length ? d.quarters : quarters);
+  const setQuarters = (fn) => update((d) => ({ ...d, quarters: fn(qs(d)) }));
+  const setQuarter = (qi, patch) => setQuarters((list) => list.map((q, i) => (i === qi ? { ...q, ...patch } : q)));
+  const setMs = (qi, fn) => setQuarters((list) => list.map((q, i) => (i === qi ? { ...q, milestones: fn(ms(q)) } : q)));
+  const addTo = (qi, m) => setMs(qi, (list) => [...list, { id: `m${Date.now()}`, category: m.category || "Feature", title: m.title, description: m.description || "", progress: 0 }]);
+
+  function add(e, qi) {
+    e.preventDefault();
+    const d = drafts[qi] || emptyDraft;
+    if (!d.title.trim()) return;
+    addTo(qi, { category: d.category.trim(), title: d.title.trim(), description: d.description.trim() });
+    setDrafts((v) => ({ ...v, [qi]: emptyDraft }));
   }
 
-  function updateData(patch) {
-    const nextData = { ...doc.data, ...patch };
-    setDoc((d) => ({ ...d, data: nextData }));
-    scheduleSave({ data: nextData });
+  function applySuggestion(s) {
+    const p = s.action?.payload || {};
+    const qi = quarters.findIndex((q) => q.id === p.quarter);
+    if (s.action?.type !== "add_milestone" || qi < 0 || !String(p.title || "").trim()) return false;
+    addTo(qi, { category: String(p.category || "").trim(), title: String(p.title).trim(), description: String(p.description || "").trim() });
+    return true;
   }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  const quarters = doc?.data?.quarters?.length ? doc.data.quarters : DEFAULT_QUARTERS();
-
-  function addMilestone(qid) {
-    const draft = newMilestone[qid];
-    if (!draft?.title?.trim()) return;
-    updateData({
-      quarters: quarters.map((q) =>
-        q.id === qid
-          ? {
-              ...q,
-              milestones: [
-                ...q.milestones,
-                {
-                  id: `m${Date.now()}`,
-                  category: draft.category?.trim() || "Feature",
-                  title: draft.title.trim(),
-                  description: draft.description?.trim() || "",
-                  progress: 0,
-                },
-              ],
-            }
-          : q
-      ),
-    });
-    setNewMilestone((v) => ({ ...v, [qid]: { category: "", title: "", description: "" } }));
-  }
-
-  function removeMilestone(qid, mid) {
-    updateData({
-      quarters: quarters.map((q) =>
-        q.id === qid ? { ...q, milestones: q.milestones.filter((m) => m.id !== mid) } : q
-      ),
-    });
-  }
-
-  function updateMilestone(qid, mid, patch) {
-    updateData({
-      quarters: quarters.map((q) =>
-        q.id === qid
-          ? { ...q, milestones: q.milestones.map((m) => (m.id === mid ? { ...m, ...patch } : m)) }
-          : q
-      ),
-    });
-  }
-
-  function moveMilestone(qid, mid, direction) {
-    const idx = quarters.findIndex((q) => q.id === qid);
-    const targetIdx = idx + direction;
-    if (targetIdx < 0 || targetIdx >= quarters.length) return;
-    const milestone = quarters[idx].milestones.find((m) => m.id === mid);
-    if (!milestone) return;
-    const nextQuarters = quarters.map((q, i) => {
-      if (i === idx) return { ...q, milestones: q.milestones.filter((m) => m.id !== mid) };
-      if (i === targetIdx) return { ...q, milestones: [...q.milestones, milestone] };
-      return q;
-    });
-    updateData({ quarters: nextQuarters });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading roadmap…</div>
-      </Layout>
-    );
-  }
-
-  const analysis = analyzeRoadmap(quarters);
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Product Roadmap Workshop
-            </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
+    <FrameworkFrame tool="product_roadmap" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={coachActions} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard label="Average progress" value={a.total ? `${a.avgProgress}%` : "—"} sub={a.insight} />
 
-        <p className="text-on-surface-variant max-w-2xl mb-8">
-          Visualize and plan the strategic trajectory of your product across the next four quarters.
-        </p>
-
-        <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-8">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 overflow-x-auto">
-            {quarters.map((q, qi) => (
-              <div key={q.id} className="space-y-4 min-w-[260px]">
-                <div className="flex items-center justify-between px-1">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-primary bg-primary-fixed/40 px-3 py-1 rounded-full">
-                    {q.label}
-                  </span>
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {quarters.map((q, qi) => {
+            const d = drafts[qi] || emptyDraft;
+            const stat = a.perQuarter?.[qi];
+            const label = q.label || `Quarter ${qi + 1}`;
+            return (
+              <section key={q.id ?? qi} aria-label={label} className={`${card} flex min-w-0 flex-col gap-3 p-3`}>
+                <div>
+                  <input aria-label={`Quarter name, ${label}`} value={q.label ?? ""} placeholder={`Quarter ${qi + 1}`} onChange={(e) => setQuarter(qi, { label: e.target.value })} className={`${inline} text-[15px] font-semibold text-ink`} />
+                  <p className="mono px-1 text-xs text-ink-3">
+                    {ms(q).length} {ms(q).length === 1 ? "milestone" : "milestones"}
+                    {stat?.avg !== null && stat?.avg !== undefined ? `, ${stat.avg}% done` : ""}
+                  </p>
                 </div>
-                {q.milestones.map((m) => (
-                  <div
-                    key={m.id}
-                    className="bg-white rounded-xl p-4 border border-outline-variant shadow-sm group"
-                  >
-                    <div className="flex justify-between items-start mb-2">
-                      <span className="text-[10px] font-bold text-secondary uppercase bg-secondary-container px-2 py-0.5 rounded">
-                        {m.category}
-                      </span>
-                      <button
-                        onClick={() => removeMilestone(q.id, m.id)}
-                        className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"
-                      >
-                        <Icon name="close" className="text-[14px]" />
-                      </button>
-                    </div>
-                    <h4 className="font-semibold text-primary text-sm mb-1">{m.title}</h4>
-                    {m.description && (
-                      <p className="text-xs text-on-surface-variant mb-3 line-clamp-2">
-                        {m.description}
-                      </p>
-                    )}
-                    <div className="flex items-center gap-2 mb-2">
-                      <input
-                        type="range"
-                        min="0"
-                        max="100"
-                        value={m.progress || 0}
-                        onChange={(e) =>
-                          updateMilestone(q.id, m.id, { progress: Number(e.target.value) })
-                        }
-                        className="flex-1 accent-secondary h-1"
+                {ms(q).length > 0 && (
+                  <ul aria-label={`Milestones, ${label}`} className="flex flex-col gap-2">
+                    {ms(q).map((m, mi) => (
+                      <Milestone
+                        key={m.id ?? mi}
+                        m={m}
+                        prev={qi > 0 ? quarters[qi - 1].label || `Quarter ${qi}` : null}
+                        next={qi < quarters.length - 1 ? quarters[qi + 1].label || `Quarter ${qi + 2}` : null}
+                        onChange={(patch) => setMs(qi, (list) => list.map((x, j) => (j === mi ? { ...x, ...patch } : x)))}
+                        onMove={(dir) => (focusLater((l) => l.startsWith(`Move ${m.title || "Untitled milestone"} to `)), setQuarters((list) => moveMilestone(list, qi, mi, dir)))}
+                        onRemove={() => setMs(qi, (list) => list.filter((_, j) => j !== mi))}
                       />
-                      <span className="text-xs font-bold text-primary w-9 text-right">
-                        {m.progress || 0}%
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center">
-                      <button
-                        onClick={() => moveMilestone(q.id, m.id, -1)}
-                        disabled={qi === 0}
-                        className="text-on-surface-variant hover:text-secondary disabled:opacity-20"
-                        title="Move to previous quarter"
-                      >
-                        <Icon name="chevron_left" className="text-[16px]" />
-                      </button>
-                      <button
-                        onClick={() => moveMilestone(q.id, m.id, 1)}
-                        disabled={qi === quarters.length - 1}
-                        className="text-on-surface-variant hover:text-secondary disabled:opacity-20"
-                        title="Move to next quarter"
-                      >
-                        <Icon name="chevron_right" className="text-[16px]" />
-                      </button>
-                    </div>
+                    ))}
+                  </ul>
+                )}
+                <form aria-label={`Add a milestone to ${label}`} onSubmit={(e) => add(e, qi)} className="mt-auto flex flex-col gap-2 border-t border-line pt-3">
+                  <input aria-label={`New milestone, ${label}`} placeholder="What customers get, e.g. online booking" value={d.title} onChange={(e) => setDrafts((v) => ({ ...v, [qi]: { ...d, title: e.target.value } }))} className={field} />
+                  <div className="flex gap-2">
+                    <input aria-label={`New milestone category, ${label}`} placeholder="Category" value={d.category} onChange={(e) => setDrafts((v) => ({ ...v, [qi]: { ...d, category: e.target.value } }))} className={`${field} w-0 flex-1`} />
+                    <button type="submit" className={`${btnGhost} ${btnSm}`}>
+                      <Icon name="add" className="text-[16px]" /> Add
+                    </button>
                   </div>
-                ))}
-                <div className="bg-surface-container/30 border-2 border-dashed border-outline-variant/40 rounded-xl p-3 space-y-2">
-                  <input
-                    value={newMilestone[q.id]?.category || ""}
-                    onChange={(e) =>
-                      setNewMilestone((v) => ({ ...v, [q.id]: { ...v[q.id], category: e.target.value } }))
-                    }
-                    placeholder="Category"
-                    className="w-full text-xs border border-outline-variant rounded-md px-2 py-1 outline-none focus:border-secondary"
-                  />
-                  <input
-                    value={newMilestone[q.id]?.title || ""}
-                    onChange={(e) =>
-                      setNewMilestone((v) => ({ ...v, [q.id]: { ...v[q.id], title: e.target.value } }))
-                    }
-                    placeholder="Milestone title"
-                    className="w-full text-xs border border-outline-variant rounded-md px-2 py-1 outline-none focus:border-secondary"
-                  />
-                  <button
-                    onClick={() => addMilestone(q.id)}
-                    disabled={!newMilestone[q.id]?.title?.trim()}
-                    className="w-full flex items-center justify-center gap-1 text-xs font-semibold text-on-surface-variant hover:text-secondary disabled:opacity-40 py-1"
-                  >
-                    <Icon name="add_circle" className="text-[16px]" />
-                    Add Milestone
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <aside className="bg-white border border-outline-variant rounded-xl p-6 flex flex-col h-fit sticky top-24">
-            <div className="flex items-center gap-2 mb-5">
-              <Icon name="auto_awesome" className="text-secondary" filled />
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-primary">
-                Roadmap Health
-              </h3>
-            </div>
-            <div className="p-4 bg-surface-container rounded-xl border border-secondary-container mb-4">
-              <p className="text-sm text-on-surface">{analysis.insight}</p>
-            </div>
-            <div className="space-y-3">
-              {(analysis.perQuarter || []).map((q) => (
-                <div key={q.id}>
-                  <div className="flex justify-between text-xs text-on-surface-variant mb-1">
-                    <span>{q.label}</span>
-                    <span>{q.avg === null ? "—" : `${q.avg}%`}</span>
-                  </div>
-                  <div className="w-full bg-surface-container-high h-1.5 rounded-full overflow-hidden">
-                    <div
-                      className="bg-secondary h-full transition-all duration-500"
-                      style={{ width: `${q.avg || 0}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <p className="text-xs text-on-surface-variant mt-4 pt-4 border-t border-outline-variant">
-              {analysis.total} total milestone{analysis.total === 1 ? "" : "s"} • {analysis.avgProgress}%
-              average progress
-            </p>
-          </aside>
+                </form>
+              </section>
+            );
+          })}
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

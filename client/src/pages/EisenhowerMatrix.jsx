@@ -1,177 +1,121 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import FrameworkGuide from "../components/FrameworkGuide";
-import AIAssistPanel from "../components/AIAssistPanel";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useFocusLater } from "../hooks/useFocusLater";
+import { AnswerCard, EmptyHint } from "../components/blocks";
+import { btnPrimary, card } from "../components/ui";
+import { ORDER, QUADRANTS, analyzeEisenhower, sampleTasks } from "./eisenhowerMatrix/model";
 
-function defaultData() {
-  return {
-    tasks: [
-      { id: "t1", text: "Respond to investor diligence request", urgent: true, important: true },
-      { id: "t2", text: "Write Q3 product roadmap", urgent: false, important: true },
-      { id: "t3", text: "Approve routine expense reports", urgent: true, important: false },
-      { id: "t4", text: "Reorganize the shared drive folder structure", urgent: false, important: false },
-    ],
-  };
-}
+const COACH_ACTIONS = [{ type: "add_task", label: "Add this task", payload: '{"text": "the task", "urgent": true|false, "important": true|false}' }];
+const DOT = { do: "bg-flag", schedule: "bg-accent", delegate: "bg-glow-1", delete: "bg-line-2" };
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const defaults = (stored) => ({ ...stored, tasks: Array.isArray(stored.tasks) ? stored.tasks : sampleTasks() });
 
-const QUADRANTS = {
-  do: { label: "Do First", desc: "Urgent & Important", color: "bg-error text-white", advice: "Handle these yourself, now." },
-  schedule: { label: "Schedule", desc: "Important, Not Urgent", color: "bg-secondary text-white", advice: "Block time for these — this is where strategy happens." },
-  delegate: { label: "Delegate", desc: "Urgent, Not Important", color: "bg-primary-fixed-dim text-primary", advice: "Hand these off if you can." },
-  delete: { label: "Delete", desc: "Neither", color: "bg-outline-variant text-on-surface", advice: "Drop these or batch them for later." },
-};
-
-function quadrantFor(urgent, important) {
-  if (urgent && important) return "do";
-  if (!urgent && important) return "schedule";
-  if (urgent && !important) return "delegate";
-  return "delete";
-}
-
-// Deterministic heuristic — no external LLM call.
-function analyzeEisenhower(data) {
-  const tasks = (data.tasks || []).map((t) => ({ ...t, quadrant: quadrantFor(t.urgent, t.important) }));
-  const grouped = { do: [], schedule: [], delegate: [], delete: [] };
-  tasks.forEach((t) => grouped[t.quadrant].push(t));
-  const overloaded = grouped.do.length > grouped.schedule.length && grouped.do.length >= 3;
-  return { tasks, grouped, overloaded };
+function TaskRow({ task, onChange, onRemove, onMoved }) {
+  const name = task.text || "Untitled task";
+  return (
+    <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border border-line px-2.5 py-2">
+      <textarea aria-label={`Task ${task.index + 1}`} rows={1} value={task.text ?? ""} placeholder="Untitled task" onChange={(e) => onChange({ text: e.target.value.replace(/\n/g, " ") })} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), e.currentTarget.blur())} className="min-w-0 flex-[1_1_180px] resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm leading-snug text-ink [field-sizing:content] hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none" />
+      <label className="flex items-center gap-1.5 text-xs text-ink-2">
+        <input type="checkbox" aria-label={`Urgent, ${name}`} checked={!!task.urgent} onChange={(e) => (onMoved(`Urgent, ${name}`), onChange({ urgent: e.target.checked }))} className="accent-[var(--color-accent)]" />
+        Urgent
+      </label>
+      <label className="flex items-center gap-1.5 text-xs text-ink-2">
+        <input type="checkbox" aria-label={`Important, ${name}`} checked={!!task.important} onChange={(e) => (onMoved(`Important, ${name}`), onChange({ important: e.target.checked }))} className="accent-[var(--color-accent)]" />
+        Important
+      </label>
+      <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+        <Icon name="close" className="text-[17px]" />
+      </button>
+    </li>
+  );
 }
 
 export default function EisenhowerMatrix() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [draft, setDraft] = useState("");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const [draft, setDraft] = useState({ text: "", urgent: false, important: false });
+  const focusLater = useFocusLater();
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="eisenhower_matrix" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const list = data.tasks;
+  const a = analyzeEisenhower(data);
+  const setAt = (i, patch) =>
+    update((d) => ({ ...d, tasks: (Array.isArray(d.tasks) ? d.tasks : list).map((t, j) => (j === i ? { ...t, ...patch } : t)) }));
+  const removeAt = (i) => update((d) => ({ ...d, tasks: (Array.isArray(d.tasks) ? d.tasks : list).filter((_, j) => j !== i) }));
+  const addOne = (text, urgent, important) =>
+    update((d) => ({ ...d, tasks: [...(Array.isArray(d.tasks) ? d.tasks : list), { id: `t${Date.now()}`, text, urgent, important }] }));
+
+  function add(e) {
+    e.preventDefault();
+    if (!draft.text.trim()) return;
+    addOne(draft.text.trim(), draft.urgent, draft.important);
+    setDraft({ text: "", urgent: false, important: false });
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
+  function applySuggestion(s) {
+    const p = s.action?.payload || {};
+    if (s.action?.type !== "add_task" || !String(p.text || "").trim()) return false;
+    addOne(String(p.text).trim(), p.urgent === true, p.important === true);
+    return true;
   }
 
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading Eisenhower Matrix…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeEisenhower(data);
-
-  function updateTask(tid, patch) {
-    updateData({ tasks: data.tasks.map((t) => (t.id === tid ? { ...t, ...patch } : t)) });
-  }
-
-  function removeTask(tid) {
-    updateData({ tasks: data.tasks.filter((t) => t.id !== tid) });
-  }
-
-  function addTask() {
-    if (!draft.trim()) return;
-    updateData({ tasks: [...data.tasks, { id: `t${Date.now()}`, text: draft.trim(), urgent: false, important: false }] });
-    setDraft("");
-  }
+  const doCount = a.grouped.do.length;
 
   return (
-    <Layout>
-      <div className="max-w-[1400px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Eisenhower Matrix</div>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={onTitleBlur} className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant" />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-sm text-on-surface-variant mb-4 max-w-2xl">Mark each task urgent and/or important — the quadrant tells you whether to do it now, schedule it, delegate it, or drop it.</p>
-        <FrameworkGuide toolKey="eisenhower_matrix" className="mb-6 max-w-2xl" />
-        <AIAssistPanel
-          toolKey="eisenhower_matrix"
-          frameworkName="Eisenhower Matrix"
-          documentData={data}
-          documentTitle={title}
-          className="mb-6 max-w-2xl"
+    <FrameworkFrame tool="eisenhower_matrix" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Needs you now"
+          value={`${doCount} ${doCount === 1 ? "task" : "tasks"}`}
+          sub={a.overloaded ? "More to do now than to plan. Move one to Schedule." : "Your urgent work is under control."}
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-          {Object.entries(QUADRANTS).map(([key, q]) => (
-            <div key={key} className="bg-white rounded-xl border border-outline-variant shadow-sm overflow-hidden">
-              <div className={`px-4 py-2 flex items-center justify-between ${q.color}`}>
-                <span className="font-bold text-sm">{q.label}</span>
-                <span className="text-xs opacity-80">{q.desc}</span>
-              </div>
-              <div className="p-4">
-                {analysis.grouped[key].length === 0 ? (
-                  <p className="text-xs text-on-surface-variant italic">Nothing here.</p>
-                ) : (
-                  <ul className="space-y-1.5">
-                    {analysis.grouped[key].map((t) => (
-                      <li key={t.id} className="text-sm">{t.text}</li>
+        <div className="grid gap-3 md:grid-cols-2">
+          {ORDER.map((q) => {
+            const items = a.grouped[q];
+            return (
+              <section key={q} aria-labelledby={`em-${q}`} className={`${card} min-w-0 p-4`}>
+                <div className="flex items-baseline gap-2">
+                  <span aria-hidden="true" className={`h-2.5 w-2.5 flex-none rounded-full ${DOT[q]}`} />
+                  <h2 id={`em-${q}`} className="text-[15px] font-semibold text-ink">{QUADRANTS[q].label}</h2>
+                  <span className="mono text-[13px] text-ink-3">{items.length}</span>
+                </div>
+                <p className="mt-0.5 text-[13px] text-ink-3">{QUADRANTS[q].desc}. {QUADRANTS[q].advice}</p>
+                {items.length > 0 ? (
+                  <ul aria-label={QUADRANTS[q].label} className="mt-2 flex flex-col gap-2">
+                    {items.map((t) => (
+                      <TaskRow key={t.index} task={t} onMoved={focusLater} onChange={(patch) => setAt(t.index, patch)} onRemove={() => removeAt(t.index)} />
                     ))}
                   </ul>
+                ) : (
+                  <ul aria-label={QUADRANTS[q].label} className="mt-2">
+                    <li className="text-[13px] text-ink-3">Nothing here yet.</li>
+                  </ul>
                 )}
-                <p className="text-xs text-on-surface-variant mt-3 pt-3 border-t border-outline-variant/30">{q.advice}</p>
-              </div>
-            </div>
-          ))}
+              </section>
+            );
+          })}
         </div>
 
-        <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-          <h3 className="font-bold text-primary mb-4">Tasks</h3>
-          <div className="space-y-2 mb-4">
-            {data.tasks.map((t) => (
-              <div key={t.id} className="group flex items-center gap-4 p-3 rounded-lg border border-outline-variant">
-                <input value={t.text} onChange={(e) => updateTask(t.id, { text: e.target.value })} className="flex-1 text-sm bg-transparent outline-none" />
-                <label className="flex items-center gap-1.5 text-xs">
-                  <input type="checkbox" checked={t.urgent} onChange={(e) => updateTask(t.id, { urgent: e.target.checked })} /> Urgent
-                </label>
-                <label className="flex items-center gap-1.5 text-xs">
-                  <input type="checkbox" checked={t.important} onChange={(e) => updateTask(t.id, { important: e.target.checked })} /> Important
-                </label>
-                <button onClick={() => removeTask(t.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"><Icon name="close" className="text-[16px]" /></button>
-              </div>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="New task…" className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-secondary" />
-            <button onClick={addTask} className="px-3 py-2 bg-primary text-white rounded-lg flex items-center gap-1 text-sm"><Icon name="add" className="text-[16px]" /> Add</button>
-          </div>
-        </div>
-
-        {analysis.overloaded && (
-          <div className="mt-6 p-4 rounded-xl bg-error-container/20 border border-error/20 text-sm text-error">
-            You have more "Do First" tasks than "Schedule" tasks — that usually means important work is being crowded out by fire-fighting. Look for what could move to Delegate or Delete.
-          </div>
-        )}
+        <form aria-label="Add a task" onSubmit={add} className={`${card} flex flex-wrap items-center gap-3 p-4`}>
+          <input aria-label="Task" placeholder="A task you could finish, e.g. send the board pack" value={draft.text} onChange={(e) => setDraft((d) => ({ ...d, text: e.target.value }))} className={`${field} flex-[1_1_240px]`} />
+          <label className="flex items-center gap-1.5 text-sm text-ink-2">
+            <input type="checkbox" checked={draft.urgent} onChange={(e) => setDraft((d) => ({ ...d, urgent: e.target.checked }))} className="accent-[var(--color-accent)]" />
+            Urgent
+          </label>
+          <label className="flex items-center gap-1.5 text-sm text-ink-2">
+            <input type="checkbox" checked={draft.important} onChange={(e) => setDraft((d) => ({ ...d, important: e.target.checked }))} className="accent-[var(--color-accent)]" />
+            Important
+          </label>
+          <button type="submit" className={btnPrimary}>Add</button>
+        </form>
+        {list.length === 0 && <EmptyHint example="Reply to the inspection request by Friday">Add the things on your plate this week.</EmptyHint>}
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

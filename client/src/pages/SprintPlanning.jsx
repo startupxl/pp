@@ -1,267 +1,142 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useFocusLater } from "../hooks/useFocusLater";
+import { AnswerCard, EmptyHint, NumberField } from "../components/blocks";
+import { btnGhost, btnPrimary, btnSm, card } from "../components/ui";
+import { moveTask, sprintStats } from "./sprintPlanning/model";
 
-const PRIORITY_ICON = { high: "priority_high", low: "low_priority", none: "drag_handle" };
-const PRIORITY_COLOR = { high: "text-error", low: "text-secondary", none: "text-on-surface-variant" };
+const COACH_ACTIONS = [{ type: "add_task", label: "Add to the backlog", payload: '{"title": "the task", "points": a number, "priority": one of ["high","low","none"]}' }];
+const PRIORITY = { high: { icon: "priority_high", label: "High priority", tone: "text-flag" }, low: { icon: "low_priority", label: "Low priority", tone: "text-ink-3" } };
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const arr = (v) => (Array.isArray(v) ? v : []);
+const blank = { key: "", title: "", points: 1, assignee: "", priority: "none" };
 
-function healthFor(committed, capacity) {
-  if (capacity <= 0) return { label: "No Capacity Set", classes: "text-on-surface-variant" };
-  const pct = (committed / capacity) * 100;
-  if (committed === 0) return { label: "Not Started", classes: "text-on-surface-variant" };
-  if (pct > 100) return { label: "Overloaded", classes: "text-error" };
-  if (pct >= 85) return { label: "Balanced", classes: "text-secondary" };
-  if (pct >= 50) return { label: "Light", classes: "text-primary" };
-  return { label: "Underutilized", classes: "text-on-surface-variant" };
+function TaskCard({ task, from, onMove, onRemove }) {
+  const name = task.title || task.key || "this task";
+  const p = PRIORITY[task.priority];
+  return (
+    <li className="flex flex-col gap-2 rounded-[10px] border border-line bg-bg p-3">
+      <div className="flex items-start justify-between gap-2">
+        <span className="mono rounded-md bg-bg-soft px-1.5 py-0.5 text-xs text-ink-2">{task.key || "TASK"}</span>
+        {p && (
+          <span className={`inline-flex items-center gap-0.5 text-xs ${p.tone}`}>
+            <Icon name={p.icon} className="text-[16px]" /> {p.label}
+          </span>
+        )}
+      </div>
+      <p className="text-sm font-semibold leading-snug text-ink">{task.title}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-ink-3">{task.assignee || "Unassigned"}</span>
+        <span className="mono ml-auto rounded-full bg-accent-tint px-2 py-0.5 text-xs font-semibold text-accent">{Number(task.points) || 0} pts</span>
+        <button type="button" aria-label={`Move ${name} to the ${from === "backlog" ? "sprint" : "backlog"}`} onClick={onMove} className={`${btnGhost} ${btnSm}`}>
+          {from === "backlog" ? (
+            <>
+              Sprint <Icon name="arrow_forward" className="text-[16px]" />
+            </>
+          ) : (
+            <>
+              <Icon name="arrow_back" className="text-[16px]" /> Backlog
+            </>
+          )}
+        </button>
+        <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="grid h-7 w-7 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+          <Icon name="close" className="text-[17px]" />
+        </button>
+      </div>
+    </li>
+  );
 }
 
 export default function SprintPlanning() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newTask, setNewTask] = useState({ key: "", title: "", points: 1, assignee: "", priority: "none" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const [draft, setDraft] = useState(blank);
+  const focusLater = useFocusLater();
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc(d);
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="sprint_planning" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      const updated = await api.updateDocument(id, patch);
-      setDoc(updated);
-      setSaveState("Saved");
-    }, 500);
+  const s = sprintStats(data);
+  const lists = { backlog: arr(data.backlog), sprint: arr(data.sprint) };
+  const addToBacklog = (t) => update((d) => ({ ...d, backlog: [...arr(d.backlog), { id: `t${Date.now()}`, ...t }] }));
+
+  function add(e) {
+    e.preventDefault();
+    if (!draft.title.trim()) return;
+    addToBacklog({ key: draft.key.trim() || "TASK", title: draft.title.trim(), points: Number(draft.points) || 1, assignee: draft.assignee.trim(), priority: draft.priority });
+    setDraft(blank);
   }
-
-  function updateData(patch) {
-    const nextData = { ...doc.data, ...patch };
-    setDoc((d) => ({ ...d, data: nextData }));
-    scheduleSave({ data: nextData });
-  }
-
-  function onTitleBlur() {
-    if (title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading sprint planning board…</div>
-      </Layout>
-    );
-  }
-
-  const sprintGoal = doc.data?.sprintGoal || "";
-  const capacity = doc.data?.capacity ?? 60;
-  const backlog = doc.data?.backlog || [];
-  const sprint = doc.data?.sprint || [];
-  const committed = sprint.reduce((s, t) => s + Number(t.points || 0), 0);
-  const health = healthFor(committed, capacity);
-  const utilizationPct = capacity > 0 ? Math.min(100, Math.round((committed / capacity) * 100)) : 0;
-
-  function addTask() {
-    if (!newTask.title.trim()) return;
-    updateData({
-      backlog: [
-        ...backlog,
-        { id: `t${Date.now()}`, key: newTask.key.trim() || "TASK", title: newTask.title.trim(), points: Number(newTask.points) || 1, assignee: newTask.assignee.trim(), priority: newTask.priority },
-      ],
-    });
-    setNewTask({ key: "", title: "", points: 1, assignee: "", priority: "none" });
-  }
-
-  function moveTask(taskId, from, to) {
-    const source = from === "backlog" ? backlog : sprint;
-    const task = source.find((t) => t.id === taskId);
-    if (!task) return;
-    if (from === "backlog") {
-      updateData({
-        backlog: backlog.filter((t) => t.id !== taskId),
-        sprint: [...sprint, task],
-      });
-    } else {
-      updateData({
-        sprint: sprint.filter((t) => t.id !== taskId),
-        backlog: [...backlog, task],
-      });
-    }
-  }
-
-  function removeTask(taskId, from) {
-    if (from === "backlog") updateData({ backlog: backlog.filter((t) => t.id !== taskId) });
-    else updateData({ sprint: sprint.filter((t) => t.id !== taskId) });
-  }
-
-  function TaskCard({ task, from }) {
-    return (
-      <div className="bg-white p-4 rounded-xl border border-outline-variant shadow-sm hover:border-secondary transition-all group">
-        <div className="flex justify-between items-start mb-3">
-          <span className="bg-surface-container-highest text-primary px-2 py-1 rounded text-xs font-semibold">
-            {task.key}
-          </span>
-          <Icon name={PRIORITY_ICON[task.priority] || "drag_handle"} className={`text-[18px] ${PRIORITY_COLOR[task.priority] || ""}`} />
-        </div>
-        <h4 className="text-sm font-semibold text-primary mb-3 leading-tight">{task.title}</h4>
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-on-surface-variant">{task.assignee || "Unassigned"}</span>
-          <div className="flex items-center gap-2">
-            <span className="flex items-center gap-1 bg-secondary/10 text-secondary px-2 py-0.5 rounded-full text-xs font-semibold">
-              <Icon name="bolt" className="text-[14px]" />
-              {task.points}
-            </span>
-            <button
-              onClick={() => moveTask(task.id, from, from === "backlog" ? "sprint" : "backlog")}
-              className="text-on-surface-variant hover:text-secondary"
-              title={from === "backlog" ? "Move to sprint" : "Move to backlog"}
-            >
-              <Icon name={from === "backlog" ? "arrow_forward" : "arrow_back"} className="text-[16px]" />
-            </button>
-            <button
-              onClick={() => removeTask(task.id, from)}
-              className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"
-            >
-              <Icon name="close" className="text-[14px]" />
-            </button>
-          </div>
-        </div>
-      </div>
-    );
+  function applySuggestion(sug) {
+    const p = sug.action?.payload || {};
+    if (sug.action?.type !== "add_task" || !String(p.title || "").trim()) return false;
+    addToBacklog({ key: "TASK", title: String(p.title).trim(), points: Number(p.points) > 0 ? Number(p.points) : 1, assignee: "", priority: ["high", "low", "none"].includes(p.priority) ? p.priority : "none" });
+    return true;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">
-              Sprint Planning Workshop
+    <FrameworkFrame tool="sprint_planning" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <section aria-labelledby="sp-goal" className={`${card} p-4`}>
+          <h2 id="sp-goal" className="mb-1 text-[13px] font-semibold text-ink-3">Sprint goal</h2>
+          <textarea aria-label="Sprint goal" rows={2} value={data.sprintGoal ?? ""} placeholder="What will be true at the end of the sprint" onChange={(e) => update((d) => ({ ...d, sprintGoal: e.target.value }))} className="w-full resize-none border-0 bg-transparent text-lg font-semibold leading-snug text-ink outline-none placeholder:text-ink-3" />
+          {!String(data.sprintGoal || "").trim() && <EmptyHint example="Clinics can move an appointment without calling reception">Write what will be true at the end, in one sentence.</EmptyHint>}
+        </section>
+
+        <div className="grid gap-3 md:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <AnswerCard label="Committed" value={`${s.committed} of ${s.capacity} points`} sub={`${s.utilizationPct}% of capacity.`}>
+            <span className={`mt-2 inline-block rounded-full px-2.5 py-1 text-xs font-semibold ${s.health.tone}`}>{s.health.label}</span>
+            <div aria-hidden="true" className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/15">
+              <div className="h-full rounded-full bg-accent" style={{ width: `${s.utilizationPct}%` }} />
             </div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+          </AnswerCard>
+          <section aria-labelledby="sp-cap" className={`${card} p-4`}>
+            <h2 id="sp-cap" className="mb-2 text-[15px] font-semibold text-ink">Capacity</h2>
+            <NumberField label="Capacity in points" value={data.capacity ?? 60} min={0} suffix="pts" commitOnBlur onChange={(v) => update((d) => ({ ...d, capacity: v }))} />
+            <p className="mt-2 text-[13px] text-ink-3">Take off holidays and meetings before you commit.</p>
+          </section>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_360px] gap-6 mb-8">
-          <div className="bg-white rounded-xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-center mb-3">
-              <span className="bg-secondary/10 text-secondary px-3 py-1 rounded-full text-xs font-semibold">
-                Sprint Goal
-              </span>
-            </div>
-            <textarea
-              value={sprintGoal}
-              onChange={(e) => updateData({ sprintGoal: e.target.value })}
-              placeholder="What is the goal of this sprint?"
-              rows={2}
-              className="w-full text-lg font-semibold border-none outline-none bg-transparent resize-none placeholder:text-outline-variant/50"
-            />
-          </div>
-          <div className="bg-white rounded-xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-xs font-semibold uppercase tracking-wider text-on-surface-variant">
-                Team Capacity
-              </h3>
-              <div className="flex items-center gap-1 text-lg font-bold text-primary">
-                {committed} /
-                <input
-                  type="number"
-                  value={capacity}
-                  onChange={(e) => updateData({ capacity: Number(e.target.value) })}
-                  className="w-14 border-b border-outline-variant outline-none text-lg font-bold"
-                />
-                pts
-              </div>
-            </div>
-            <div className="w-full bg-surface-container h-3 rounded-full overflow-hidden mb-3">
-              <div
-                className={`h-full rounded-full transition-all duration-500 ${utilizationPct > 100 ? "bg-error" : "bg-secondary"}`}
-                style={{ width: `${Math.min(100, utilizationPct)}%` }}
-              />
-            </div>
-            <div className="flex justify-between text-sm">
-              <span className="text-on-surface-variant">Utilization</span>
-              <span className={`font-bold ${health.classes}`}>{health.label}</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-primary">Product Backlog</h3>
-                <span className="bg-surface-container-highest text-primary px-2.5 py-0.5 rounded-full text-xs font-semibold">
-                  {backlog.length}
+        <div className="grid gap-3 lg:grid-cols-2">
+          {[
+            ["backlog", "Backlog", "Nothing waiting. Add tasks below."],
+            ["sprint", "This sprint", "Move tasks here from the backlog."],
+          ].map(([key, label, empty]) => (
+            <section key={key} aria-labelledby={`sp-${key}`} className={`${card} min-w-0 p-3`}>
+              <h2 id={`sp-${key}`} className="mb-2 flex items-baseline gap-2 text-[15px] font-semibold text-ink">
+                {label}
+                <span className="mono text-[13px] font-normal text-ink-3">
+                  {lists[key].length} tasks, {lists[key].reduce((n, t) => n + (Number(t.points) || 0), 0)} pts
                 </span>
-              </div>
-            </div>
-            <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
-              {backlog.map((t) => (
-                <TaskCard key={t.id} task={t} from="backlog" />
-              ))}
-              {backlog.length === 0 && (
-                <p className="text-sm text-on-surface-variant px-1">Backlog is empty.</p>
+              </h2>
+              {lists[key].length === 0 ? (
+                <p className="text-[13px] text-ink-3">{empty}</p>
+              ) : (
+                <ul aria-label={label} className="flex flex-col gap-2">
+                  {lists[key].map((t, i) => (
+                    <TaskCard key={t.id ?? i} task={t} from={key} onMove={() => (focusLater(`Move ${t.title || t.key || "this task"} to the ${key}`), update((d) => moveTask(d, key, i)))} onRemove={() => update((d) => ({ ...d, [key]: arr(d[key]).filter((_, j) => j !== i) }))} />
+                  ))}
+                </ul>
               )}
-            </div>
-            <div className="bg-surface-container/30 border-2 border-dashed border-outline-variant/40 rounded-xl p-3 space-y-2">
-              <div className="flex gap-2">
-                <input value={newTask.key} onChange={(e) => setNewTask((v) => ({ ...v, key: e.target.value }))} placeholder="Key" className="w-20 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-                <input value={newTask.title} onChange={(e) => setNewTask((v) => ({ ...v, title: e.target.value }))} placeholder="Task title" className="flex-1 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              </div>
-              <div className="flex gap-2">
-                <input type="number" value={newTask.points} onChange={(e) => setNewTask((v) => ({ ...v, points: e.target.value }))} placeholder="Pts" className="w-16 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-                <input value={newTask.assignee} onChange={(e) => setNewTask((v) => ({ ...v, assignee: e.target.value }))} placeholder="Assignee" className="flex-1 text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-                <select value={newTask.priority} onChange={(e) => setNewTask((v) => ({ ...v, priority: e.target.value }))} className="text-xs border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary">
-                  <option value="none">None</option>
-                  <option value="low">Low</option>
-                  <option value="high">High</option>
-                </select>
-              </div>
-              <button onClick={addTask} disabled={!newTask.title.trim()} className="w-full flex items-center justify-center gap-1 text-xs font-semibold text-on-surface-variant hover:text-secondary disabled:opacity-40 py-1.5">
-                <Icon name="add_circle" className="text-[16px]" />
-                Add to Backlog
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-4">
-            <div className="flex items-center justify-between px-1">
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-bold text-primary">Sprint Backlog</h3>
-                <span className="bg-primary text-white px-2.5 py-0.5 rounded-full text-xs font-semibold">
-                  {sprint.length}
-                </span>
-              </div>
-              <span className="text-xs text-on-surface-variant">Total: {committed} pts</span>
-            </div>
-            <div className="bg-secondary/5 border-2 border-dashed border-secondary/20 rounded-2xl p-4 space-y-3 max-h-[560px] overflow-y-auto">
-              {sprint.map((t) => (
-                <TaskCard key={t.id} task={t} from="sprint" />
-              ))}
-              {sprint.length === 0 && (
-                <div className="border-2 border-dashed border-outline-variant rounded-xl p-8 flex flex-col items-center justify-center text-on-surface-variant gap-2 opacity-60">
-                  <Icon name="move_to_inbox" className="text-[32px]" />
-                  <p className="text-xs">Move tasks here to include in the sprint</p>
-                </div>
-              )}
-            </div>
-          </div>
+            </section>
+          ))}
         </div>
+
+        <form aria-label="Add a task to the backlog" onSubmit={add} className={`${card} flex flex-wrap items-center gap-2 p-4`}>
+          <input aria-label="Task key" placeholder="Key, e.g. BK-45" value={draft.key} onChange={(e) => setDraft((v) => ({ ...v, key: e.target.value }))} className={`${field} w-28`} />
+          <input aria-label="Task title" placeholder="What gets done" value={draft.title} onChange={(e) => setDraft((v) => ({ ...v, title: e.target.value }))} className={`${field} flex-[2_1_200px]`} />
+          <input aria-label="Points" type="number" min={1} value={draft.points} onChange={(e) => setDraft((v) => ({ ...v, points: e.target.value }))} className={`${field} w-20`} />
+          <input aria-label="Assignee" placeholder="Assignee" value={draft.assignee} onChange={(e) => setDraft((v) => ({ ...v, assignee: e.target.value }))} className={`${field} flex-[1_1_120px]`} />
+          <select aria-label="Priority" value={draft.priority} onChange={(e) => setDraft((v) => ({ ...v, priority: e.target.value }))} className={field}>
+            <option value="none">No priority</option>
+            <option value="high">High</option>
+            <option value="low">Low</option>
+          </select>
+          <button type="submit" className={btnPrimary}>Add to backlog</button>
+        </form>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
