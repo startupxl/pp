@@ -77,3 +77,11 @@ test("the coach adds a rewrite", async () => {
   await applyCoach({ type: "add_rewrite", payload: { original: "utilise", rewrite: "use" } }, "Add this rewrite");
   expect(lastSavedData().rewrites.at(-1)).toMatchObject({ original: "utilise", rewrite: "use", applied: false });
 });
+
+test("a blank score says it isn't scored instead of showing 0", async () => {
+  open({ ...full, scores: { clarity: "", tone: 80, conciseness: 60 } });
+  await frameReady();
+  const row = screen.getByRole("slider", { name: "Clarity score" }).closest("div");
+  expect(row).toHaveTextContent("Not scored");
+  expect(row).not.toHaveTextContent(/\b0\b/);
+});

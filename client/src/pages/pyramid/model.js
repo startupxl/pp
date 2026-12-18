@@ -1,5 +1,6 @@
 const arr = (v) => (Array.isArray(v) ? v : []);
 const txt = (v) => String(v ?? "");
+const hasEvidence = (a) => arr(a?.evidence).some((e) => txt(e?.text).trim());
 
 export const defaultArguments = () => [
   { id: "a1", label: "Market Opportunity", text: "", evidence: [] },
@@ -17,7 +18,7 @@ export function computeAudit(data = {}) {
   const mutuallyExclusive = new Set(texts).size === texts.length;
   const filledArgs = args.filter((a) => txt(a?.text).trim());
   const collectivelyExhaustive = filledArgs.length >= 3;
-  const hierarchicalGrouping = args.every((a) => !txt(a?.text).trim() || arr(a?.evidence).length > 0);
+  const hierarchicalGrouping = args.every((a) => !txt(a?.text).trim() || hasEvidence(a));
   const gapCount = args.length - filledArgs.length;
   return { mutuallyExclusive, collectivelyExhaustive, hierarchicalGrouping, gapCount };
 }
@@ -28,7 +29,7 @@ export function computeReadiness(data = {}) {
   const perArg = 75 / Math.max(args.length, 1);
   args.forEach((a) => {
     if (txt(a?.text).trim()) score += perArg * 0.5;
-    if (arr(a?.evidence).length > 0) score += perArg * 0.5;
+    if (hasEvidence(a)) score += perArg * 0.5;
   });
   return Math.round(Math.min(100, score));
 }

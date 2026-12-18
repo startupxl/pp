@@ -7,7 +7,7 @@ import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { useFocusLater } from "../hooks/useFocusLater";
 import { AnswerCard, EmptyHint, LineField } from "../components/blocks";
 import { btn, btnSm, card } from "../components/ui";
-import { DOMAINS, SAMPLE_SITUATIONS, analyzeCynefin, groupByDomain } from "./cynefin/model";
+import { DOMAINS, SAMPLE_SITUATIONS, analyzeCynefin, groupByDomain, isDomain } from "./cynefin/model";
 
 const COACH_ACTIONS = [
   { type: "add_situation", label: "Add this situation", payload: `{"text": "the situation", "domain": one of ${JSON.stringify(Object.keys(DOMAINS))}}` },
@@ -29,8 +29,8 @@ function SituationRow({ s, index, onText, onDomain, onRemove }) {
   return (
     <li className="flex items-start gap-2">
       <LineField label={`Situation ${index + 1}`} value={s?.text} onChange={onText} className="w-0 flex-1" />
-      <select aria-label={`Domain, ${name}`} value={DOMAINS[s?.domain] ? s.domain : ""} onChange={(e) => onDomain(e.target.value)} className={`${field} w-[8.5rem] shrink-0 py-1.5`}>
-        {!DOMAINS[s?.domain] && <option value="">Not sorted</option>}
+      <select aria-label={`Domain, ${name}`} value={isDomain(s?.domain) ? s.domain : ""} onChange={(e) => onDomain(e.target.value)} className={`${field} w-[8.5rem] shrink-0 py-1.5`}>
+        {!isDomain(s?.domain) && <option value="">Not sorted</option>}
         {Object.entries(DOMAINS).map(([k, d]) => (
           <option key={k} value={k}>{d.label}</option>
         ))}
@@ -98,7 +98,7 @@ export default function CynefinFramework() {
   function applySuggestion(s) {
     const text = String(s.action?.payload?.text || "").trim();
     const domain = s.action?.payload?.domain;
-    if (s.action?.type !== "add_situation" || !text || !DOMAINS[domain]) return false;
+    if (s.action?.type !== "add_situation" || !text || !isDomain(domain)) return false;
     add(text, domain);
     return true;
   }

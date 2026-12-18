@@ -208,3 +208,17 @@ test("LineField is one line of text that grows, with no newlines", () => {
   fireEvent.change(box, { target: { value: "two\nlines" } });
   expect(onChange).toHaveBeenLastCalledWith("two lines");
 });
+
+test("LineField sizes itself to its text where the browser can't", () => {
+  const desc = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 64 });
+  const supports = vi.spyOn(CSS, "supports").mockReturnValue(false);
+  try {
+    render(<LineField label="Evidence 9.9" value="a long line" onChange={() => {}} />);
+    expect(screen.getByRole("textbox", { name: "Evidence 9.9" }).style.height).toBe("64px");
+  } finally {
+    supports.mockRestore();
+    if (desc) Object.defineProperty(HTMLElement.prototype, "scrollHeight", desc);
+    else delete HTMLElement.prototype.scrollHeight;
+  }
+});

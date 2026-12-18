@@ -17,17 +17,20 @@ export function analyzeCynefin(data = {}) {
   const situations = Array.isArray(data.situations) ? data.situations : [];
   const counts = { clear: 0, complicated: 0, complex: 0, chaotic: 0 };
   situations.forEach((s) => {
-    if (counts[s?.domain] !== undefined) counts[s.domain]++;
+    if (isDomain(s?.domain)) counts[s.domain]++;
   });
   const dominant = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
   return { counts, dominant: dominant && dominant[1] > 0 ? dominant[0] : null };
 }
 
 /** Situations per domain with their positions; anything else goes to `other`. */
+/** True only for the four real domains (not "toString" and other built-in names). */
+export const isDomain = (d) => typeof d === "string" && Object.hasOwn(DOMAINS, d);
+
 export function groupByDomain(situations) {
   const g = { clear: [], complicated: [], complex: [], chaotic: [], other: [] };
   (Array.isArray(situations) ? situations : []).forEach((s, index) => {
-    (g[DOMAINS[s?.domain] ? s.domain : "other"]).push({ s, index });
+    (g[isDomain(s?.domain) ? s.domain : "other"]).push({ s, index });
   });
   return g;
 }

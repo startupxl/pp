@@ -27,3 +27,9 @@ test("defaults: three arguments only when missing", () => {
   expect(withDefaults({}).arguments).toHaveLength(3);
   expect(withDefaults({ arguments: [] }).arguments).toEqual([]);
 });
+
+test("a blank evidence line isn't evidence", () => {
+  const data = { answer: "", arguments: [arg("A", [{ id: "e", text: "   " }])] };
+  expect(computeAudit(data).hierarchicalGrouping).toBe(false);
+  expect(computeReadiness(data)).toBe(computeReadiness({ answer: "", arguments: [arg("A")] }));
+});

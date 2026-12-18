@@ -6,7 +6,7 @@ import Icon from "../components/Icon";
 import { AnswerCard, ProgressField, NumberField, EmptyHint } from "../components/blocks";
 import { btn, btnSm, card } from "../components/ui";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
-import { SCORE_META, analyzeAudit, withDefaults } from "./communicationAudit/model";
+import { SCORE_META, analyzeAudit, scoreOf, withDefaults } from "./communicationAudit/model";
 
 const COACH_ACTIONS = [
   { type: "add_term", label: "Track this phrase", payload: '{"term": "the overused phrase", "count": 1}' },
@@ -114,12 +114,13 @@ export default function CommunicationAudit() {
             {Object.entries(SCORE_META).map(([key, meta]) => (
               <div key={key}>
                 <p className="text-sm font-semibold text-ink">{meta.label}</p>
-                <p className="text-[13px] text-ink-3">{meta.hint}</p>
+                <p className="text-[13px] text-ink-3">{scoreOf(scores[key]) === null ? "Not scored. Move the slider to score it." : meta.hint}</p>
                 <ProgressField
                   label={`${meta.label} score`}
                   value={scores[key]}
                   step={1}
                   suffix=""
+                  emptyText="—"
                   onChange={(v) => update((d) => ({ ...d, scores: { ...d.scores, [key]: v } }))}
                   className="mt-1"
                 />

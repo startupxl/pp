@@ -17,3 +17,9 @@ test("groups by domain, keeping positions, with unknown domains apart", () => {
   expect(g.other.map((x) => x.index)).toEqual([1]);
   expect(g.clear).toEqual([]);
 });
+
+test("a domain named like a built-in property is not sorted, and doesn't throw", () => {
+  const list = [{ text: "a", domain: "toString" }, { text: "b", domain: "constructor" }];
+  expect(groupByDomain(list).other).toHaveLength(2);
+  expect(analyzeCynefin(list).dominant).toBeNull();
+});

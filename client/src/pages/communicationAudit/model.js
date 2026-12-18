@@ -18,7 +18,7 @@ export function withDefaults(data) {
 }
 
 // A score counts when it's a finite number or numeric text; blank or missing is "not set".
-const scoreOf = (v) => (v === "" || v === null || v === undefined ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+export const scoreOf = (v) => (v === "" || v === null || v === undefined ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 // Rule-based read, as before, without counting blank scores as 0.
 export function analyzeAudit(data) {
