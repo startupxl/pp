@@ -18,7 +18,7 @@ function TaskRow({ task, onChange, onRemove, onMoved }) {
   const name = task.text || "Untitled task";
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-[10px] border border-line px-2.5 py-2">
-      <input aria-label={`Task ${task.index + 1}`} value={task.text ?? ""} placeholder="Untitled task" onChange={(e) => onChange({ text: e.target.value })} className="min-w-0 flex-[1_1_180px] rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm text-ink hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none" />
+      <textarea aria-label={`Task ${task.index + 1}`} rows={1} value={task.text ?? ""} placeholder="Untitled task" onChange={(e) => onChange({ text: e.target.value.replace(/\n/g, " ") })} onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), e.currentTarget.blur())} className="min-w-0 flex-[1_1_180px] resize-none overflow-hidden rounded-md border border-transparent bg-transparent px-1 py-0.5 text-sm leading-snug text-ink [field-sizing:content] hover:border-line-2 focus:border-accent focus:bg-bg focus:outline-none" />
       <label className="flex items-center gap-1.5 text-xs text-ink-2">
         <input type="checkbox" aria-label={`Urgent, ${name}`} checked={!!task.urgent} onChange={(e) => (onMoved(`Urgent, ${name}`), onChange({ urgent: e.target.checked }))} className="accent-[var(--color-accent)]" />
         Urgent
