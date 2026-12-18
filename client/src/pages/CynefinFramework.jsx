@@ -1,160 +1,166 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import FrameworkGuide from "../components/FrameworkGuide";
-import AIAssistPanel from "../components/AIAssistPanel";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useFocusLater } from "../hooks/useFocusLater";
+import { AnswerCard, EmptyHint } from "../components/blocks";
+import { btn, btnSm, card } from "../components/ui";
+import { DOMAINS, SAMPLE_SITUATIONS, analyzeCynefin, groupByDomain } from "./cynefin/model";
 
-function defaultData() {
-  return {
-    situations: [
-      { id: "s1", text: "Onboarding flow has a known bug pattern with a documented fix", domain: "clear" },
-      { id: "s2", text: "Choosing a database migration strategy for a well-understood schema change", domain: "complicated" },
-      { id: "s3", text: "Predicting how users will react to a new pricing model", domain: "complex" },
-      { id: "s4", text: "Production outage during a live investor demo", domain: "chaotic" },
-    ],
-  };
+const COACH_ACTIONS = [
+  { type: "add_situation", label: "Add this situation", payload: `{"text": "the situation", "domain": one of ${JSON.stringify(Object.keys(DOMAINS))}}` },
+];
+// The recognised Cynefin layout: Complex | Complicated over Chaotic | Clear.
+const GRID = ["complex", "complicated", "chaotic", "clear"];
+const TONE = {
+  success: "bg-success-tint text-success-ink",
+  accent: "bg-accent-tint text-accent",
+  warn: "bg-warn-tint text-ink",
+  flag: "bg-flag-tint text-flag",
+};
+const field = "min-w-0 rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const defaults = (stored) => ({ ...stored, situations: Array.isArray(stored?.situations) ? stored.situations : structuredClone(SAMPLE_SITUATIONS) });
+const nameOf = (s, index) => String(s?.text ?? "").trim() || `situation ${index + 1}`;
+
+function SituationRow({ s, index, onText, onDomain, onRemove }) {
+  const name = nameOf(s, index);
+  return (
+    <li className="flex items-start gap-2">
+      <textarea
+        rows={1}
+        aria-label={`Situation ${index + 1}`}
+        value={s?.text ?? ""}
+        onChange={(e) => onText(e.target.value.replace(/\n/g, " "))}
+        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), e.currentTarget.blur())}
+        className={`${field} w-0 flex-1 resize-none [field-sizing:content]`}
+      />
+      <select aria-label={`Domain, ${name}`} value={DOMAINS[s?.domain] ? s.domain : ""} onChange={(e) => onDomain(e.target.value)} className={`${field} w-[8.5rem] shrink-0 py-1.5`}>
+        {!DOMAINS[s?.domain] && <option value="">Not sorted</option>}
+        {Object.entries(DOMAINS).map(([k, d]) => (
+          <option key={k} value={k}>{d.label}</option>
+        ))}
+      </select>
+      <button type="button" aria-label={`Remove ${name}`} onClick={onRemove} className="grid h-8 w-8 shrink-0 place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+        <Icon name="close" className="text-[18px]" />
+      </button>
+    </li>
+  );
 }
 
-const DOMAINS = {
-  clear: { label: "Clear", color: "bg-secondary", text: "text-secondary", response: "Sense → Categorize → Respond", desc: "Cause and effect are obvious. Apply known best practice." },
-  complicated: { label: "Complicated", color: "bg-primary", text: "text-primary", response: "Sense → Analyze → Respond", desc: "Cause and effect require expert analysis. Apply good practice from experts." },
-  complex: { label: "Complex", color: "bg-secondary-fixed-dim", text: "text-on-secondary-fixed-variant", response: "Probe → Sense → Respond", desc: "Cause and effect are only clear in hindsight. Run safe-to-fail experiments." },
-  chaotic: { label: "Chaotic", color: "bg-error", text: "text-error", response: "Act → Sense → Respond", desc: "No clear cause and effect. Act first to stabilize, then find order." },
-};
-
-// Deterministic heuristic — no external LLM call.
-function analyzeCynefin(data) {
-  const situations = data.situations || [];
-  const counts = { clear: 0, complicated: 0, complex: 0, chaotic: 0 };
-  situations.forEach((s) => { if (counts[s.domain] !== undefined) counts[s.domain]++; });
-  const dominant = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
-  return { counts, dominant: dominant && dominant[1] > 0 ? dominant[0] : null };
+function AddSituation({ onAdd }) {
+  const [text, setText] = useState("");
+  const [domain, setDomain] = useState("complicated");
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!text.trim()) return;
+        onAdd(text.trim(), domain);
+        setText("");
+      }}
+      className="flex flex-col gap-2 sm:flex-row"
+    >
+      <input aria-label="New situation" placeholder="Describe a situation or decision" value={text} onChange={(e) => setText(e.target.value)} className={`${field} sm:flex-1`} />
+      <select aria-label="Domain for the new situation" value={domain} onChange={(e) => setDomain(e.target.value)} className={field}>
+        {Object.entries(DOMAINS).map(([k, d]) => (
+          <option key={k} value={k}>{d.label}</option>
+        ))}
+      </select>
+      <button type="submit" aria-label="Add situation" className={`${btn} ${btnSm}`}>
+        <Icon name="add" className="text-[16px]" /> Add
+      </button>
+    </form>
+  );
 }
 
 export default function CynefinFramework() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [draft, setDraft] = useState("");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const focusLater = useFocusLater();
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="cynefin_framework" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const situations = data.situations;
+  const a = analyzeCynefin(data);
+  const groups = groupByDomain(situations);
+  const setAt = (i, patch) => update((d) => ({ ...d, situations: d.situations.map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+  const removeAt = (i) => update((d) => ({ ...d, situations: d.situations.filter((_, j) => j !== i) }));
+  const add = (text, domain) => update((d) => ({ ...d, situations: [...d.situations, { id: `s${Date.now()}`, text, domain }] }));
+  const row = ({ s, index }) => (
+    <SituationRow
+      key={s?.id ?? index}
+      s={s}
+      index={index}
+      onText={(text) => setAt(index, { text })}
+      onDomain={(domain) => {
+        focusLater(`Domain, ${nameOf(s, index)}`);
+        setAt(index, { domain });
+      }}
+      onRemove={() => removeAt(index)}
+    />
+  );
+
+  function applySuggestion(s) {
+    const text = String(s.action?.payload?.text || "").trim();
+    const domain = s.action?.payload?.domain;
+    if (s.action?.type !== "add_situation" || !text || !DOMAINS[domain]) return false;
+    add(text, domain);
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading Cynefin workspace…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeCynefin(data);
-
-  function updateSituation(sid, patch) {
-    updateData({ situations: data.situations.map((s) => (s.id === sid ? { ...s, ...patch } : s)) });
-  }
-
-  function removeSituation(sid) {
-    updateData({ situations: data.situations.filter((s) => s.id !== sid) });
-  }
-
-  function addSituation() {
-    if (!draft.trim()) return;
-    updateData({ situations: [...data.situations, { id: `s${Date.now()}`, text: draft.trim(), domain: "complicated" }] });
-    setDraft("");
-  }
+  const counts = Object.entries(a.counts).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${DOMAINS[k].label.toLowerCase()}`).join(", ");
 
   return (
-    <Layout>
-      <div className="max-w-[1400px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Cynefin Framework</div>
-            <input value={title} onChange={(e) => setTitle(e.target.value)} onBlur={onTitleBlur} className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant" />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-sm text-on-surface-variant mb-4 max-w-2xl">Sort each situation into the domain that best matches how well its cause and effect are understood, then apply the matching response mode.</p>
-        <FrameworkGuide toolKey="cynefin_framework" className="mb-6 max-w-2xl" />
-        <AIAssistPanel
-          toolKey="cynefin_framework"
-          frameworkName="Cynefin Framework"
-          documentData={data}
-          documentTitle={title}
-          className="mb-6 max-w-2xl"
+    <FrameworkFrame
+      tool="cynefin_framework"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Your default mode"
+          value={a.dominant ? DOMAINS[a.dominant].label : undefined}
+          valueClassName="text-2xl md:text-[28px]"
+          sub={a.dominant ? `${DOMAINS[a.dominant].response}. ${situations.length} situation${situations.length === 1 ? "" : "s"}: ${counts}.` : "Add a situation to see which mode fits."}
         />
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
-          {Object.entries(DOMAINS).map(([key, d]) => (
-            <div key={key} className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-              <div className="flex items-center gap-2 mb-1">
-                <span className={`w-2.5 h-2.5 rounded-full ${d.color}`} />
-                <h3 className={`font-bold ${d.text}`}>{d.label}</h3>
-                <span className="ml-auto text-xs text-on-surface-variant">{analysis.counts[key]} situations</span>
-              </div>
-              <p className="text-xs text-on-surface-variant mb-2">{d.desc}</p>
-              <p className="text-xs font-semibold text-primary">{d.response}</p>
-            </div>
-          ))}
+        <div className="grid gap-3 md:grid-cols-2">
+          {GRID.map((k) => {
+            const d = DOMAINS[k];
+            return (
+              <section key={k} aria-label={d.label} className={`${card} flex flex-col gap-2 p-4`}>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[15px] font-bold text-ink">{d.label}</h2>
+                  <span className={`rounded-md px-1.5 py-0.5 text-[12px] font-semibold ${TONE[d.tone]}`}>{d.response}</span>
+                  <span className="mono ml-auto text-[12px] text-ink-3">{a.counts[k]}</span>
+                </div>
+                <p className="text-[13px] text-ink-3">{d.desc}</p>
+                {groups[k].length ? <ul className="flex flex-col gap-2">{groups[k].map(row)}</ul> : <EmptyHint>Nothing here yet.</EmptyHint>}
+              </section>
+            );
+          })}
         </div>
 
-        <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-          <h3 className="font-bold text-primary mb-4">Situations</h3>
-          <div className="space-y-3 mb-4">
-            {data.situations.map((s) => (
-              <div key={s.id} className="group flex items-center gap-3 p-3 rounded-lg border border-outline-variant">
-                <input value={s.text} onChange={(e) => updateSituation(s.id, { text: e.target.value })} className="flex-1 text-sm bg-transparent outline-none" />
-                <select value={s.domain} onChange={(e) => updateSituation(s.id, { domain: e.target.value })} className="text-xs border border-outline-variant rounded-lg px-2 py-1.5 outline-none">
-                  {Object.entries(DOMAINS).map(([key, d]) => (
-                    <option key={key} value={key}>{d.label}</option>
-                  ))}
-                </select>
-                <button onClick={() => removeSituation(s.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"><Icon name="close" className="text-[16px]" /></button>
-              </div>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Describe a situation or decision…" className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-secondary" />
-            <button onClick={addSituation} className="px-3 py-2 bg-primary text-white rounded-lg flex items-center gap-1 text-sm"><Icon name="add" className="text-[16px]" /> Add</button>
-          </div>
-        </div>
-
-        {analysis.dominant && (
-          <div className="mt-6 p-4 rounded-xl bg-secondary-container/20 border border-secondary/20 text-sm">
-            Most of your situations sit in the <strong className={DOMAINS[analysis.dominant].text}>{DOMAINS[analysis.dominant].label}</strong> domain — lean on <strong>{DOMAINS[analysis.dominant].response}</strong> as your default operating mode this cycle.
-          </div>
+        {groups.other.length > 0 && (
+          <section aria-label="Not sorted yet" className={`${card} flex flex-col gap-2 p-4`}>
+            <h2 className="text-[15px] font-bold text-ink">Not sorted yet</h2>
+            <p className="text-[13px] text-ink-3">Pick a domain for each of these.</p>
+            <ul className="flex flex-col gap-2">{groups.other.map(row)}</ul>
+          </section>
         )}
+
+        <section className={`${card} p-4`}>
+          <h2 className="mb-2 text-[15px] font-bold text-ink">Add a situation</h2>
+          <AddSituation onAdd={add} />
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
