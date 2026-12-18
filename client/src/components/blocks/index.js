@@ -10,3 +10,4 @@ export { default as ChoiceCell } from "./ChoiceCell";
 export { default as BeatField } from "./BeatField";
 export { default as StoryPreview } from "./StoryPreview";
 export { default as CheckList } from "./CheckList";
+export { default as LineField } from "./LineField";

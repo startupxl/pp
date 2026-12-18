@@ -197,3 +197,14 @@ test("ProgressField takes a step and suffix", () => {
   expect(range).toHaveAttribute("step", "1");
   expect(screen.getByText("73")).toBeInTheDocument();
 });
+
+import { LineField } from "./index";
+
+test("LineField is one line of text that grows, with no newlines", () => {
+  const onChange = vi.fn();
+  render(<LineField label="Evidence 1.1" value="a" onChange={onChange} />);
+  const box = screen.getByLabelText("Evidence 1.1");
+  expect(box.tagName).toBe("TEXTAREA");
+  fireEvent.change(box, { target: { value: "two\nlines" } });
+  expect(onChange).toHaveBeenLastCalledWith("two lines");
+});

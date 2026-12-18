@@ -5,7 +5,7 @@ import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { useFocusLater } from "../hooks/useFocusLater";
-import { AnswerCard, EmptyHint } from "../components/blocks";
+import { AnswerCard, EmptyHint, LineField } from "../components/blocks";
 import { btn, btnSm, card } from "../components/ui";
 import { DOMAINS, SAMPLE_SITUATIONS, analyzeCynefin, groupByDomain } from "./cynefin/model";
 
@@ -28,14 +28,7 @@ function SituationRow({ s, index, onText, onDomain, onRemove }) {
   const name = nameOf(s, index);
   return (
     <li className="flex items-start gap-2">
-      <textarea
-        rows={1}
-        aria-label={`Situation ${index + 1}`}
-        value={s?.text ?? ""}
-        onChange={(e) => onText(e.target.value.replace(/\n/g, " "))}
-        onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), e.currentTarget.blur())}
-        className={`${field} w-0 flex-1 resize-none [field-sizing:content]`}
-      />
+      <LineField label={`Situation ${index + 1}`} value={s?.text} onChange={onText} className="w-0 flex-1" />
       <select aria-label={`Domain, ${name}`} value={DOMAINS[s?.domain] ? s.domain : ""} onChange={(e) => onDomain(e.target.value)} className={`${field} w-[8.5rem] shrink-0 py-1.5`}>
         {!DOMAINS[s?.domain] && <option value="">Not sorted</option>}
         {Object.entries(DOMAINS).map(([k, d]) => (
