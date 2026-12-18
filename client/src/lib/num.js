@@ -1,0 +1,13 @@
+/** A finite number, or 0 for blanks, text and anything else ("4,500,000" too). */
+export const num = (v) => {
+  if (v === "" || v === null || v === undefined || typeof v === "boolean") return 0;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** A finite number, or null when nothing usable was entered. */
+export const numOrNull = (v) => {
+  if (v === "" || v === null || v === undefined || typeof v === "boolean") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+};

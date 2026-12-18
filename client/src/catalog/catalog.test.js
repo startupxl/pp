@@ -86,3 +86,15 @@ test("every Wave 3 framework has 3–5 'what good looks like' points", () => {
     for (const p of points) expect(p.length, `${t}: ${p}`).toBeLessThan(140);
   }
 });
+
+const WAVE4 = "cash_flow_projection pl_forecasting equity_management investor_relations empathy_map jtbd_workshop customer_journey user_persona customer_health_scorecard team_capacity_heatmap compliance_hub onboarding_roadmap hiring_scorecard recruitment_funnel".split(" ");
+
+test("every Wave 4 framework has 3–5 'what good looks like' points", () => {
+  for (const t of WAVE4) {
+    const points = GOOD_LOOKS_LIKE[t];
+    expect(Array.isArray(points), t).toBe(true);
+    expect(points.length, t).toBeGreaterThanOrEqual(3);
+    expect(points.length, t).toBeLessThanOrEqual(5);
+    for (const p of points) expect(p.length, `${t}: ${p}`).toBeLessThan(140);
+  }
+});

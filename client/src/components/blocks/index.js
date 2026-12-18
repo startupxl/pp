@@ -11,3 +11,6 @@ export { default as BeatField } from "./BeatField";
 export { default as StoryPreview } from "./StoryPreview";
 export { default as CheckList } from "./CheckList";
 export { default as LineField } from "./LineField";
+export { default as StringList } from "./StringList";
+export { default as CheckItems } from "./CheckItems";
+export { default as Bar } from "./Bar";

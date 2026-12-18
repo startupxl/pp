@@ -222,3 +222,76 @@ test("LineField sizes itself to its text where the browser can't", () => {
     else delete HTMLElement.prototype.scrollHeight;
   }
 });
+
+import { StringList, CheckItems, Bar } from "./index";
+
+test("StringList edits plain strings by position", () => {
+  const onChange = vi.fn();
+  render(<StringList label="Says" items={["Loves it", "Loves it"]} onChange={onChange} />);
+  expect(screen.getByRole("list", { name: "Says" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove Says 2" }));
+  expect(onChange).toHaveBeenLastCalledWith(["Loves it"]);
+  fireEvent.change(screen.getByLabelText("Says 1"), { target: { value: "Hates it" } });
+  expect(onChange).toHaveBeenLastCalledWith(["Hates it", "Loves it"]);
+});
+
+test("StringList adds on submit and ignores blanks", () => {
+  const onChange = vi.fn();
+  render(<StringList label="Pains" items={[]} onChange={onChange} />);
+  const box = screen.getByLabelText("New pains");
+  fireEvent.click(screen.getByRole("button", { name: "Add to Pains" }));
+  expect(onChange).not.toHaveBeenCalled();
+  fireEvent.change(box, { target: { value: "  Hates waiting " } });
+  fireEvent.submit(box.closest("form"));
+  expect(onChange).toHaveBeenLastCalledWith(["Hates waiting"]);
+});
+
+test("StringList shows odd stored items without crashing", () => {
+  render(<StringList label="Jobs" items={[null, 3]} onChange={() => {}} />);
+  expect(screen.getByLabelText("Jobs 2")).toHaveValue("3");
+});
+
+const checks = [
+  { id: "a", label: "One", done: false },
+  { id: "b", label: "Two", note: "keep me", done: false },
+  { id: "c", label: "Three", done: true },
+];
+
+test("CheckItems toggles one item and keeps its other fields", () => {
+  const onChange = vi.fn();
+  render(<CheckItems label="Controls" items={checks} onChange={onChange} hintKey="note" />);
+  expect(screen.getByText("keep me")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Two" }));
+  const next = onChange.mock.calls.at(-1)[0];
+  expect(next[1]).toEqual({ id: "b", label: "Two", note: "keep me", done: true });
+  expect(next[0]).toBe(checks[0]);
+  expect(next[2]).toBe(checks[2]);
+});
+
+test("CheckItems renames, removes and adds by position", () => {
+  const onChange = vi.fn();
+  render(<CheckItems label="Tasks" items={checks} onChange={onChange} idPrefix="t" />);
+  fireEvent.change(screen.getByLabelText("Tasks 3"), { target: { value: "Three!" } });
+  expect(onChange.mock.calls.at(-1)[0][2]).toEqual({ id: "c", label: "Three!", done: true });
+  fireEvent.click(screen.getByRole("button", { name: "Remove Tasks 1" }));
+  expect(onChange.mock.calls.at(-1)[0].map((c) => c.id)).toEqual(["b", "c"]);
+  fireEvent.change(screen.getByLabelText("New tasks"), { target: { value: "Four" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to Tasks" }));
+  const added = onChange.mock.calls.at(-1)[0].at(-1);
+  expect(added).toMatchObject({ label: "Four", done: false });
+  expect(added.id).toMatch(/^t\d+/);
+});
+
+test("CheckItems names a blank item by its position", () => {
+  render(<CheckItems label="Tasks" items={[{ label: "", done: false }]} onChange={() => {}} />);
+  expect(screen.getByRole("checkbox", { name: "Tasks 1" })).toBeInTheDocument();
+});
+
+test("Bar clamps its width", () => {
+  const { container, rerender } = render(<Bar value={150} />);
+  expect(container.querySelector("[data-bar-fill]").style.width).toBe("100%");
+  rerender(<Bar value={-5} />);
+  expect(container.querySelector("[data-bar-fill]").style.width).toBe("0%");
+  rerender(<Bar value={30} max={60} />);
+  expect(container.querySelector("[data-bar-fill]").style.width).toBe("50%");
+});
