@@ -1,170 +1,157 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm } from "../components/ui";
+import { AnswerCard, EmptyHint, ItemList, LineField, NumberField } from "../components/blocks";
+import { pct } from "../lib/format";
+import { num } from "../lib/num";
+import { analyzeFunnel, withDefaults } from "./funnel/model";
 
-function defaultData() {
-  return {
-    stages: [
-      { id: "applied", label: "Applied", count: 1240 },
-      { id: "screened", label: "Screened", count: 148 },
-      { id: "interviewed", label: "Interviewed", count: 41 },
-      { id: "offered", label: "Offered", count: 14 },
-      { id: "hired", label: "Hired", count: 12 },
-    ],
-    sources: [
-      { id: "s1", name: "LinkedIn Professional", count: 452 },
-      { id: "s2", name: "Internal Referrals", count: 310 },
-      { id: "s3", name: "Public Job Boards", count: 228 },
-    ],
-    timeToHireDays: 24,
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_source", label: "Add this source", payload: '{"name": "where candidates came from", "count": 0}' },
+];
 
-// Deterministic heuristic — no external LLM call.
-function analyzeFunnel(data) {
-  const stages = data.stages || [];
-  const withConversion = stages.map((s, i) => {
-    const prev = stages[i - 1];
-    const conversion = prev && Number(prev.count) > 0 ? (Number(s.count) / Number(prev.count)) * 100 : null;
-    return { ...s, conversion };
-  });
-  const bottleneck = withConversion.slice(1).reduce((worst, s) => (worst === null || (s.conversion !== null && s.conversion < worst.conversion) ? s : worst), null);
-  const overallConversion = stages.length && Number(stages[0].count) > 0 ? (Number(stages[stages.length - 1].count) / Number(stages[0].count)) * 100 : 0;
+const SOURCE_FIELDS = [
+  { key: "name", label: "Source", type: "text", placeholder: "e.g. Referrals" },
+  { key: "count", label: "Candidates", type: "number", width: "w-32 flex-none" },
+];
 
-  const sources = data.sources || [];
-  const totalSourced = sources.reduce((s, src) => s + Number(src.count), 0);
-  const withPct = sources.map((s) => ({ ...s, pct: totalSourced > 0 ? (Number(s.count) / totalSourced) * 100 : 0 }));
-  const topSource = withPct.reduce((max, s) => (max === null || s.count > max.count ? s : max), null);
+const list = (v) => (Array.isArray(v) ? v : []);
+const stageName = (s, i) => String(s?.label ?? "").trim() || `Stage ${i + 1}`;
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
-  return { withConversion, bottleneck, overallConversion, withPct, topSource };
+function AddStage({ onAdd }) {
+  const [d, setD] = useState({ label: "", count: "" });
+  return (
+    <form
+      aria-label="Add a stage"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!d.label.trim()) return;
+        onAdd({ label: d.label.trim(), count: num(d.count) });
+        setD({ label: "", count: "" });
+      }}
+      className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,1fr)_140px_auto]"
+    >
+      <input aria-label="New stage" placeholder="e.g. Take-home task" value={d.label} onChange={(e) => setD((v) => ({ ...v, label: e.target.value }))} className={field} />
+      <NumberField label="New stage, count" placeholder="How many" value={d.count} keepString onChange={(count) => setD((v) => ({ ...v, count }))} />
+      <button type="submit" className={`${btn} ${btnSm} justify-center`}>
+        <Icon name="add" className="text-[16px]" /> Add stage
+      </button>
+    </form>
+  );
 }
 
 export default function RecruitmentFunnel() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="recruitment_funnel" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeFunnel(data);
+  const stages = list(data.stages);
+  const maxCount = Math.max(1, ...stages.map((s) => num(s?.count)));
+
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setStage = (i, patch) => update((d) => ({ ...d, stages: list(d.stages).map((s, j) => (j === i ? { ...s, ...patch } : s)) }));
+  const removeStage = (i) => update((d) => ({ ...d, stages: list(d.stages).filter((_, j) => j !== i) }));
+  const addStage = (s) => update((d) => ({ ...d, stages: [...list(d.stages), { id: `st${Date.now()}`, ...s }] }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_source") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    update((d) => ({ ...d, sources: [...list(d.sources), { id: `s${Date.now()}`, name, count: num(p.count) }] }));
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading recruitment funnel…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeFunnel(data);
-
-  function updateStage(sid, count) {
-    updateData({ stages: data.stages.map((s) => (s.id === sid ? { ...s, count: Number(count) } : s)) });
-  }
+  const b = a.bottleneck;
+  const bIndex = b ? a.withConversion.indexOf(b) : -1;
+  const sub =
+    b && b.conversion !== null
+      ? `Biggest drop: ${stageName(stages[bIndex - 1], bIndex - 1)} to ${stageName(b, bIndex)} (${pct(b.conversion, 1)} move on).`
+      : "Add at least two stages with counts to find the biggest drop.";
+  const top = a.topSource;
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Recruitment Funnel Workshop</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+    <FrameworkFrame
+      tool="recruitment_funnel"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+          <AnswerCard label="Applicant to hire" value={pct(a.overallConversion, 1)} sub={sub} />
+          <section aria-labelledby="rf-days" className={`${card} p-4`}>
+            <p id="rf-days" className="text-[13px] text-ink-3">Time to hire</p>
+            <NumberField label="Days to hire" suffix="days" min="0" value={data.timeToHireDays} onChange={(timeToHireDays) => set({ timeToHireDays })} className="mt-1 w-36" />
+            <p className="mt-1 text-xs text-ink-3">from application to accepted offer</p>
+          </section>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-          <div className="lg:col-span-3 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="text-xs text-on-surface-variant mb-1">Time to Hire</div>
-            <div className="flex items-baseline gap-2">
-              <input type="number" value={data.timeToHireDays} onChange={(e) => updateData({ timeToHireDays: Number(e.target.value) })} className="w-16 text-3xl font-bold text-primary bg-transparent outline-none border-b border-transparent focus:border-outline-variant" />
-              <span className="text-on-surface-variant">days</span>
-            </div>
-          </div>
-          <div className="lg:col-span-9 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="font-bold text-primary">Candidate Pipeline</h3>
-              <span className="text-xs text-on-surface-variant">Overall conversion: {analysis.overallConversion.toFixed(1)}%</span>
-            </div>
-            <div className="flex flex-col gap-2">
-              {analysis.withConversion.map((s, i) => (
-                <div key={s.id}>
-                  <div className="h-12 flex items-center justify-between px-6 rounded-lg text-white" style={{ marginLeft: `${i * 5}%`, marginRight: `${i * 5}%`, backgroundColor: `rgba(4,22,39,${0.4 + i * 0.12})` }}>
-                    <span className="text-sm uppercase tracking-wider font-semibold">{s.label}</span>
-                    <input type="number" value={s.count} onChange={(e) => updateStage(s.id, e.target.value)} className="w-20 bg-transparent text-right font-bold outline-none border-b border-white/30" />
-                  </div>
-                  {i < analysis.withConversion.length - 1 && s.conversion !== null && (
-                    <div className="flex justify-center -my-1">
-                      <span className={`text-xs px-3 py-0.5 rounded-full border ${analysis.bottleneck?.id === analysis.withConversion[i + 1].id ? "bg-error-container text-on-error-container border-error/30" : "bg-secondary-container text-on-secondary-container border-secondary/20"}`}>
-                        {s.conversion.toFixed(1)}% conv.
-                      </span>
+        <section className={`${card} p-4`} aria-labelledby="rf-funnel">
+          <h2 id="rf-funnel" className="mb-3 text-[15px] font-bold text-ink">Funnel</h2>
+          {stages.length === 0 ? (
+            <EmptyHint example="Applied 1,240, Screened 148, Hired 12">Add your first stage below.</EmptyHint>
+          ) : (
+            <ol aria-label="Stages" className="flex flex-col gap-2">
+              {stages.map((s, i) => {
+                const name = stageName(s, i);
+                const conv = a.withConversion[i].conversion;
+                const width = Math.max(6, (num(s?.count) / maxCount) * 100);
+                const isDrop = i === bIndex;
+                return (
+                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_104px_32px] items-center gap-x-2 gap-y-1.5 rounded-[12px] border border-line p-2.5 md:grid-cols-[180px_minmax(0,1fr)_120px_150px_32px] md:gap-x-3 md:border-0 md:p-0">
+                    <LineField label={`Stage ${i + 1}`} value={String(s?.label ?? "")} onChange={(label) => setStage(i, { label })} className="col-start-1 row-start-1 w-full" />
+                    <div className="col-span-3 row-start-2 flex h-6 justify-center md:col-span-1 md:col-start-2 md:row-start-1 md:h-8" aria-hidden="true">
+                      <div className={`h-full rounded-[8px] ${isDrop ? "bg-warn" : "bg-accent"}`} style={{ width: `${width}%`, opacity: 1 - (i / Math.max(stages.length, 1)) * 0.45 }} />
                     </div>
-                  )}
-                </div>
-              ))}
-            </div>
-            {analysis.bottleneck && (
-              <div className="mt-4 p-3 bg-error-container/20 border border-error/20 rounded-lg text-sm text-on-error-container">
-                <strong>Bottleneck:</strong> {analysis.bottleneck.label} converts worst from the prior stage.
-              </div>
-            )}
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-          <h3 className="font-bold text-primary mb-6">Top Talent Sources</h3>
-          <div className="space-y-5">
-            {analysis.withPct.map((s) => (
-              <div key={s.id}>
-                <div className="flex justify-between items-center mb-2 text-sm">
-                  <span className="font-medium text-primary">{s.name}</span>
-                  <span className="font-bold text-primary">{s.count} ({s.pct.toFixed(0)}%)</span>
-                </div>
-                <div className="w-full h-3 bg-surface-container-high rounded-full overflow-hidden">
-                  <div className="h-full bg-secondary rounded-full" style={{ width: `${s.pct}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-          {analysis.topSource && (
-            <p className="text-xs text-on-surface-variant mt-4"><strong className="text-secondary">{analysis.topSource.name}</strong> is your highest-volume source.</p>
+                    <NumberField label={`Count, ${name}`} min="0" value={s?.count} onChange={(count) => setStage(i, { count })} className="col-start-2 row-start-1 md:col-start-3" />
+                    <span className={`col-span-3 row-start-3 text-center text-[13px] md:col-span-1 md:col-start-4 md:row-start-1 md:text-left ${isDrop ? "font-semibold text-ink" : "text-ink-3"}`}>
+                      {i === 0 ? "Top of funnel" : conv === null ? "—" : `${pct(conv, 1)} from ${stageName(stages[i - 1], i - 1)}`}
+                    </span>
+                    <button
+                      type="button"
+                      aria-label={`Remove stage ${i + 1}`}
+                      onClick={() => removeStage(i)}
+                      className="col-start-3 row-start-1 grid h-8 w-8 place-items-center justify-self-end rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag md:col-start-5"
+                    >
+                      <Icon name="close" className="text-[17px]" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ol>
           )}
-        </div>
+          <AddStage onAdd={addStage} />
+        </section>
+
+        <section className={`${card} p-4`} aria-labelledby="rf-sources">
+          <h2 id="rf-sources" className="text-[15px] font-bold text-ink">Where candidates come from</h2>
+          <p className="mb-2 text-[13px] text-ink-3">
+            {top && num(top.count) > 0 ? `${String(top.name ?? "").trim() || "One source"} brings the most candidates (${pct(top.pct, 1)}).` : "Add where your candidates come from."}
+          </p>
+          {a.withPct.length > 0 && (
+            <ul aria-label="Source shares" className="mb-3 flex flex-wrap gap-2">
+              {a.withPct.map((s, i) => (
+                <li key={i} className="rounded-full bg-bg-soft px-2.5 py-1 text-[12px] text-ink-2">
+                  {String(s.name ?? "").trim() || `Source ${i + 1}`} <span className="mono font-semibold text-ink">{pct(s.pct, 0)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <ItemList label="Sources" items={list(data.sources)} onChange={(items) => set({ sources: items })} fields={SOURCE_FIELDS} nameKey="name" idPrefix="s" addLabel="Add source" empty="No sources yet." />
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

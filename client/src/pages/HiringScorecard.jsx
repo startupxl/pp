@@ -1,189 +1,193 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm } from "../components/ui";
+import { AnswerCard, EmptyHint, ItemList, LineField, NumberField, RatingField } from "../components/blocks";
+import { has } from "../lib/text";
+import { num, numOrNull } from "../lib/num";
+import { analyzeHiring, withDefaults, DECISIONS } from "./hiring/model";
 
-function defaultData() {
-  return {
-    candidateName: "",
-    roleName: "",
-    criteria: [
-      { id: "c1", label: "Technical Skills", weight: 40, rating: 3 },
-      { id: "c2", label: "Cultural Fit", weight: 30, rating: 3 },
-      { id: "c3", label: "Relevant Experience", weight: 30, rating: 3 },
-    ],
-    interviewers: [
-      { id: "i1", name: "Jordan Smith", round: "Technical Round", score: 8.2, recommendation: "Strong Hire" },
-      { id: "i2", name: "Elena Vance", round: "Culture & Values", score: 5.4, recommendation: "Hire" },
-    ],
-    notes: "",
-    recommendation: "hire",
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_criterion", label: "Add this criterion", payload: '{"label": "what to assess", "weight": 20}' },
+];
 
-// Deterministic heuristic — no external LLM call.
-function analyzeHiring(data) {
-  const criteria = data.criteria || [];
-  const totalWeight = criteria.reduce((s, c) => s + Number(c.weight), 0) || 1;
-  const weightedScore = criteria.reduce((s, c) => s + (Number(c.rating) / 5) * Number(c.weight), 0) / totalWeight * 10;
-  const interviewers = data.interviewers || [];
-  const avgInterviewerScore = interviewers.length ? interviewers.reduce((s, i) => s + Number(i.score), 0) / interviewers.length : 0;
-  const scoreSpread = interviewers.length > 1 ? Math.max(...interviewers.map((i) => i.score)) - Math.min(...interviewers.map((i) => i.score)) : 0;
-  const consensus = scoreSpread > 2 ? "Disparity — align with team before deciding" : "Consensus aligned";
-  return { weightedScore, avgInterviewerScore, consensus, scoreSpread };
+const SECTION_IDS = { candidate: "hs-candidate", criteria: "hs-criteria", interviewers: "hs-interviewers", decision: "hs-decision" };
+
+const INTERVIEWER_FIELDS = [
+  { key: "name", label: "Name", type: "text", placeholder: "e.g. Jordan Smith" },
+  { key: "round", label: "Round", type: "text", placeholder: "e.g. System design" },
+  { key: "score", label: "Score", type: "number", suffix: "/ 10", width: "w-28 flex-none" },
+  { key: "recommendation", label: "Recommendation", type: "text", placeholder: "e.g. Hire", width: "w-36 flex-none" },
+];
+
+const list = (v) => (Array.isArray(v) ? v : []);
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+
+function AddCriterion({ onAdd }) {
+  const [d, setD] = useState({ label: "", weight: "" });
+  return (
+    <form
+      aria-label="Add a criterion"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!d.label.trim()) return;
+        onAdd({ label: d.label.trim(), weight: num(d.weight) });
+        setD({ label: "", weight: "" });
+      }}
+      className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_120px_auto]"
+    >
+      <input aria-label="New criterion" placeholder="e.g. Communication" value={d.label} onChange={(e) => setD((v) => ({ ...v, label: e.target.value }))} className={field} />
+      <NumberField label="New criterion, weight" suffix="%" value={d.weight} keepString onChange={(weight) => setD((v) => ({ ...v, weight }))} />
+      <button type="submit" className={`${btn} ${btnSm} justify-center`}>
+        <Icon name="add" className="text-[16px]" /> Add criterion
+      </button>
+    </form>
+  );
 }
 
 export default function HiringScorecard() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const [picked, setPicked] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="hiring_scorecard" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeHiring(data);
+  const criteria = list(data.criteria);
+  const interviewers = list(data.interviewers);
+  const knownDecision = DECISIONS.some((d) => d.value === data.recommendation);
+
+  const steps = [
+    { key: "candidate", label: "Candidate", done: has(data.candidateName) && has(data.roleName) },
+    { key: "criteria", label: "Criteria", done: criteria.length > 0 && criteria.every((c) => numOrNull(c?.rating) !== null && num(c.rating) >= 1) },
+    { key: "interviewers", label: "Interviewers", done: interviewers.length > 0 },
+    { key: "decision", label: "Decision", done: knownDecision },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || steps[0].key;
+
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setCriterion = (i, patch) => update((d) => ({ ...d, criteria: list(d.criteria).map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+  const removeCriterion = (i) => update((d) => ({ ...d, criteria: list(d.criteria).filter((_, j) => j !== i) }));
+  const addCriterion = (c) => update((d) => ({ ...d, criteria: [...list(d.criteria), { id: `c${Date.now()}`, rating: "", ...c }] }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_criterion") return false;
+    const p = s.action.payload || {};
+    const label = String(p.label ?? "").trim();
+    if (!label) return false;
+    addCriterion({ label, weight: num(p.weight) });
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading hiring scorecard…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeHiring(data);
-
-  function updateCriterion(cid, field, value) {
-    updateData({ criteria: data.criteria.map((c) => (c.id === cid ? { ...c, [field]: value } : c)) });
-  }
+  const weightTotal = a.totalWeight;
+  const hasInterviewers = interviewers.length > 0;
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Hiring Scorecard Workshop</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
+    <FrameworkFrame
+      tool="hiring_scorecard"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(key) => {
+        setPicked(key);
+        document.getElementById(SECTION_IDS[key])?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Weighted score"
+          value={a.weightedScore.toFixed(1)}
+          unit="/ 10"
+          sub={hasInterviewers ? `Interviewers average ${a.avgInterviewerScore.toFixed(1)} / 10. ${a.consensus}` : "Add interviewers to compare their scores."}
+        />
+
+        <section id={SECTION_IDS.candidate} className={`${card} scroll-mt-24 p-4`} aria-labelledby="hs-candidate-h">
+          <h2 id="hs-candidate-h" className="mb-2 text-[15px] font-bold text-ink">Candidate</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-[13px] text-ink-3">
+              Candidate
+              <input value={String(data.candidateName ?? "")} placeholder="e.g. Priya Raman" onChange={(e) => set({ candidateName: e.target.value })} className={field} />
+            </label>
+            <label className="flex flex-col gap-1 text-[13px] text-ink-3">
+              Role
+              <input value={String(data.roleName ?? "")} placeholder="e.g. Senior backend engineer" onChange={(e) => set({ roleName: e.target.value })} className={field} />
+            </label>
+          </div>
+        </section>
+
+        <section id={SECTION_IDS.criteria} className={`${card} scroll-mt-24 p-4`} aria-labelledby="hs-criteria-h">
+          <h2 id="hs-criteria-h" className="text-[15px] font-bold text-ink">Criteria</h2>
+          <p className="mb-2 text-[13px] text-ink-3">What matters for this role, how much it counts, and how they did (1 to 5).</p>
+          {criteria.length === 0 ? (
+            <EmptyHint example="System design, 40%, rated 4 of 5">Add the first thing you're assessing.</EmptyHint>
+          ) : (
+            <ul aria-label="Criteria" className="flex flex-col gap-2">
+              {criteria.map((c, i) => {
+                const name = String(c?.label ?? "").trim() || `criterion ${i + 1}`;
+                return (
+                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[12px] border border-line p-2.5 sm:grid-cols-[minmax(0,1fr)_110px_auto_32px]">
+                    <LineField label={`Criterion ${i + 1}`} value={String(c?.label ?? "")} onChange={(label) => setCriterion(i, { label })} className="col-span-2 w-full sm:col-span-1" />
+                    <NumberField label={`Weight, ${name}`} suffix="%" min="0" max="100" value={c?.weight} onChange={(weight) => setCriterion(i, { weight })} />
+                    <RatingField label={`Rating, ${name}`} value={c?.rating} onChange={(rating) => setCriterion(i, { rating })} />
+                    <button
+                      type="button"
+                      aria-label={`Remove criterion ${i + 1}`}
+                      onClick={() => removeCriterion(i)}
+                      className="col-start-2 grid h-8 w-8 place-items-center justify-self-end rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag sm:col-start-auto"
+                    >
+                      <Icon name="close" className="text-[17px]" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {criteria.length > 0 && (
+            <p className={`mt-2 text-[13px] ${weightTotal === 100 ? "text-ink-3" : "text-warn"}`}>Weights add up to {Math.round(weightTotal * 10) / 10}%</p>
+          )}
+          <AddCriterion onAdd={addCriterion} />
+        </section>
+
+        <section id={SECTION_IDS.interviewers} className={`${card} scroll-mt-24 p-4`} aria-labelledby="hs-int-h">
+          <h2 id="hs-int-h" className="mb-2 text-[15px] font-bold text-ink">Interviewers</h2>
+          <ItemList label="Interviewers" items={interviewers} onChange={(items) => set({ interviewers: items })} fields={INTERVIEWER_FIELDS} nameKey="name" idPrefix="i" addLabel="Add interviewer" empty="Who interviewed them?" />
+        </section>
+
+        <section id={SECTION_IDS.decision} className={`${card} scroll-mt-24 p-4`} aria-labelledby="hs-decision-h">
+          <h2 id="hs-decision-h" className="mb-2 text-[15px] font-bold text-ink">Decision</h2>
+          <div role="radiogroup" aria-label="Decision" className="flex flex-wrap gap-2">
+            {DECISIONS.map((d) => {
+              const on = data.recommendation === d.value;
+              const tone = d.value === "no_hire" ? "border-flag bg-flag-tint text-flag" : "border-accent bg-accent-tint text-accent";
+              return (
+                <label key={d.value} className={`flex cursor-pointer items-center gap-2 rounded-[10px] border px-3 py-2 text-sm font-semibold ${on ? tone : "border-line-2 text-ink-2 hover:bg-bg-soft"}`}>
+                  <input type="radio" name="hs-decision" value={d.value} checked={on} onChange={() => set({ recommendation: d.value })} className="accent-accent" />
+                  {d.label}
+                </label>
+              );
+            })}
+          </div>
+          <label className="mt-4 flex flex-col gap-1 text-[13px] text-ink-3">
+            Notes
+            <textarea
+              rows={4}
+              value={String(data.notes ?? "")}
+              placeholder="What tipped it, and anything to check in references"
+              onChange={(e) => set({ notes: e.target.value })}
+              className={`${field} resize-y`}
             />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-
-        <div className="flex gap-3 mb-6">
-          <input value={data.candidateName} onChange={(e) => updateData({ candidateName: e.target.value })} placeholder="Candidate name" className="text-sm border border-outline-variant rounded-md px-3 py-1.5 outline-none focus:border-secondary" />
-          <input value={data.roleName} onChange={(e) => updateData({ roleName: e.target.value })} placeholder="Role" className="text-sm border border-outline-variant rounded-md px-3 py-1.5 outline-none focus:border-secondary" />
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
-            <div className="p-6 border-b border-outline-variant flex justify-between items-center">
-              <h3 className="font-bold text-primary">Evaluation Matrix</h3>
-              <span className="text-sm text-secondary font-bold">{analysis.weightedScore.toFixed(1)} / 10.0</span>
-            </div>
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-container-low">
-                <tr>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Criteria</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Weight %</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Rating (1-5)</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/30">
-                {data.criteria.map((c) => (
-                  <tr key={c.id}>
-                    <td className="px-4 py-3 font-medium text-primary">{c.label}</td>
-                    <td className="px-4 py-3">
-                      <input type="number" value={c.weight} onChange={(e) => updateCriterion(c.id, "weight", Number(e.target.value))} className="w-16 bg-transparent outline-none border-b border-outline-variant" />
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="flex gap-1">
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <button
-                            key={n}
-                            onClick={() => updateCriterion(c.id, "rating", n)}
-                            className={`w-8 h-8 rounded-lg border text-xs font-medium ${c.rating === n ? "border-secondary bg-secondary/10 text-secondary" : "border-outline-variant hover:border-secondary"}`}
-                          >
-                            {n}
-                          </button>
-                        ))}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <div className="p-6">
-              <label className="block text-xs font-semibold text-on-surface-variant mb-2">Overall Assessment Notes</label>
-              <textarea value={data.notes} onChange={(e) => updateData({ notes: e.target.value })} className="w-full h-24 p-3 border border-outline-variant rounded-xl text-sm outline-none focus:border-secondary resize-none" placeholder="Summarize strengths and weaknesses..." />
-            </div>
-          </div>
-
-          <div className="lg:col-span-4 space-y-6">
-            <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-              <h3 className="font-bold text-primary mb-4">Final Recommendation</h3>
-              <div className="space-y-2">
-                {["strong_hire", "hire", "no_hire"].map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => updateData({ recommendation: v })}
-                    className={`w-full flex items-center gap-3 p-3 rounded-xl border-2 text-sm font-medium ${data.recommendation === v ? "border-secondary bg-secondary/5 text-primary" : "border-outline-variant text-on-surface-variant hover:border-secondary/50"}`}
-                  >
-                    {v === "strong_hire" ? "Strong Hire" : v === "hire" ? "Hire" : "No Hire"}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-              <h3 className="font-bold text-primary mb-4">Interviewer Consensus</h3>
-              <div className="space-y-3 mb-3">
-                {data.interviewers.map((i) => (
-                  <div key={i.id} className="flex justify-between items-start">
-                    <div>
-                      <p className="text-sm font-medium text-primary">{i.name}</p>
-                      <p className="text-xs text-on-surface-variant">{i.round}</p>
-                    </div>
-                    <span className="text-sm font-bold text-secondary">{i.score}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="pt-3 border-t border-outline-variant/30 text-xs text-on-surface-variant">
-                Avg: {analysis.avgInterviewerScore.toFixed(1)} · {analysis.consensus}
-              </div>
-            </div>
-          </div>
-        </div>
+          </label>
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
