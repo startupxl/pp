@@ -1,265 +1,201 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm } from "../components/ui";
+import { AnswerCard, NumberField, LineField, EmptyHint } from "../components/blocks";
+import { pct } from "../lib/format";
+import { num } from "../lib/num";
+import { analyzeEquity, withDefaults, SHARE_CLASSES } from "./equity/model";
 
-function fmtNum(n) {
-  return Math.round(n).toLocaleString();
+const COACH_ACTIONS = [
+  { type: "add_shareholder", label: "Add to the cap table", payload: '{"name": "who", "type": "Common, Preferred (A) or Preferred (B)", "shares": 0}' },
+];
+
+const SEGMENTS = ["bg-accent", "bg-success", "bg-warn", "bg-ink-3", "bg-flag", "bg-ink"];
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const list = (v) => (Array.isArray(v) ? v : []);
+const shareCount = (n) => Math.round(num(n)).toLocaleString("en-US");
+const holderName = (h, i) => String(h?.name ?? "").trim() || `shareholder ${i + 1}`;
+
+function ClassSelect({ label, value, onChange }) {
+  const stored = String(value ?? "");
+  const options = stored && !SHARE_CLASSES.includes(stored) ? [...SHARE_CLASSES, stored] : SHARE_CLASSES;
+  return (
+    <select aria-label={label} value={stored} onChange={(e) => onChange(e.target.value)} className={field}>
+      {!stored && <option value="">Choose a class</option>}
+      {options.map((c) => (
+        <option key={c} value={c}>{c}</option>
+      ))}
+    </select>
+  );
 }
 
-function defaultData() {
-  return {
-    shareholders: [
-      { id: "s1", name: "Jane Doe (Founder)", type: "Common", shares: 4500000 },
-      { id: "s2", name: "Aria Smith (Founder)", type: "Common", shares: 4500000 },
-      { id: "s3", name: "Aether Capital", type: "Preferred (A)", shares: 5800000 },
-    ],
-    esopPoolShares: 2400000,
-    newRoundShares: 0,
-    newRoundHolderName: "New Investor",
-  };
-}
-
-const TYPE_COLORS = {
-  Common: "bg-primary",
-  "Preferred (A)": "bg-secondary",
-  "Preferred (B)": "bg-secondary-fixed-dim",
-  ESOP: "bg-on-primary-container",
-};
-
-// Deterministic heuristic — no external LLM call.
-function analyzeEquity(data) {
-  const holders = [...(data.shareholders || []), { id: "esop", name: "Employee Pool (ESOP)", type: "ESOP", shares: Number(data.esopPoolShares) || 0 }];
-  const totalShares = holders.reduce((s, h) => s + Number(h.shares || 0), 0);
-
-  const preRound = holders.map((h) => ({ ...h, ownership: totalShares > 0 ? (Number(h.shares) / totalShares) * 100 : 0 }));
-
-  const founderPct = preRound.filter((h) => h.type === "Common" && h.name.toLowerCase().includes("founder")).reduce((s, h) => s + h.ownership, 0);
-  const investorPct = preRound.filter((h) => h.type.startsWith("Preferred")).reduce((s, h) => s + h.ownership, 0);
-  const esopPct = preRound.find((h) => h.id === "esop")?.ownership || 0;
-
-  const newShares = Number(data.newRoundShares) || 0;
-  const postTotal = totalShares + newShares;
-  const postRound = preRound.map((h) => ({ ...h, postOwnership: postTotal > 0 ? (Number(h.shares) / postTotal) * 100 : h.ownership }));
-  const newHolderPostOwnership = postTotal > 0 ? (newShares / postTotal) * 100 : 0;
-  const dilutionPct = newShares > 0 ? postRound.map((h) => ({ name: h.name, delta: h.postOwnership - h.ownership })) : [];
-  const avgDilution = newShares > 0 && dilutionPct.length ? dilutionPct.reduce((s, d) => s + d.delta, 0) / dilutionPct.length : 0;
-
-  return { totalShares, preRound, founderPct, investorPct, esopPct, postTotal, postRound, newHolderPostOwnership, avgDilution, newShares };
+function AddHolder({ onAdd }) {
+  const [draft, setDraft] = useState({ name: "", type: "Common", shares: "" });
+  return (
+    <form
+      aria-label="Add a shareholder"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!draft.name.trim()) return;
+        onAdd({ name: draft.name.trim(), type: draft.type, shares: num(draft.shares) });
+        setDraft({ name: "", type: "Common", shares: "" });
+      }}
+      className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_150px_150px_auto]"
+    >
+      <input aria-label="New shareholder" placeholder="e.g. Dana Lee" value={draft.name} onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} className={`${field} col-span-2 sm:col-span-1`} />
+      <ClassSelect label="New shareholder, class" value={draft.type} onChange={(type) => setDraft((d) => ({ ...d, type }))} />
+      <NumberField label="New shareholder, shares" suffix="shares" value={draft.shares} keepString onChange={(shares) => setDraft((d) => ({ ...d, shares }))} />
+      <button type="submit" className={`${btn} ${btnSm} col-span-2 justify-center sm:col-span-1`}>
+        <Icon name="add" className="text-[16px]" /> Add shareholder
+      </button>
+    </form>
+  );
 }
 
 export default function EquityManagement() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newHolder, setNewHolder] = useState({ name: "", type: "Common", shares: "" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="equity_management" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const a = analyzeEquity(data);
+  const holders = list(data.shareholders);
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setHolder = (i, patch) => update((d) => ({ ...d, shareholders: list(d.shareholders).map((h, j) => (j === i ? { ...h, ...patch } : h)) }));
+  const removeHolder = (i) => update((d) => ({ ...d, shareholders: list(d.shareholders).filter((_, j) => j !== i) }));
+  const addHolder = (h) => update((d) => ({ ...d, shareholders: [...list(d.shareholders), { id: `s${Date.now()}`, ...h }] }));
+  const newName = String(data.newRoundHolderName ?? "").trim() || "The new investor";
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading equity workspace…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeEquity(data);
-
-  function addHolder() {
-    if (!newHolder.name.trim() || !newHolder.shares) return;
-    updateData({ shareholders: [...data.shareholders, { id: `h${Date.now()}`, name: newHolder.name.trim(), type: newHolder.type, shares: Number(newHolder.shares) }] });
-    setNewHolder({ name: "", type: "Common", shares: "" });
-  }
-
-  function removeHolder(hid) {
-    updateData({ shareholders: data.shareholders.filter((h) => h.id !== hid) });
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_shareholder") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    addHolder({ name, type: SHARE_CLASSES.includes(p.type) ? p.type : "Common", shares: num(p.shares) });
+    return true;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Equity &amp; Cap Table</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-on-surface-variant max-w-2xl mb-8">
-          Real-time ownership structure and dilution forecasting for your organization.
-        </p>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-          <div className="lg:col-span-8 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-start mb-6">
-              <h3 className="font-bold text-primary">Ownership Distribution</h3>
-              <div className="flex items-center gap-4 text-xs font-medium">
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-primary" /> Founders</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-secondary" /> Investors</span>
-                <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-on-primary-container" /> ESOP</span>
-              </div>
-            </div>
-            <div className="h-40 flex items-end gap-8 px-4 mb-6">
-              {[
-                { label: "Founders", pct: analysis.founderPct, color: "bg-primary" },
-                { label: "Investors", pct: analysis.investorPct, color: "bg-secondary" },
-                { label: "ESOP", pct: analysis.esopPct, color: "bg-on-primary-container" },
-              ].map((b) => (
-                <div key={b.label} className="flex-1 flex flex-col items-center">
-                  <div className={`w-full rounded-t-lg ${b.color}`} style={{ height: `${Math.max(4, b.pct)}%` }} />
-                  <p className="mt-2 text-xs text-on-surface-variant">{b.label}</p>
-                  <p className="font-bold text-primary">{b.pct.toFixed(1)}%</p>
-                </div>
+    <FrameworkFrame
+      tool="equity_management"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid items-stretch gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+          <AnswerCard
+            label="Founders own"
+            value={pct(a.founderPct, 1)}
+            sub={`Investors ${pct(a.investorPct, 1)}. Option pool ${pct(a.esopPct, 1)}. ${shareCount(a.totalShares)} shares.`}
+          >
+            <p className="text-xs text-line-2">Founders are common shareholders with "Founder" in their name.</p>
+          </AnswerCard>
+          <section className={`${card} p-4`} aria-labelledby="eq-split">
+            <h2 id="eq-split" className="mb-3 text-[15px] font-bold text-ink">Who owns what</h2>
+            <div className="flex h-4 overflow-hidden rounded-full bg-bg-soft" aria-hidden="true">
+              {a.preRound.map((h, i) => (
+                <span key={i} className={i === a.preRound.length - 1 ? "bg-line-2" : SEGMENTS[i % SEGMENTS.length]} style={{ width: `${h.ownership}%` }} />
               ))}
             </div>
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="text-xs text-on-surface-variant uppercase border-t border-outline-variant">
-                  <th className="py-3">Shareholder</th>
-                  <th className="py-3">Type</th>
-                  <th className="py-3 text-right">Shares</th>
-                  <th className="py-3 text-right">Ownership</th>
-                  <th className="py-3"></th>
-                </tr>
-              </thead>
-              <tbody>
-                {analysis.preRound
-                  .filter((h) => h.id !== "esop")
-                  .map((h) => (
-                    <tr key={h.id} className="border-t border-surface-container group">
-                      <td className="py-3">{h.name}</td>
-                      <td className="py-3">{h.type}</td>
-                      <td className="py-3 text-right">{fmtNum(h.shares)}</td>
-                      <td className="py-3 text-right font-semibold">{h.ownership.toFixed(2)}%</td>
-                      <td className="py-3 text-right">
-                        <button onClick={() => removeHolder(h.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error">
-                          <Icon name="close" className="text-[16px]" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
-            <div className="mt-4 flex gap-2">
-              <input value={newHolder.name} onChange={(e) => setNewHolder((v) => ({ ...v, name: e.target.value }))} placeholder="Shareholder name" className="flex-1 text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <select value={newHolder.type} onChange={(e) => setNewHolder((v) => ({ ...v, type: e.target.value }))} className="text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary bg-white">
-                <option>Common</option>
-                <option>Preferred (A)</option>
-                <option>Preferred (B)</option>
-              </select>
-              <input type="number" value={newHolder.shares} onChange={(e) => setNewHolder((v) => ({ ...v, shares: e.target.value }))} placeholder="Shares" className="w-32 text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <button onClick={addHolder} className="px-3 bg-primary text-white rounded-md"><Icon name="add" className="text-[16px]" /></button>
-            </div>
-          </div>
+            <ul aria-label="Ownership" className="mt-3 grid gap-x-4 gap-y-1.5 text-sm sm:grid-cols-2">
+              {a.preRound.map((h, i) => (
+                <li key={i} className="flex min-w-0 items-center gap-2">
+                  <i aria-hidden="true" className={`h-2.5 w-2.5 flex-none rounded-sm ${i === a.preRound.length - 1 ? "bg-line-2" : SEGMENTS[i % SEGMENTS.length]}`} />
+                  <span className="truncate text-ink">{i === a.preRound.length - 1 ? "Option pool" : holderName(h, i)}</span>
+                  <span className="mono ml-auto text-ink-2">{pct(h.ownership, 1)}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        </div>
 
-          <div className="lg:col-span-4 space-y-6">
-            <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-              <h3 className="text-sm font-bold text-primary mb-4">Share Class Summary</h3>
-              <div className="space-y-3">
-                {["Common", "Preferred (A)", "Preferred (B)"].map((type) => {
-                  const shares = data.shareholders.filter((h) => h.type === type).reduce((s, h) => s + Number(h.shares), 0);
-                  if (shares === 0) return null;
-                  const pct = analysis.totalShares > 0 ? (shares / analysis.totalShares) * 100 : 0;
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="eq-table">
+            <h2 id="eq-table" className="mb-2 text-[15px] font-bold text-ink">Cap table</h2>
+            {holders.length === 0 ? (
+              <EmptyHint example="Jane Doe (Founder), Common, 4,500,000 shares">Add your first shareholder below.</EmptyHint>
+            ) : (
+              <ul aria-label="Shareholders" className="flex flex-col divide-y divide-line">
+                {holders.map((h, i) => {
+                  const name = holderName(h, i);
                   return (
-                    <div key={type} className="p-3 bg-surface-container rounded-xl">
-                      <div className="flex justify-between text-sm font-medium mb-1">
-                        <span>{type}</span>
-                      </div>
-                      <div className="flex justify-between items-baseline">
-                        <p className="text-xl font-bold">{fmtNum(shares)}</p>
-                        <p className="text-xs opacity-60">{pct.toFixed(1)}% Total</p>
-                      </div>
-                    </div>
+                    <li key={i} className="grid grid-cols-2 items-center gap-2 py-2.5 sm:grid-cols-[minmax(0,1fr)_150px_140px_64px_32px]">
+                      <LineField label={`Shareholder ${i + 1}`} value={String(h?.name ?? "")} onChange={(v) => setHolder(i, { name: v })} className="col-span-2 sm:col-span-1" />
+                      <ClassSelect label={`Share class, ${name}`} value={h?.type} onChange={(type) => setHolder(i, { type })} />
+                      <NumberField label={`Shares, ${name}`} suffix="shares" value={h?.shares} onChange={(shares) => setHolder(i, { shares })} />
+                      <span className="mono text-sm text-ink-2 sm:text-right">{pct(a.preRound[i].ownership, 1)}</span>
+                      <button
+                        type="button"
+                        aria-label={`Remove shareholder ${i + 1}`}
+                        onClick={() => removeHolder(i)}
+                        className="grid h-8 w-8 place-items-center justify-self-end rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag"
+                      >
+                        <Icon name="close" className="text-[17px]" />
+                      </button>
+                    </li>
                   );
                 })}
-                <label className="block p-3 bg-primary-container rounded-xl text-on-primary-container">
-                  <span className="text-xs uppercase">Employee Pool (ESOP)</span>
-                  <input
-                    type="number"
-                    value={data.esopPoolShares}
-                    onChange={(e) => updateData({ esopPoolShares: Number(e.target.value) })}
-                    className="w-full mt-1 bg-transparent text-xl font-bold outline-none border-b border-white/30"
-                  />
-                  <span className="text-xs opacity-70">{analysis.esopPct.toFixed(1)}% Total</span>
-                </label>
-              </div>
-            </div>
-          </div>
-        </div>
+              </ul>
+            )}
+            <AddHolder onAdd={addHolder} />
+            <label className="mt-4 flex items-center justify-between gap-3 border-t border-line pt-3 text-sm text-ink">
+              <span>
+                Option pool shares <small className="block text-xs text-ink-3">set aside for future hires</small>
+              </span>
+              <NumberField label="Option pool shares" value={data.esopPoolShares} onChange={(esopPoolShares) => set({ esopPoolShares })} className="w-40" />
+            </label>
+          </section>
 
-        <div className="bg-surface-container-low border border-outline-variant rounded-2xl p-8">
-          <div className="flex items-center gap-3 mb-4">
-            <Icon name="model_training" className="text-secondary" />
-            <h3 className="font-bold text-primary">Scenario Modeler</h3>
-          </div>
-          <p className="text-sm text-on-surface-variant mb-6">Simulate a new funding round and see the dilution impact on existing shareholders.</p>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-end mb-6">
-            <label className="block">
-              <span className="text-xs uppercase text-on-surface-variant">New investor</span>
-              <input value={data.newRoundHolderName} onChange={(e) => updateData({ newRoundHolderName: e.target.value })} className="w-full mt-1 border border-outline-variant rounded-lg p-2.5 outline-none focus:border-secondary" />
+          <section aria-label="Model a new round" className={`${card} flex min-w-0 flex-col gap-3 p-4`}>
+            <h2 className="text-[15px] font-bold text-ink">Model a new round</h2>
+            <label className="grid grid-cols-[110px_1fr] items-center gap-2 text-sm text-ink">
+              New investor
+              <input aria-label="New investor" value={String(data.newRoundHolderName ?? "")} onChange={(e) => set({ newRoundHolderName: e.target.value })} className={field} />
             </label>
-            <label className="block">
-              <span className="text-xs uppercase text-on-surface-variant">New shares issued</span>
-              <input type="number" value={data.newRoundShares} onChange={(e) => updateData({ newRoundShares: Number(e.target.value) })} className="w-full mt-1 border border-outline-variant rounded-lg p-2.5 outline-none focus:border-secondary" />
+            <label className="grid grid-cols-[110px_1fr] items-center gap-2 text-sm text-ink">
+              New shares
+              <NumberField label="New shares" value={data.newRoundShares} onChange={(newRoundShares) => set({ newRoundShares })} />
             </label>
-            <div className="bg-white border border-secondary/30 rounded-lg p-3 text-center">
-              <p className="text-xs text-on-surface-variant">New investor post-round</p>
-              <p className="text-xl font-bold text-secondary">{analysis.newHolderPostOwnership.toFixed(1)}%</p>
-            </div>
-          </div>
-          {analysis.newShares > 0 && (
-            <div className="bg-white rounded-xl border border-outline-variant p-4">
-              <p className="text-xs uppercase text-on-surface-variant mb-2">Avg. dilution across existing holders: <span className="font-bold text-error">{analysis.avgDilution.toFixed(2)} pts</span></p>
-              <table className="w-full text-sm">
-                <tbody>
-                  {analysis.postRound.filter((h) => h.id !== "esop" || Number(data.esopPoolShares) > 0).map((h) => (
-                    <tr key={h.id} className="border-t border-surface-container">
-                      <td className="py-2">{h.name}</td>
-                      <td className="py-2 text-right">{h.ownership.toFixed(2)}% → {h.postOwnership.toFixed(2)}%</td>
+            {a.newShares > 0 ? (
+              <>
+                <p className="rounded-[10px] bg-accent-tint px-3 py-2 text-sm font-semibold text-ink">
+                  {newName} would own {pct(a.newHolderPostOwnership, 1)}
+                </p>
+                <table className="w-full text-sm">
+                  <thead>
+                    <tr className="text-left text-xs text-ink-3">
+                      <th className="py-1 font-normal">Holder</th>
+                      <th className="py-1 text-right font-normal">Now</th>
+                      <th className="py-1 text-right font-normal">After</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody>
+                    {a.postRound.map((h, i) => (
+                      <tr key={i} className="border-t border-line">
+                        <td className="max-w-0 truncate py-1.5 text-ink">{i === a.postRound.length - 1 ? "Option pool" : holderName(h, i)}</td>
+                        <td className="mono py-1.5 text-right text-ink-2">{pct(h.ownership, 1)}</td>
+                        <td className="mono py-1.5 text-right text-ink">{pct(h.postOwnership, 1)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="text-[13px] text-ink-2">Existing holders lose {Math.abs(a.avgDilution).toFixed(1)} points on average.</p>
+              </>
+            ) : (
+              <p className="text-sm text-ink-3">Enter the shares a new investor would get to see what everyone owns after the round.</p>
+            )}
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

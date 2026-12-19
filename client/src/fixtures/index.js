@@ -1,3 +1,5 @@
+import * as investor_relations from "./investor_relations.js";
+import * as equity_management from "./equity_management.js";
 import * as pl_forecasting from "./pl_forecasting.js";
 import * as cash_flow_projection from "./cash_flow_projection.js";
 import * as tell_show_tell from "./tell_show_tell.js";
@@ -51,7 +53,7 @@ import * as stakeholder_mapping from "./stakeholder_mapping.js";
 import * as core_competency from "./core_competency.js";
 import * as vrio from "./vrio.js";
 
-export const FIXTURES = { pl_forecasting, cash_flow_projection, tell_show_tell, communication_audit, logic_tree, mece, bluf_workshop, pyramid, cynefin_framework, five_whys, hero_journey, scqa, prep_framework, star_framework, issue_tree, burn_rate, lean_canvas, performance_review, three_sixty_feedback, capacity_planning, project_workspace, critical_path, sprint_planning, retrospective, skill_matrix, raci, project_charter, product_roadmap, okr, eisenhower_matrix, innovation_sandbox, systems_thinking, decision_sir, mckinsey_7s, balanced_scorecard, gtm_strategy, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
+export const FIXTURES = { investor_relations, equity_management, pl_forecasting, cash_flow_projection, tell_show_tell, communication_audit, logic_tree, mece, bluf_workshop, pyramid, cynefin_framework, five_whys, hero_journey, scqa, prep_framework, star_framework, issue_tree, burn_rate, lean_canvas, performance_review, three_sixty_feedback, capacity_planning, project_workspace, critical_path, sprint_planning, retrospective, skill_matrix, raci, project_charter, product_roadmap, okr, eisenhower_matrix, innovation_sandbox, systems_thinking, decision_sir, mckinsey_7s, balanced_scorecard, gtm_strategy, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
 
 export const SAMPLE_WORK = [
   { id: 1, type: "issue_tree", title: "Why are trial sign-ups down 18% since July?", updatedAt: new Date(Date.now() - 2 * 3600e3).toISOString() },

@@ -1,263 +1,159 @@
-import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import FrameworkGuide from "../components/FrameworkGuide";
-import AIAssistPanel from "../components/AIAssistPanel";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card } from "../components/ui";
+import { AnswerCard, CheckItems, ItemList, LineField, NumberField, Stat, Bar } from "../components/blocks";
+import { pct } from "../lib/format";
+import { analyzeInvestorRelations, withDefaults, DOC_TYPES } from "./investorRelations/model";
 
-function defaultData() {
-  return {
-    runwayMonths: 18.4,
-    capTable: [
-      { id: "c1", holder: "Founders", pct: 52.4 },
-      { id: "c2", holder: "Lead Investors", pct: 28.1 },
-      { id: "c3", holder: "Angel Syndicate", pct: 11.5 },
-      { id: "c4", holder: "ESOP Pool", pct: 8.0 },
-    ],
-    updateSections: [
-      { id: "u1", name: "Executive Summary", note: "Auto-generated from high-level milestones", done: true },
-      { id: "u2", name: "Key Metrics & KPIs", note: "Active users, MRR, Churn (synced)", done: true },
-      { id: "u3", name: "The Ask", note: "Where you need investor help", done: false },
-    ],
-    documents: [
-      { id: "d1", name: "Series A Term Sheet", type: "pdf" },
-      { id: "d2", name: "Articles of Incorporation", type: "doc" },
-      { id: "d3", name: "Q3 Board Deck - Final", type: "slides" },
-      { id: "d4", name: "Consolidated Financials FY24", type: "sheet" },
-    ],
-    activity: [
-      { id: "a1", name: "Sarah Chen", org: "Blue Chip Ventures", action: "Accessed Vault: Series A Deck", date: "Oct 12, 2026", status: "Verified" },
-      { id: "a2", name: "Marcus Bloom", org: "Bloom Angels", action: "Signed: Consent for Board Action", date: "Oct 10, 2026", status: "Signed" },
-    ],
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_update_section", label: "Add to the update", payload: '{"name": "section name", "note": "what goes in it"}' },
+];
 
-const DOC_ICONS = { pdf: "picture_as_pdf", doc: "description", slides: "slideshow", sheet: "table_chart" };
+const RUNWAY_TEXT = { critical: "Critical: under 6 months", watch: "Watch: under 12 months", healthy: "Healthy" };
+const RUNWAY_STYLE = { critical: "bg-flag-tint text-flag", watch: "bg-warn-tint text-ink", healthy: "bg-success-tint text-success-ink" };
 
-// Deterministic heuristic — no external LLM call.
-function analyzeInvestorRelations(data) {
-  const capTable = data.capTable || [];
-  const totalPct = capTable.reduce((s, c) => s + Number(c.pct || 0), 0);
-  const founderPct = capTable.find((c) => /founder/i.test(c.holder))?.pct || 0;
-  const dilutionRisk = founderPct < 50 ? "high" : founderPct < 60 ? "moderate" : "low";
-  const updateProgress = data.updateSections.length
-    ? Math.round((data.updateSections.filter((s) => s.done).length / data.updateSections.length) * 100)
-    : 0;
-  const runwayFlag = data.runwayMonths < 6 ? "critical" : data.runwayMonths < 12 ? "watch" : "healthy";
-  return { totalPct, founderPct, dilutionRisk, updateProgress, runwayFlag };
-}
+const DOC_FIELDS = [
+  { key: "name", label: "Name", type: "text", placeholder: "e.g. Q4 board deck" },
+  { key: "type", label: "Type", type: "select", options: DOC_TYPES, width: "w-32 flex-none" },
+];
+const LOG_FIELDS = [
+  { key: "name", label: "Name", type: "text", placeholder: "Who" },
+  { key: "org", label: "Organisation", type: "text", placeholder: "Fund or company" },
+  { key: "action", label: "What happened", type: "text", placeholder: "e.g. Asked for the data room" },
+  { key: "date", label: "Date", type: "text", placeholder: "e.g. Nov 3", width: "w-32 flex-none" },
+];
+
+const list = (v) => (Array.isArray(v) ? v : []);
 
 export default function InvestorRelations() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [draftDoc, setDraftDoc] = useState({ name: "", type: "pdf" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="investor_relations" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const a = analyzeInvestorRelations(data);
+  const capTable = list(data.capTable);
+  const total = Number(a.totalPct.toFixed(1));
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setList = (key) => (items) => update((d) => ({ ...d, [key]: items }));
+  const setRow = (i, patch) => update((d) => ({ ...d, capTable: list(d.capTable).map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+  const removeRow = (i) => update((d) => ({ ...d, capTable: list(d.capTable).filter((_, j) => j !== i) }));
+  const addRow = () => update((d) => ({ ...d, capTable: [...list(d.capTable), { id: `c${Date.now()}`, holder: "", pct: 0 }] }));
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading investor relations hub…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeInvestorRelations(data);
-
-  function updateCapRow(cid, patch) {
-    updateData({ capTable: data.capTable.map((c) => (c.id === cid ? { ...c, ...patch } : c)) });
-  }
-
-  function toggleSection(sid) {
-    updateData({ updateSections: data.updateSections.map((s) => (s.id === sid ? { ...s, done: !s.done } : s)) });
-  }
-
-  function addDocument() {
-    if (!draftDoc.name.trim()) return;
-    updateData({ documents: [...data.documents, { id: `d${Date.now()}`, name: draftDoc.name.trim(), type: draftDoc.type }] });
-    setDraftDoc({ name: "", type: "pdf" });
-  }
-
-  function removeDocument(did) {
-    updateData({ documents: data.documents.filter((d) => d.id !== did) });
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_update_section") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    update((d) => ({ ...d, updateSections: [...list(d.updateSections), { id: `u${Date.now()}`, name, note: String(p.note ?? "").trim(), done: false }] }));
+    return true;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Investor Relations</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <FrameworkGuide toolKey="investor_relations" className="mb-6 max-w-2xl" />
-        <AIAssistPanel
-          toolKey="investor_relations"
-          frameworkName="Investor Relations Hub"
-          documentData={data}
-          documentTitle={title}
-          className="mb-6 max-w-2xl"
-        />
-
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Runway</p>
-            <p className={`text-3xl font-bold ${analysis.runwayFlag === "critical" ? "text-error" : "text-primary"}`}>{data.runwayMonths}mo</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Founder Ownership</p>
-            <p className="text-3xl font-bold text-primary">{analysis.founderPct}%</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Update Progress</p>
-            <p className="text-3xl font-bold text-secondary">{analysis.updateProgress}%</p>
-          </div>
-          <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-5">
-            <p className="text-xs text-on-surface-variant uppercase tracking-wider mb-1">Documents</p>
-            <p className="text-3xl font-bold text-primary">{data.documents.length}</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_380px] gap-8">
-          <div className="space-y-6">
-            <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-              <h3 className="font-bold text-primary mb-4">Ownership Summary</h3>
-              <div className="space-y-3 mb-2">
-                {data.capTable.map((c) => (
-                  <div key={c.id} className="flex items-center gap-3">
-                    <input value={c.holder} onChange={(e) => updateCapRow(c.id, { holder: e.target.value })} className="flex-1 text-sm bg-transparent outline-none" />
-                    <input type="range" min="0" max="100" step="0.1" value={c.pct} onChange={(e) => updateCapRow(c.id, { pct: Number(e.target.value) })} className="w-32 accent-primary" />
-                    <span className="w-14 text-right text-sm font-bold">{Number(c.pct).toFixed(1)}%</span>
-                  </div>
-                ))}
-              </div>
-              {Math.abs(analysis.totalPct - 100) > 0.5 && (
-                <p className="text-xs text-error mt-2">Ownership totals {analysis.totalPct.toFixed(1)}% — adjust to reach 100%.</p>
+    <FrameworkFrame
+      tool="investor_relations"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.3fr_1fr_1fr]">
+          <AnswerCard
+            label="Investor update"
+            value={`${a.updateProgress}%`}
+            unit="ready"
+            sub={a.sectionCount ? `${a.doneCount} of ${a.sectionCount} sections done.` : "Add the sections your update needs."}
+            className="sm:col-span-2 xl:col-span-1"
+          >
+            <Bar value={a.updateProgress} tone="glow" className="mt-2" />
+          </AnswerCard>
+          <section aria-label="Runway" className={`${card} p-4`}>
+            <p className="text-[13px] text-ink-3">Runway</p>
+            <NumberField label="Runway (months)" suffix="months" value={data.runwayMonths} min="0" step="0.1" onChange={(runwayMonths) => set({ runwayMonths })} className="mt-1 w-40" />
+            <p className="mt-2">
+              {a.runwayFlag ? (
+                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${RUNWAY_STYLE[a.runwayFlag]}`}>{RUNWAY_TEXT[a.runwayFlag]}</span>
+              ) : (
+                <span className="text-xs text-ink-3">—</span>
               )}
-            </div>
+            </p>
+          </section>
+          <Stat label="Founder ownership" value={pct(a.founderPct, 1)} sub={`Dilution risk: ${a.dilutionRisk}`} />
+        </div>
 
-            <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-              <h3 className="font-bold text-primary mb-4">Monthly Update Builder</h3>
-              <div className="space-y-3">
-                {data.updateSections.map((s) => (
-                  <div key={s.id} onClick={() => toggleSection(s.id)} className="flex items-center gap-4 p-3 rounded-xl border border-outline-variant cursor-pointer hover:border-secondary transition-all">
-                    <Icon name={s.done ? "check_circle" : "radio_button_unchecked"} className={s.done ? "text-secondary" : "text-outline-variant"} />
-                    <div className="flex-1">
-                      <p className="text-sm font-medium">{s.name}</p>
-                      <p className="text-xs text-on-surface-variant">{s.note}</p>
-                    </div>
-                  </div>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="ir-update">
+            <h2 id="ir-update" className="text-[15px] font-bold text-ink">Monthly update</h2>
+            <p className="mb-2 text-[13px] text-ink-3">Tick each section once it's written.</p>
+            <CheckItems label="Update sections" items={list(data.updateSections)} onChange={setList("updateSections")} nameKey="name" hintKey="note" idPrefix="u" placeholder="e.g. Hiring" />
+          </section>
+
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="ir-own">
+            <h2 id="ir-own" className="mb-2 text-[15px] font-bold text-ink">Ownership</h2>
+            <ul aria-label="Ownership" className="flex flex-col gap-1.5">
+              {capTable.map((c, i) => {
+                const name = String(c?.holder ?? "").trim() || `holder ${i + 1}`;
+                return (
+                  <li key={i} className="flex items-start gap-2">
+                    <LineField label={`Holder ${i + 1}`} value={String(c?.holder ?? "")} onChange={(holder) => setRow(i, { holder })} className="w-0 flex-1" />
+                    <NumberField label={`Ownership, ${name}`} suffix="%" value={c?.pct} step="0.1" onChange={(v) => setRow(i, { pct: v })} className="w-28 flex-none" />
+                    <button
+                      type="button"
+                      aria-label={`Remove holder ${i + 1}`}
+                      onClick={() => removeRow(i)}
+                      className="grid h-9 w-8 flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag"
+                    >
+                      <Icon name="close" className="text-[16px]" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <button type="button" onClick={addRow} className="inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint">
+                <Icon name="add" className="text-[18px]" /> Add holder
+              </button>
+              {capTable.length > 0 &&
+                (Math.abs(total - 100) < 0.05 ? (
+                  <p className="text-[13px] text-ink-3">Adds up to 100%.</p>
+                ) : (
+                  <p className="flex items-center gap-1 rounded-full bg-warn-tint px-2 py-0.5 text-[13px] text-ink">
+                    <Icon name="warning" className="text-[16px]" /> Adds up to {total}%, not 100%.
+                  </p>
                 ))}
-              </div>
             </div>
+          </section>
 
-            <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6">
-              <h3 className="font-bold text-primary mb-4">Recent Stakeholder Activity</h3>
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-outline-variant text-xs text-on-surface-variant uppercase">
-                    <th className="pb-2">Stakeholder</th>
-                    <th className="pb-2">Action</th>
-                    <th className="pb-2">Date</th>
-                    <th className="pb-2">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-outline-variant/40">
-                  {data.activity.map((a) => (
-                    <tr key={a.id}>
-                      <td className="py-3">
-                        <p className="font-medium">{a.name}</p>
-                        <p className="text-xs text-on-surface-variant">{a.org}</p>
-                      </td>
-                      <td className="py-3 text-xs">{a.action}</td>
-                      <td className="py-3 text-xs text-on-surface-variant">{a.date}</td>
-                      <td className="py-3">
-                        <span className="text-[10px] font-bold uppercase bg-secondary-container/40 text-on-secondary-container px-2 py-1 rounded">{a.status}</span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="ir-docs">
+            <h2 id="ir-docs" className="text-[15px] font-bold text-ink">Documents</h2>
+            <p className="mb-2 text-[13px] text-ink-3">Names only. Files aren't stored here.</p>
+            <ItemList label="Documents" items={list(data.documents)} onChange={setList("documents")} fields={DOC_FIELDS} nameKey="name" idPrefix="d" addLabel="Add document" empty="No documents listed yet." />
+          </section>
 
-          <div className="bg-white rounded-2xl border border-outline-variant shadow-sm p-6 h-fit">
-            <div className="flex items-center gap-2 mb-4">
-              <Icon name="verified_user" className="text-secondary" />
-              <h3 className="font-bold text-primary">Secure Document Vault</h3>
-            </div>
-            <div className="space-y-2 mb-4">
-              {data.documents.map((d) => (
-                <div key={d.id} className="group flex items-center justify-between p-3 rounded-lg hover:bg-surface-container-low border border-transparent hover:border-outline-variant transition-all">
-                  <div className="flex items-center gap-3">
-                    <Icon name={DOC_ICONS[d.type] || "description"} className="text-on-surface-variant text-[20px]" />
-                    <span className="text-sm">{d.name}</span>
-                  </div>
-                  <button onClick={() => removeDocument(d.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"><Icon name="close" className="text-[16px]" /></button>
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-2">
-              <input value={draftDoc.name} onChange={(e) => setDraftDoc((v) => ({ ...v, name: e.target.value }))} placeholder="Document name" className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-secondary" />
-              <select value={draftDoc.type} onChange={(e) => setDraftDoc((v) => ({ ...v, type: e.target.value }))} className="text-sm border border-outline-variant rounded-lg px-2 py-2 outline-none">
-                <option value="pdf">PDF</option>
-                <option value="doc">Doc</option>
-                <option value="slides">Slides</option>
-                <option value="sheet">Sheet</option>
-              </select>
-              <button onClick={addDocument} className="px-3 py-2 bg-primary text-white rounded-lg flex items-center gap-1 text-sm"><Icon name="upload" className="text-[16px]" /></button>
-            </div>
-            {analysis.dilutionRisk === "high" && (
-              <div className="mt-6 p-3 rounded-lg bg-error-container/20 border border-error/20 text-xs text-error">
-                Founder ownership below 50% — dilution risk is high. Review upcoming rounds carefully.
-              </div>
-            )}
-            {analysis.runwayFlag === "critical" && (
-              <div className="mt-3 p-3 rounded-lg bg-error-container/20 border border-error/20 text-xs text-error">
-                Runway under 6 months — prioritize fundraising outreach.
-              </div>
-            )}
-          </div>
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="ir-log">
+            <h2 id="ir-log" className="text-[15px] font-bold text-ink">Investor log</h2>
+            <p className="mb-2 text-[13px] text-ink-3">Note calls, requests and sign-offs so nothing slips.</p>
+            <ItemList
+              label="Investor log"
+              items={list(data.activity)}
+              onChange={setList("activity")}
+              fields={LOG_FIELDS}
+              nameKey="name"
+              idPrefix="a"
+              addLabel="Add to the log"
+              empty="Nothing logged yet."
+              emptyExample="Sarah Chen, Blue Chip Ventures: asked for the Q3 deck"
+            />
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
