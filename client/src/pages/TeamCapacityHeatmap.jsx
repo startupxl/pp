@@ -1,170 +1,180 @@
-import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card } from "../components/ui";
+import { AnswerCard, EmptyHint, LineField, NumberField } from "../components/blocks";
+import { num } from "../lib/num";
+import { analyzeCapacity, cellTier, withDefaults } from "./teamCapacity/model";
 
-function defaultData() {
-  return {
-    weeks: ["Wk 1", "Wk 2", "Wk 3", "Wk 4", "Wk 5"],
-    departments: [
-      { id: "dep1", name: "Product Design", capacityHours: 45, hours: [42, 45, 52, 60, 48] },
-      { id: "dep2", name: "Engineering", capacityHours: 45, hours: [58, 62, 65, 55, 45] },
-      { id: "dep3", name: "Marketing", capacityHours: 40, hours: [30, 32, 35, 42, 45] },
-    ],
-    openHeadcount: 6,
-    projectedGapRoles: 8,
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_department", label: "Add this team", payload: '{"name": "team name", "capacityHours": 40}' },
+];
 
-function cellTier(hours, capacity) {
-  const pct = capacity > 0 ? (hours / capacity) * 100 : 0;
-  if (pct >= 120) return { classes: "bg-error-container text-error" };
-  if (pct >= 100) return { classes: "bg-amber-100 text-amber-700" };
-  return { classes: "bg-secondary/10 text-secondary" };
-}
+const CELL_STYLE = { Over: "bg-flag-tint", Full: "bg-warn-tint", "": "" };
+const CELL_TEXT = { Over: "text-flag", Full: "text-ink", "": "" };
+const list = (v) => (Array.isArray(v) ? v : []);
+const teamName = (d, i) => String(d?.name ?? "").trim() || `Team ${i + 1}`;
+const weekName = (w, j) => String(w ?? "").trim() || `Week ${j + 1}`;
 
-// Deterministic heuristic — no external LLM call.
-function analyzeCapacity(data) {
-  const departments = data.departments || [];
-  const withAvg = departments.map((d) => {
-    const avgHours = d.hours.length ? d.hours.reduce((s, h) => s + Number(h), 0) / d.hours.length : 0;
-    const utilization = d.capacityHours > 0 ? (avgHours / d.capacityHours) * 100 : 0;
-    return { ...d, avgHours, utilization };
-  });
-  const overloaded = withAvg.filter((d) => d.utilization > 100).sort((a, b) => b.utilization - a.utilization);
-  const globalUtilization = withAvg.length ? Math.round(withAvg.reduce((s, d) => s + d.utilization, 0) / withAvg.length) : 0;
-  return { withAvg, overloaded, globalUtilization };
+function RemoveButton({ label, onClick, small }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className={`grid ${small ? "h-6 w-6" : "h-8 w-8"} flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag`}>
+      <Icon name="close" className={small ? "text-[14px]" : "text-[17px]"} />
+    </button>
+  );
 }
 
 export default function TeamCapacityHeatmap() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="team_capacity_heatmap" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeCapacity(data);
+  const weeks = list(data.weeks);
+  const departments = list(data.departments);
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setDept = (i, patch) => update((d) => ({ ...d, departments: list(d.departments).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const setHours = (i, w, v) =>
+    update((d) => ({
+      ...d,
+      departments: list(d.departments).map((x, j) => {
+        if (j !== i) return x;
+        const hours = [...list(x?.hours)];
+        while (hours.length <= w) hours.push(0);
+        hours[w] = v;
+        return { ...x, hours };
+      }),
+    }));
+  const removeDept = (i) => update((d) => ({ ...d, departments: list(d.departments).filter((_, j) => j !== i) }));
+  const addDept = (name = "", capacityHours = 40) =>
+    update((d) => ({ ...d, departments: [...list(d.departments), { id: `dep${Date.now()}`, name, capacityHours, hours: list(d.weeks).map(() => 0) }] }));
+  const setWeek = (w, label) => update((d) => ({ ...d, weeks: list(d.weeks).map((x, j) => (j === w ? label : x)) }));
+  const addWeek = () =>
+    update((d) => ({
+      ...d,
+      weeks: [...list(d.weeks), `Wk ${list(d.weeks).length + 1}`],
+      departments: list(d.departments).map((x) => ({ ...x, hours: [...list(x?.hours), 0] })),
+    }));
+  const removeWeek = (w) =>
+    update((d) => ({
+      ...d,
+      weeks: list(d.weeks).filter((_, j) => j !== w),
+      departments: list(d.departments).map((x) => (Array.isArray(x?.hours) ? { ...x, hours: x.hours.filter((_, j) => j !== w) } : x)),
+    }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_department") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    addDept(name, num(p.capacityHours) || 40);
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading team capacity heatmap…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeCapacity(data);
-
-  function updateCell(depId, weekIdx, value) {
-    updateData({
-      departments: data.departments.map((d) =>
-        d.id !== depId ? d : { ...d, hours: d.hours.map((h, i) => (i === weekIdx ? Number(value) : h)) }
-      ),
-    });
-  }
+  const top = a.overloaded[0];
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Team Capacity Heatmap</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+    <FrameworkFrame
+      tool="team_capacity_heatmap"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_1fr_1fr]">
+          <AnswerCard
+            label="Team utilisation"
+            value={`${a.globalUtilization}%`}
+            unit="of capacity"
+            sub={top ? `Most stretched: ${teamName(top, a.withAvg.indexOf(top))} at ${Math.round(top.utilization)}% of capacity.` : departments.length ? "No team is over capacity." : "Add a team to see how loaded it is."}
+            className="sm:col-span-2 xl:col-span-1"
+          />
+          <section aria-labelledby="tc-open" className={`${card} p-4`}>
+            <p id="tc-open" className="text-[13px] text-ink-3">Hiring now</p>
+            <NumberField label="Open roles" value={data.openHeadcount} min="0" onChange={(openHeadcount) => set({ openHeadcount })} className="mt-1 w-32" />
+            <p className="mt-1 text-xs text-ink-3">open roles</p>
+          </section>
+          <section aria-label="Projected gap" className={`${card} p-4`}>
+            <p className="text-[13px] text-ink-3">Projected gap</p>
+            <NumberField label="Projected gap (roles)" suffix="roles" value={data.projectedGapRoles} min="0" onChange={(projectedGapRoles) => set({ projectedGapRoles })} className="mt-1 w-32" />
+            <p className="mt-1 text-xs text-ink-3">roles you'll need beyond those</p>
+          </section>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          <div className={`rounded-2xl p-5 border shadow-sm ${analysis.globalUtilization > 100 ? "bg-error-container/20 border-error/20" : "bg-white border-outline-variant"}`}>
-            <div className="text-xs uppercase text-on-surface-variant mb-1">Global Utilization</div>
-            <div className="text-2xl font-bold text-primary">{analysis.globalUtilization}%</div>
-          </div>
-          <div className="bg-white rounded-2xl p-5 border border-outline-variant shadow-sm">
-            <div className="text-xs uppercase text-on-surface-variant mb-1">Open Headcount</div>
-            <div className="text-2xl font-bold text-primary">{data.openHeadcount}</div>
-          </div>
-          <div className="bg-white rounded-2xl p-5 border border-outline-variant shadow-sm">
-            <div className="text-xs uppercase text-on-surface-variant mb-1">Projected Gap</div>
-            <div className="text-2xl font-bold text-primary">+{data.projectedGapRoles} Roles</div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm mb-6">
-          <h3 className="font-bold text-primary mb-6">Weekly Utilization Heatmap</h3>
-          <table className="w-full border-separate border-spacing-2">
-            <thead>
-              <tr>
-                <th className="text-left text-xs text-on-surface-variant w-40">Department</th>
-                {data.weeks.map((w) => (
-                  <th key={w} className="text-xs text-on-surface-variant">{w}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {data.departments.map((d) => (
-                <tr key={d.id}>
-                  <td className="text-sm font-medium text-primary">{d.name}</td>
-                  {d.hours.map((h, wi) => {
-                    const tier = cellTier(h, d.capacityHours);
+        <section className={`${card} min-w-0 p-4`} aria-labelledby="tc-grid">
+          <h2 id="tc-grid" className="text-[15px] font-bold text-ink">Booked hours by week</h2>
+          <p className="mb-3 text-[13px] text-ink-3">Capacity is the hours a team can really work in a week, after meetings and leave. "Full" is 100% or more, "Over" is 120% or more.</p>
+          {departments.length === 0 ? (
+            <EmptyHint example="Engineering: 45 hours a week">Add your first team.</EmptyHint>
+          ) : (
+            <div className="relative overflow-x-auto pb-1">
+              <table className="w-full min-w-[720px] border-separate border-spacing-1 text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-ink-3">
+                    <th className="min-w-[170px] font-normal">Team</th>
+                    <th className="w-[110px] font-normal">Capacity a week</th>
+                    {weeks.map((w, j) => (
+                      <th key={j} className="w-[96px] font-normal">
+                        <div className="flex items-center gap-0.5">
+                          <LineField label={`Week ${j + 1} label`} value={String(w ?? "")} onChange={(v) => setWeek(j, v)} className="w-0 flex-1 border-transparent px-1 text-xs hover:border-line" />
+                          <RemoveButton small label={`Remove week ${j + 1}`} onClick={() => removeWeek(j)} />
+                        </div>
+                      </th>
+                    ))}
+                    <th className="w-[70px] text-right font-normal">Average</th>
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {departments.map((d, i) => {
+                    const name = teamName(d, i);
+                    const hours = list(d?.hours);
+                    const util = a.withAvg[i].utilization;
                     return (
-                      <td key={wi}>
-                        <input
-                          type="number"
-                          value={h}
-                          onChange={(e) => updateCell(d.id, wi, e.target.value)}
-                          className={`w-full h-11 rounded-lg text-center text-sm font-bold outline-none ${tier.classes}`}
-                        />
-                      </td>
+                      <tr key={i}>
+                        <td>
+                          <LineField label={`Department ${i + 1}`} value={String(d?.name ?? "")} onChange={(v) => setDept(i, { name: v })} className="w-full" />
+                        </td>
+                        <td>
+                          <NumberField label={`Capacity per week, ${name}`} suffix="h" value={d?.capacityHours} min="0" onChange={(capacityHours) => setDept(i, { capacityHours })} />
+                        </td>
+                        {weeks.map((w, j) => {
+                          const tier = hours[j] === undefined ? "" : cellTier(hours[j], d?.capacityHours);
+                          return (
+                            <td key={j} className={`rounded-[10px] p-1 ${CELL_STYLE[tier]}`}>
+                              <NumberField label={`${name}, ${weekName(w, j)} hours`} value={hours[j]} min="0" onChange={(v) => setHours(i, j, v)} className="bg-bg" />
+                              {tier && <span className={`mt-0.5 block text-center text-[11px] font-semibold ${CELL_TEXT[tier]}`}>{tier}</span>}
+                            </td>
+                          );
+                        })}
+                        <td className={`mono text-right font-semibold ${util > 100 ? "text-flag" : "text-ink"}`}>{Math.round(util)}%</td>
+                        <td>
+                          <RemoveButton label={`Remove team ${i + 1}`} onClick={() => removeDept(i)} />
+                        </td>
+                      </tr>
                     );
                   })}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {analysis.overloaded.length > 0 && (
-          <div className="bg-error-container/20 border border-error/20 rounded-2xl p-6">
-            <h3 className="font-bold text-error mb-2 flex items-center gap-2"><Icon name="warning" /> Overloaded Departments</h3>
-            <p className="text-sm text-on-error-container">
-              {analysis.overloaded.map((d) => `${d.name} (${d.utilization.toFixed(0)}%)`).join(", ")} are running above capacity — consider rebalancing or opening new requisitions.
-            </p>
+                </tbody>
+              </table>
+            </div>
+          )}
+          <div className="mt-2 flex flex-wrap gap-2">
+            <button type="button" onClick={() => addDept()} className="inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint">
+              <Icon name="add" className="text-[18px]" /> Add department
+            </button>
+            <button type="button" onClick={addWeek} className="inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint">
+              <Icon name="add" className="text-[18px]" /> Add week
+            </button>
           </div>
-        )}
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

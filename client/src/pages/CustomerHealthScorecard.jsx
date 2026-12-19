@@ -1,196 +1,174 @@
-import { useEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card } from "../components/ui";
+import { AnswerCard, EmptyHint, ItemList, LineField, NumberField, Stat } from "../components/blocks";
+import { money } from "../lib/format";
+import { num, numOrNull } from "../lib/num";
+import { analyzeHealth, healthTier, withDefaults } from "./customerHealth/model";
 
-function defaultData() {
-  return {
-    accounts: [
-      { id: "a1", name: "Starlight Interactive", tier: "Enterprise", score: 92, arr: 85000, tickets7d: 2, nextStep: "Quarterly Review" },
-      { id: "a2", name: "Echo Systems", tier: "Growth", score: 64, arr: 22500, tickets7d: 8, nextStep: "Deep Dive Call" },
-      { id: "a3", name: "Nexus Cloud Corp", tier: "Enterprise", score: 28, arr: 45000, tickets7d: 0, nextStep: "Executive Alert" },
-    ],
-    renewals: [
-      { id: "r1", name: "Acme Global", amount: 85000, date: "", status: "On Track" },
-      { id: "r2", name: "Velocity Tech", amount: 22500, date: "", status: "Negotiating" },
-    ],
-    expansions: [
-      { id: "e1", name: "Prism Data", amount: 15000, trigger: "Storage limit reached (95%)", type: "Upsell" },
-      { id: "e2", name: "CloudFlow", amount: 8000, trigger: "10+ seats added last week", type: "Cross-sell" },
-    ],
-  };
+const COACH_ACTIONS = [
+  { type: "add_account", label: "Add this account", payload: '{"name": "account name", "score": 0, "arr": 0, "nextStep": "what to do next"}' },
+];
+
+const TIER_STYLE = {
+  Stable: "bg-success-tint text-success-ink",
+  "At risk": "bg-warn-tint text-ink",
+  Critical: "bg-flag-tint text-flag",
+  "Not scored": "bg-bg-soft text-ink-2",
+};
+const EXPANSION_TYPES = ["Upsell", "Cross-sell"];
+const RENEWAL_FIELDS = [
+  { key: "name", label: "Account", type: "text", placeholder: "e.g. Acme Global" },
+  { key: "amount", label: "Amount", type: "number", prefix: "$", width: "w-36 flex-none" },
+  { key: "date", label: "Date", type: "text", placeholder: "e.g. Jan 15", width: "w-28 flex-none" },
+  { key: "status", label: "Status", type: "text", placeholder: "e.g. On track", width: "w-36 flex-none" },
+];
+
+const list = (v) => (Array.isArray(v) ? v : []);
+const accountName = (a, i) => String(a?.name ?? "").trim() || `account ${i + 1}`;
+const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+
+function Labelled({ text, className = "", children }) {
+  return (
+    <div className={`min-w-0 ${className}`}>
+      <span className="mb-0.5 block text-xs text-ink-3" aria-hidden="true">{text}</span>
+      {children}
+    </div>
+  );
 }
 
-function healthTier(score) {
-  if (score >= 70) return { label: "Stable", color: "text-green-700 bg-green-100", bar: "bg-secondary" };
-  if (score >= 40) return { label: "At-Risk", color: "text-amber-700 bg-amber-100", bar: "bg-amber-500" };
-  return { label: "Critical", color: "text-red-700 bg-red-100", bar: "bg-error" };
-}
-
-// Deterministic heuristic — no external LLM call.
-function analyzeHealth(data) {
-  const accounts = data.accounts || [];
-  const withTier = accounts.map((a) => ({ ...a, tier: undefined, health: healthTier(a.score) }));
-  const avgScore = accounts.length ? Math.round(accounts.reduce((s, a) => s + Number(a.score), 0) / accounts.length) : 0;
-  const critical = accounts.filter((a) => a.score < 40);
-  const criticalArr = critical.reduce((s, a) => s + Number(a.arr), 0);
-  const expansionTotal = (data.expansions || []).reduce((s, e) => s + Number(e.amount), 0);
-  const renewalTotal = (data.renewals || []).reduce((s, r) => s + Number(r.amount), 0);
-  return { avgScore, critical, criticalArr, expansionTotal, renewalTotal };
+function Accounts({ accounts, onSet, onRemove }) {
+  if (accounts.length === 0) return <EmptyHint example="Starlight Interactive, Enterprise, health 92, $85,000 a year">Add the accounts you look after.</EmptyHint>;
+  return (
+    <ul aria-label="Accounts" className="flex flex-col gap-2">
+      {accounts.map((a, i) => {
+        const name = accountName(a, i);
+        const tier = healthTier(a?.score);
+        return (
+          <li key={i} className="grid grid-cols-2 items-start gap-2 rounded-[12px] border border-line p-3 lg:grid-cols-[minmax(0,1.3fr)_110px_150px_130px_90px_minmax(0,1.3fr)_32px]">
+            <Labelled text="Account" className="col-span-2 lg:col-span-1">
+              <LineField label={`Account ${i + 1}`} value={String(a?.name ?? "")} onChange={(v) => onSet(i, { name: v })} className="w-full" />
+            </Labelled>
+            <Labelled text="Tier">
+              <input aria-label={`Tier, ${name}`} value={String(a?.tier ?? "")} placeholder="e.g. Growth" onChange={(e) => onSet(i, { tier: e.target.value })} className={field} />
+            </Labelled>
+            <Labelled text="Health">
+              <div className="flex items-center gap-1.5">
+                <NumberField label={`Health, ${name}`} value={a?.score} min="0" max="100" onChange={(score) => onSet(i, { score })} className="w-[70px] flex-none" />
+                <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-tight ${TIER_STYLE[tier]}`}>{tier}</span>
+              </div>
+            </Labelled>
+            <Labelled text="ARR">
+              <NumberField label={`ARR, ${name}`} prefix="$" value={a?.arr} onChange={(arr) => onSet(i, { arr })} />
+            </Labelled>
+            <Labelled text="Tickets, 7 days">
+              <NumberField label={`Tickets this week, ${name}`} value={a?.tickets7d} min="0" onChange={(tickets7d) => onSet(i, { tickets7d })} />
+            </Labelled>
+            <Labelled text="Next step" className="col-span-2 lg:col-span-1">
+              <LineField label={`Next step, ${name}`} value={String(a?.nextStep ?? "")} placeholder="What happens next" onChange={(v) => onSet(i, { nextStep: v })} className="w-full" />
+            </Labelled>
+            <button
+              type="button"
+              aria-label={`Remove account ${i + 1}`}
+              onClick={() => onRemove(i)}
+              className="col-start-2 mt-5 grid h-8 w-8 place-items-center justify-self-end rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag lg:col-start-auto"
+            >
+              <Icon name="close" className="text-[17px]" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 export default function CustomerHealthScorecard() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="customer_health_scorecard" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeHealth(data);
+  const accounts = list(data.accounts);
+  const expansions = list(data.expansions);
+  const typeOptions = [...new Set([...EXPANSION_TYPES, ...expansions.map((e) => String(e?.type ?? "")).filter(Boolean)])].map((t) => ({ value: t, label: t }));
+  const expansionFields = [
+    { key: "name", label: "Account", type: "text", placeholder: "e.g. Prism Data" },
+    { key: "amount", label: "Amount", type: "number", prefix: "$", width: "w-36 flex-none" },
+    { key: "trigger", label: "What suggests they need more", type: "text", placeholder: "e.g. Storage at 95% of plan" },
+    { key: "type", label: "Type", type: "select", options: typeOptions, width: "w-36 flex-none" },
+  ];
+
+  const setList = (key) => (items) => update((d) => ({ ...d, [key]: items }));
+  const setAccount = (i, patch) => update((d) => ({ ...d, accounts: list(d.accounts).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const removeAccount = (i) => update((d) => ({ ...d, accounts: list(d.accounts).filter((_, j) => j !== i) }));
+  const addAccount = (acc) => update((d) => ({ ...d, accounts: [...list(d.accounts), { id: `a${Date.now()}`, name: "", tier: "", score: "", arr: 0, tickets7d: 0, nextStep: "", ...acc }] }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_account") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    const score = numOrNull(p.score);
+    addAccount({ name, score: score === null ? "" : Math.min(100, Math.max(0, score)), arr: num(p.arr), nextStep: String(p.nextStep ?? "").trim() });
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading health scorecard…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeHealth(data);
-
-  function updateAccount(aid, field, value) {
-    updateData({ accounts: data.accounts.map((a) => (a.id === aid ? { ...a, [field]: value } : a)) });
-  }
+  const criticalCount = a.critical.length;
+  const avgText = a.scoredCount ? ` Average health ${a.avgScore}.` : "";
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Customer Success Health Scorecard</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+    <FrameworkFrame
+      tool="customer_health_scorecard"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          <AnswerCard
+            label="Revenue at risk"
+            value={money(a.criticalArr)}
+            unit="a year"
+            sub={
+              criticalCount
+                ? `${criticalCount} critical account${criticalCount === 1 ? "" : "s"} (health under 40).${avgText}`
+                : `No critical accounts.${avgText}`
+            }
+            className="sm:col-span-3 xl:col-span-1"
+          />
+          <Stat label="Average health" value={a.scoredCount ? `${a.avgScore} / 100` : "—"} sub={`${a.scoredCount} of ${accounts.length} scored`} />
+          <Stat label="Renewals coming up" value={money(a.renewalTotal)} sub={`${list(data.renewals).length} renewals`} />
+          <Stat label="Expansion pipeline" value={money(a.expansionTotal)} sub={`${expansions.length} ideas`} />
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          <div className="bg-white rounded-2xl p-5 border border-outline-variant shadow-sm">
-            <div className="text-xs uppercase text-on-surface-variant mb-1">Aggregate Health</div>
-            <div className="text-3xl font-bold text-primary">{analysis.avgScore}</div>
-          </div>
-          <div className="bg-error-container/20 rounded-2xl p-5 border border-error/20 shadow-sm">
-            <div className="text-xs uppercase text-error mb-1">Critical ARR at Risk</div>
-            <div className="text-3xl font-bold text-error">${(analysis.criticalArr / 1000).toFixed(1)}k</div>
-          </div>
-          <div className="bg-secondary-container/10 rounded-2xl p-5 border border-secondary/20 shadow-sm">
-            <div className="text-xs uppercase text-secondary mb-1">Expansion Pipeline</div>
-            <div className="text-3xl font-bold text-secondary">${(analysis.expansionTotal / 1000).toFixed(1)}k</div>
-          </div>
-        </div>
+        <section className={`${card} p-4`} aria-labelledby="ch-accounts">
+          <h2 id="ch-accounts" className="text-[15px] font-bold text-ink">Accounts</h2>
+          <p className="mb-2 text-[13px] text-ink-3">Health 70 and up is stable, 40 to 69 at risk, under 40 critical. Leave it blank until you've scored it.</p>
+          <Accounts accounts={accounts} onSet={setAccount} onRemove={removeAccount} />
+          <button type="button" onClick={() => addAccount({})} className="mt-2 inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint">
+            <Icon name="add" className="text-[18px]" /> Add account
+          </button>
+        </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
-            <div className="p-6 border-b border-outline-variant flex justify-between items-center">
-              <h3 className="font-bold text-primary">Portfolio Health Details</h3>
-            </div>
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-container-low">
-                <tr>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Account</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Health</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">ARR</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Support (7d)</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Next Step</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/30">
-                {data.accounts.map((a) => {
-                  const h = healthTier(Number(a.score));
-                  return (
-                    <tr key={a.id}>
-                      <td className="px-4 py-3 font-medium text-primary">{a.name}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <input type="number" value={a.score} onChange={(e) => updateAccount(a.id, "score", Number(e.target.value))} className="w-14 bg-transparent outline-none border-b border-outline-variant" />
-                          <span className={`text-xs px-2 py-0.5 rounded-full font-semibold ${h.color}`}>{h.label}</span>
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">${Number(a.arr).toLocaleString()}</td>
-                      <td className="px-4 py-3">{a.tickets7d}</td>
-                      <td className="px-4 py-3 text-secondary">{a.nextStep}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          <div className="lg:col-span-4 space-y-6">
-            <div className="bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-              <h3 className="font-bold text-primary mb-4 flex items-center gap-2"><Icon name="calendar_today" className="text-secondary" /> Renewal Pipeline</h3>
-              <div className="space-y-3">
-                {data.renewals.map((r) => (
-                  <div key={r.id} className="pl-3 border-l-2 border-secondary">
-                    <p className="text-sm font-medium text-primary">{r.name}</p>
-                    <p className="text-xs text-on-surface-variant">${Number(r.amount).toLocaleString()} · {r.status}</p>
-                  </div>
-                ))}
-              </div>
-              <div className="mt-3 pt-3 border-t border-outline-variant/30 text-xs text-on-surface-variant">
-                Total: ${analysis.renewalTotal.toLocaleString()}
-              </div>
-            </div>
-            <div className="bg-white rounded-2xl p-6 border border-secondary/20 border-dashed shadow-sm">
-              <h3 className="font-bold text-secondary mb-4 flex items-center gap-2"><Icon name="trending_up" className="text-secondary" /> Expansion Opportunities</h3>
-              <div className="space-y-3">
-                {data.expansions.map((e) => (
-                  <div key={e.id} className="p-3 bg-surface-container-low rounded-xl">
-                    <div className="flex justify-between items-start mb-1">
-                      <span className="text-[10px] font-bold uppercase text-secondary">{e.type}</span>
-                      <span className="font-bold text-primary">${(Number(e.amount) / 1000).toFixed(0)}k</span>
-                    </div>
-                    <p className="text-sm font-medium text-primary">{e.name}</p>
-                    <p className="text-xs text-on-surface-variant">{e.trigger}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="ch-renewals">
+            <h2 id="ch-renewals" className="mb-2 text-[15px] font-bold text-ink">Renewals</h2>
+            <ItemList label="Renewals" items={list(data.renewals)} onChange={setList("renewals")} fields={RENEWAL_FIELDS} nameKey="name" idPrefix="r" addLabel="Add renewal" empty="No renewals listed yet." />
+          </section>
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="ch-expansion">
+            <h2 id="ch-expansion" className="mb-2 text-[15px] font-bold text-ink">Expansion</h2>
+            <ItemList label="Expansion" items={expansions} onChange={setList("expansions")} fields={expansionFields} nameKey="name" idPrefix="e" addLabel="Add expansion idea" empty="No expansion ideas yet." />
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
