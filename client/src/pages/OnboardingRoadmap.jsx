@@ -1,185 +1,165 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm } from "../components/ui";
+import { AnswerCard, Bar, CheckItems, EmptyHint, ItemList, LineField } from "../components/blocks";
+import { analyzeOnboarding, withDefaults } from "./onboarding/model";
 
-function defaultData() {
-  return {
-    employeeName: "",
-    phases: [
-      {
-        id: "p1",
-        label: "Pre-boarding Essentials",
-        tasks: [
-          { id: "t1", label: "Equipment shipped", done: true },
-          { id: "t2", label: "Accounts provisioned", done: true },
-        ],
-      },
-      {
-        id: "p2",
-        label: "Week 1: Settling In",
-        tasks: [
-          { id: "t3", label: "Company Orientation & Culture Session", done: true },
-          { id: "t4", label: "Meet your Onboarding Buddy", done: false },
-          { id: "t5", label: "Access Setup: Core Tools", done: false },
-        ],
-      },
-      {
-        id: "p3",
-        label: "Month 1: Deep Work & Impact",
-        tasks: [
-          { id: "t6", label: "Complete first project milestone", done: false },
-          { id: "t7", label: "30-day check-in with manager", done: false },
-        ],
-      },
-    ],
-    contacts: [
-      { id: "c1", name: "Jordan Smith", role: "Manager / Mentor" },
-      { id: "c2", name: "Sarah Jenkins", role: "Onboarding Buddy" },
-    ],
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_task", label: "Add to this phase", payload: '{"phase": "phase name", "label": "the task"}' },
+];
 
-// Deterministic heuristic — no external LLM call.
-function analyzeOnboarding(data) {
-  const phases = data.phases || [];
-  const allTasks = phases.flatMap((p) => p.tasks);
-  const doneCount = allTasks.filter((t) => t.done).length;
-  const overallProgress = allTasks.length ? Math.round((doneCount / allTasks.length) * 100) : 0;
-  const phaseProgress = phases.map((p) => {
-    const total = p.tasks.length;
-    const done = p.tasks.filter((t) => t.done).length;
-    return { ...p, done, total, pct: total ? Math.round((done / total) * 100) : 0 };
-  });
-  const currentPhase = phaseProgress.find((p) => p.pct < 100) || phaseProgress[phaseProgress.length - 1];
-  return { overallProgress, phaseProgress, currentPhase };
+const CONTACT_FIELDS = [
+  { key: "name", label: "Name", type: "text", placeholder: "e.g. Jordan Smith" },
+  { key: "role", label: "Role", type: "text", placeholder: "e.g. Manager" },
+];
+
+const list = (v) => (Array.isArray(v) ? v : []);
+const phaseName = (p, i) => String(p?.label ?? "").trim() || `Phase ${i + 1}`;
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+
+function AddPhase({ onAdd }) {
+  const [label, setLabel] = useState("");
+  return (
+    <form
+      aria-label="Add a phase"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!label.trim()) return;
+        onAdd(label.trim());
+        setLabel("");
+      }}
+      className="flex gap-2"
+    >
+      <input aria-label="New phase" placeholder="e.g. Month 2: Owning a project" value={label} onChange={(e) => setLabel(e.target.value)} className={`${field} flex-1`} />
+      <button type="submit" className={`${btn} ${btnSm} shrink-0`}>
+        <Icon name="add" className="text-[16px]" /> Add phase
+      </button>
+    </form>
+  );
 }
 
 export default function OnboardingRoadmap() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const [picked, setPicked] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="onboarding_roadmap" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeOnboarding(data);
+  const phases = list(data.phases);
+  const steps = a.phaseProgress.map((p, i) => ({ key: `p${i}`, label: phaseName(p, i), done: p.total > 0 && p.done === p.total }));
+  const current = picked && steps.some((s) => s.key === picked) ? picked : steps.find((s) => !s.done)?.key || steps[0]?.key;
+
+  const setPhase = (i, patch) => update((d) => ({ ...d, phases: list(d.phases).map((p, j) => (j === i ? { ...p, ...patch } : p)) }));
+  const removePhase = (i) => update((d) => ({ ...d, phases: list(d.phases).filter((_, j) => j !== i) }));
+  const addPhase = (label) => update((d) => ({ ...d, phases: [...list(d.phases), { id: `p${Date.now()}`, label, tasks: [] }] }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_task") return false;
+    const p = s.action.payload || {};
+    const label = String(p.label ?? "").trim();
+    const want = String(p.phase ?? "").trim().toLowerCase();
+    const index = phases.findIndex((ph) => String(ph?.label ?? "").trim().toLowerCase() === want);
+    if (!label || !want || index < 0) return false;
+    update((d) => ({ ...d, phases: list(d.phases).map((ph, j) => (j === index ? { ...ph, tasks: [...list(ph?.tasks), { id: `t${Date.now()}`, label, done: false }] } : ph)) }));
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading onboarding roadmap…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeOnboarding(data);
-
-  function toggleTask(pid, tid) {
-    updateData({
-      phases: data.phases.map((p) =>
-        p.id !== pid ? p : { ...p, tasks: p.tasks.map((t) => (t.id === tid ? { ...t, done: !t.done } : t)) }
-      ),
-    });
-  }
+  const cur = a.currentPhase;
+  const allDone = a.taskCount > 0 && a.doneCount === a.taskCount;
+  const sub = allDone
+    ? "All done."
+    : cur
+      ? `Now: ${phaseName(cur, a.phaseProgress.indexOf(cur))} (${cur.done} of ${cur.total} done).`
+      : "Add the phases of their first weeks.";
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Employee Onboarding Workshop</div>
+    <FrameworkFrame
+      tool="onboarding_roadmap"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(key) => {
+        setPicked(key);
+        document.getElementById(`ob-${key}`)?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="grid items-start gap-4 p-4 md:p-5 xl:grid-cols-[minmax(0,1fr)_minmax(0,340px)]">
+        <div className="flex min-w-0 flex-col gap-4">
+          <AnswerCard label="Onboarding progress" value={`${a.overallProgress}%`} sub={sub}>
+            <Bar value={a.overallProgress} tone="glow" className="mt-2" />
+          </AnswerCard>
+
+          <section className={`${card} p-4`} aria-labelledby="ob-phases">
+            <h2 id="ob-phases" className="mb-3 text-[15px] font-bold text-ink">Phases</h2>
+            {phases.length === 0 ? (
+              <EmptyHint example="Before day one: laptop shipped, accounts ready">Add the first phase below.</EmptyHint>
+            ) : (
+              <ol aria-label="Phases" className="relative flex flex-col gap-5 border-l-2 border-line pl-5">
+                {phases.map((ph, i) => {
+                  const pr = a.phaseProgress[i];
+                  const name = phaseName(ph, i);
+                  const done = pr.total > 0 && pr.done === pr.total;
+                  return (
+                    <li key={i} id={`ob-p${i}`} className="relative scroll-mt-24">
+                      <span
+                        aria-hidden="true"
+                        className={`absolute -left-[29px] top-2.5 grid h-4 w-4 place-items-center rounded-full border-2 ${done ? "border-success bg-success" : cur === pr ? "border-accent bg-bg" : "border-line-2 bg-bg"}`}
+                      />
+                      <div className="flex items-start gap-2">
+                        <LineField label={`Phase ${i + 1}`} value={String(ph?.label ?? "")} onChange={(label) => setPhase(i, { label })} className="w-0 flex-1 border-transparent px-1.5 text-[15px] font-semibold hover:border-line" />
+                        <button
+                          type="button"
+                          aria-label={`Remove phase ${i + 1}`}
+                          onClick={() => removePhase(i)}
+                          className="grid h-8 w-8 flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag"
+                        >
+                          <Icon name="close" className="text-[17px]" />
+                        </button>
+                      </div>
+                      <div className="my-2 flex items-center gap-3 px-1.5">
+                        <Bar value={pr.pct} tone={done ? "success" : "accent"} className="flex-1" />
+                        <span className="mono text-[13px] text-ink-2">{pr.done} of {pr.total}</span>
+                      </div>
+                      <CheckItems label={`Tasks, ${name}`} items={list(ph?.tasks)} onChange={(tasks) => setPhase(i, { tasks })} idPrefix="t" placeholder="e.g. Meet the team" />
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            <div className="mt-4">
+              <AddPhase onAdd={addPhase} />
+            </div>
+          </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-4">
+          <section className={`${card} p-4`} aria-labelledby="ob-hire">
+            <h2 id="ob-hire" className="mb-2 text-[15px] font-bold text-ink">Who's joining</h2>
             <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
+              aria-label="New hire"
+              value={String(data.employeeName ?? "")}
+              placeholder="e.g. Leah Okafor"
+              onChange={(e) => update((d) => ({ ...d, employeeName: e.target.value }))}
+              className={`${field} w-full`}
             />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-4">
-          <input
-            value={data.employeeName}
-            onChange={(e) => updateData({ employeeName: e.target.value })}
-            placeholder="Employee name"
-            className="text-sm border border-outline-variant rounded-md px-3 py-1.5 outline-none focus:border-secondary"
-          />
-          <div className="flex items-center gap-3">
-            <span className="text-sm text-on-surface-variant">Overall Progress</span>
-            <span className="text-xl font-bold text-secondary">{analysis.overallProgress}%</span>
-            <div className="w-48 h-2 bg-surface-container-low rounded-full overflow-hidden">
-              <div className="h-full bg-secondary" style={{ width: `${analysis.overallProgress}%` }} />
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 space-y-4">
-            {analysis.phaseProgress.map((p) => (
-              <div key={p.id} className={`bg-white rounded-2xl border shadow-sm overflow-hidden ${p.id === analysis.currentPhase?.id ? "border-secondary" : "border-outline-variant"}`}>
-                <div className="px-5 py-4 bg-surface-container-low flex items-center justify-between">
-                  <h3 className="font-bold text-primary">{p.label}</h3>
-                  <span className="text-xs text-on-surface-variant">{p.done}/{p.total} complete</span>
-                </div>
-                <div className="p-4 space-y-2">
-                  {p.tasks.map((t) => (
-                    <label key={t.id} className="flex items-center gap-3 p-2 rounded-lg hover:bg-surface-container-low cursor-pointer">
-                      <input type="checkbox" checked={t.done} onChange={() => toggleTask(p.id, t.id)} className="w-4 h-4 accent-secondary" />
-                      <span className={`text-sm ${t.done ? "line-through text-on-surface-variant" : "text-primary"}`}>{t.label}</span>
-                    </label>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          <div className="lg:col-span-4 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm h-fit">
-            <h3 className="font-bold text-primary mb-4 flex items-center gap-2"><Icon name="groups" className="text-secondary" /> Support Network</h3>
-            <div className="space-y-3">
-              {data.contacts.map((c) => (
-                <div key={c.id} className="flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-full bg-secondary-container flex items-center justify-center text-xs font-bold text-on-secondary-container">
-                    {c.name.split(" ").map((n) => n[0]).join("")}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium text-primary">{c.name}</p>
-                    <p className="text-xs text-on-surface-variant">{c.role}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          </section>
+          <section className={`${card} p-4`} aria-labelledby="ob-people">
+            <h2 id="ob-people" className="mb-2 text-[15px] font-bold text-ink">People to know</h2>
+            <ItemList label="People to know" items={list(data.contacts)} onChange={(items) => update((d) => ({ ...d, contacts: items }))} fields={CONTACT_FIELDS} nameKey="name" idPrefix="c" addLabel="Add person" empty="Who should they meet first?" />
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

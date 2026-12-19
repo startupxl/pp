@@ -1,206 +1,183 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm } from "../components/ui";
+import { AnswerCard, Bar, CheckItems, EmptyHint, ItemList, LineField } from "../components/blocks";
+import { analyzeCompliance, withDefaults, URGENCIES, DOC_STATUSES } from "./compliance/model";
 
-function defaultData() {
-  return {
-    frameworks: [
-      {
-        id: "soc2",
-        name: "SOC2 Type II",
-        subtitle: "Security & Confidentiality",
-        items: [
-          { id: "s1", label: "Access control policy review", done: true },
-          { id: "s2", label: "Encryption at rest verification", done: true },
-          { id: "s3", label: "Vendor risk assessment", done: false },
-          { id: "s4", label: "Intrusion detection log export", done: false },
-        ],
-      },
-      {
-        id: "gdpr",
-        name: "GDPR Privacy",
-        subtitle: "EU Data Compliance",
-        items: [
-          { id: "g1", label: "DPA with sub-processors", done: true },
-          { id: "g2", label: "Updated Cookie Policy", done: false },
-          { id: "g3", label: "Data Subject Access Requests", done: true },
-          { id: "g4", label: "Right to be forgotten workflow", done: false },
-        ],
-      },
-    ],
-    documents: [
-      { id: "d1", name: "Information Security Policy.pdf", owner: "Sarah Chen", status: "Verified" },
-      { id: "d2", name: "AWS Environment Logs Q3.csv", owner: "System", status: "Verified" },
-      { id: "d3", name: "HR Background Checks", owner: "Alex Rivera", status: "Pending" },
-    ],
-    deadlines: [
-      { id: "dl1", label: "Annual Privacy Impact Assessment", urgency: "Overdue" },
-      { id: "dl2", label: "CCPA Data Mapping Update", urgency: "Next 7 Days" },
-      { id: "dl3", label: "SOC2 Audit Kickoff", urgency: "Next Month" },
-    ],
-  };
+const COACH_ACTIONS = [
+  { type: "add_control", label: "Add to this checklist", payload: '{"framework": "framework name", "label": "the control to add"}' },
+];
+
+const list = (v) => (Array.isArray(v) ? v : []);
+const nameOf = (v, fallback) => String(v ?? "").trim() || fallback;
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+
+function RemoveButton({ label, onClick }) {
+  return (
+    <button type="button" aria-label={label} onClick={onClick} className="grid h-8 w-8 flex-none place-items-center rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag">
+      <Icon name="close" className="text-[17px]" />
+    </button>
+  );
 }
 
-// Deterministic heuristic — no external LLM call.
-function analyzeCompliance(data) {
-  const frameworks = data.frameworks || [];
-  const withProgress = frameworks.map((f) => {
-    const done = f.items.filter((i) => i.done).length;
-    const total = f.items.length;
-    return { ...f, done, total, pct: total ? Math.round((done / total) * 100) : 0 };
-  });
-  const totalItems = withProgress.reduce((s, f) => s + f.total, 0);
-  const totalDone = withProgress.reduce((s, f) => s + f.done, 0);
-  const readinessScore = totalItems ? Math.round((totalDone / totalItems) * 100) : 0;
-  const overdueCount = (data.deadlines || []).filter((d) => d.urgency === "Overdue").length;
-  return { withProgress, readinessScore, overdueCount };
+function AddFramework({ onAdd }) {
+  const [d, setD] = useState({ name: "", subtitle: "" });
+  return (
+    <form
+      aria-label="Add a framework"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!d.name.trim()) return;
+        onAdd({ name: d.name.trim(), subtitle: d.subtitle.trim() });
+        setD({ name: "", subtitle: "" });
+      }}
+      className={`${card} grid gap-2 border-dashed p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]`}
+    >
+      <input aria-label="New framework" placeholder="e.g. ISO 27001" value={d.name} onChange={(e) => setD((v) => ({ ...v, name: e.target.value }))} className={field} />
+      <input aria-label="New framework, description" placeholder="What it covers" value={d.subtitle} onChange={(e) => setD((v) => ({ ...v, subtitle: e.target.value }))} className={field} />
+      <button type="submit" className={`${btn} ${btnSm} justify-center`}>
+        <Icon name="add" className="text-[16px]" /> Add framework
+      </button>
+    </form>
+  );
+}
+
+function UrgencySelect({ label, value, onChange }) {
+  const stored = String(value ?? "");
+  const known = URGENCIES.some((u) => u.value === stored);
+  return (
+    <select aria-label={label} value={stored} onChange={(e) => onChange(e.target.value)} className={`${field} w-36 flex-none`}>
+      {!stored && <option value="">Choose</option>}
+      {URGENCIES.map((u) => (
+        <option key={u.value} value={u.value}>{u.label}</option>
+      ))}
+      {stored && !known && <option value={stored}>{stored}</option>}
+    </select>
+  );
 }
 
 export default function ComplianceHub() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="compliance_hub" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeCompliance(data);
+  const frameworks = list(data.frameworks);
+  const deadlines = list(data.deadlines);
+  const documents = list(data.documents);
+  const statusOptions = [...new Set([...DOC_STATUSES, ...documents.map((d) => String(d?.status ?? "")).filter(Boolean)])].map((s) => ({ value: s, label: s }));
+  const docFields = [
+    { key: "name", label: "Document", type: "text", placeholder: "e.g. Information security policy" },
+    { key: "owner", label: "Owner", type: "text", placeholder: "Who keeps it", width: "w-40 flex-none" },
+    { key: "status", label: "Status", type: "select", options: statusOptions, width: "w-32 flex-none" },
+  ];
+
+  const setAt = (key, i, patch) => update((d) => ({ ...d, [key]: list(d[key]).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const removeAt = (key, i) => update((d) => ({ ...d, [key]: list(d[key]).filter((_, j) => j !== i) }));
+  const append = (key, item) => update((d) => ({ ...d, [key]: [...list(d[key]), item] }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_control") return false;
+    const p = s.action.payload || {};
+    const label = String(p.label ?? "").trim();
+    const want = String(p.framework ?? "").trim().toLowerCase();
+    const index = frameworks.findIndex((f) => String(f?.name ?? "").trim().toLowerCase() === want);
+    if (!label || !want || index < 0) return false;
+    update((d) => ({
+      ...d,
+      frameworks: list(d.frameworks).map((f, j) => (j === index ? { ...f, items: [...list(f?.items), { id: `c${Date.now()}`, label, done: false }] } : f)),
+    }));
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading compliance hub…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeCompliance(data);
-
-  function toggleItem(fid, iid) {
-    updateData({
-      frameworks: data.frameworks.map((f) =>
-        f.id !== fid ? f : { ...f, items: f.items.map((i) => (i.id === iid ? { ...i, done: !i.done } : i)) }
-      ),
-    });
-  }
+  const overdue = a.overdueCount;
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Legal & Compliance Hub</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+    <FrameworkFrame
+      tool="compliance_hub"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Audit readiness"
+          value={`${a.readinessScore}%`}
+          sub={`${a.totalDone} of ${a.totalItems} controls done. ${overdue} deadline${overdue === 1 ? "" : "s"} overdue.`}
+        >
+          <Bar value={a.readinessScore} tone="glow" className="mt-2 max-w-md" />
+        </AnswerCard>
+
+        <div className="grid items-start gap-4 lg:grid-cols-2">
+          {frameworks.map((f, i) => {
+            const name = nameOf(f?.name, `Framework ${i + 1}`);
+            const p = a.withProgress[i];
+            return (
+              <section key={i} aria-label={name} className={`${card} flex min-w-0 flex-col gap-2 p-4`}>
+                <div className="flex items-start gap-2">
+                  <div className="min-w-0 flex-1">
+                    <LineField label={`Framework ${i + 1}`} value={String(f?.name ?? "")} onChange={(v) => setAt("frameworks", i, { name: v })} className="w-full border-transparent px-1.5 text-[15px] font-bold hover:border-line" />
+                    <LineField label={`Framework ${i + 1} description`} value={String(f?.subtitle ?? "")} placeholder="What it covers" onChange={(v) => setAt("frameworks", i, { subtitle: v })} className="w-full border-transparent px-1.5 text-[13px] text-ink-3 hover:border-line" />
+                  </div>
+                  <RemoveButton label={`Remove framework ${i + 1}`} onClick={() => removeAt("frameworks", i)} />
+                </div>
+                <div className="flex items-center gap-3 px-1.5">
+                  <Bar value={p.pct} tone={p.pct === 100 ? "success" : "accent"} className="flex-1" />
+                  <span className="mono text-[13px] text-ink-2">{p.done} of {p.total}</span>
+                </div>
+                <CheckItems label={`Controls, ${name}`} items={list(f?.items)} onChange={(items) => setAt("frameworks", i, { items })} idPrefix="c" placeholder="e.g. Quarterly access review" />
+              </section>
+            );
+          })}
+          <AddFramework onAdd={(fw) => append("frameworks", { id: `f${Date.now()}`, ...fw, items: [] })} />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-          <div className="lg:col-span-4 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="text-xs uppercase text-on-surface-variant mb-2">Audit Readiness</div>
-            <div className="text-5xl font-bold text-primary mb-4">{analysis.readinessScore}%</div>
-            <div className="w-full h-3 bg-surface-container-high rounded-full overflow-hidden">
-              <div className="h-full bg-secondary" style={{ width: `${analysis.readinessScore}%` }} />
-            </div>
-            {analysis.overdueCount > 0 && (
-              <p className="text-xs text-error mt-4">{analysis.overdueCount} deadline(s) overdue.</p>
-            )}
-          </div>
-          {analysis.withProgress.map((f) => (
-            <div key={f.id} className="lg:col-span-4 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-              <div className="flex items-center justify-between mb-4">
-                <div>
-                  <h3 className="font-bold text-primary text-sm">{f.name}</h3>
-                  <p className="text-xs text-on-surface-variant">{f.subtitle}</p>
-                </div>
-                <span className="text-xs text-on-surface-variant">{f.done}/{f.total}</span>
-              </div>
-              <ul className="space-y-3">
-                {f.items.map((i) => (
-                  <li key={i.id} className="flex items-center gap-3 cursor-pointer" onClick={() => toggleItem(f.id, i.id)}>
-                    <span className={`w-5 h-5 rounded border-2 flex items-center justify-center ${i.done ? "border-secondary bg-secondary" : "border-outline-variant"}`}>
-                      {i.done && <Icon name="check" className="text-[14px] text-white" />}
-                    </span>
-                    <span className={`text-sm ${i.done ? "text-primary" : "text-on-surface-variant"}`}>{i.label}</span>
-                  </li>
-                ))}
+        <div className="grid items-start gap-4 xl:grid-cols-2">
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="co-deadlines">
+            <h2 id="co-deadlines" className="mb-2 text-[15px] font-bold text-ink">Deadlines</h2>
+            {deadlines.length === 0 ? (
+              <EmptyHint example="Annual privacy impact assessment, next month">No deadlines listed yet.</EmptyHint>
+            ) : (
+              <ul aria-label="Deadlines" className="flex flex-col gap-1.5">
+                {deadlines.map((dl, i) => {
+                  const label = nameOf(dl?.label, `deadline ${i + 1}`);
+                  const isOverdue = dl?.urgency === "Overdue";
+                  return (
+                    <li key={i} className={`flex flex-wrap items-center gap-2 rounded-[10px] p-1.5 ${isOverdue ? "bg-flag-tint" : ""}`}>
+                      {isOverdue && <Icon name="error" className="text-[18px] text-flag" />}
+                      <LineField label={`Deadline ${i + 1}`} value={String(dl?.label ?? "")} onChange={(v) => setAt("deadlines", i, { label: v })} className="w-0 min-w-[10rem] flex-1" />
+                      <UrgencySelect label={`Urgency, ${label}`} value={dl?.urgency} onChange={(urgency) => setAt("deadlines", i, { urgency })} />
+                      <RemoveButton label={`Remove deadline ${i + 1}`} onClick={() => removeAt("deadlines", i)} />
+                    </li>
+                  );
+                })}
               </ul>
-            </div>
-          ))}
-        </div>
+            )}
+            <button
+              type="button"
+              onClick={() => append("deadlines", { id: `dl${Date.now()}`, label: "", urgency: "Later" })}
+              className="mt-2 inline-flex items-center gap-1.5 rounded-[10px] px-2 py-1.5 text-sm font-semibold text-accent hover:bg-accent-tint"
+            >
+              <Icon name="add" className="text-[18px]" /> Add deadline
+            </button>
+          </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-8 bg-white rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
-            <div className="p-6 border-b border-outline-variant">
-              <h3 className="font-bold text-primary">Document Vault</h3>
-            </div>
-            <table className="w-full text-left text-sm">
-              <thead className="bg-surface-container-low">
-                <tr>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Document</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Owner</th>
-                  <th className="px-4 py-3 font-medium text-on-surface-variant">Status</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/30">
-                {data.documents.map((d) => (
-                  <tr key={d.id}>
-                    <td className="px-4 py-3 font-medium text-primary">{d.name}</td>
-                    <td className="px-4 py-3 text-on-surface-variant">{d.owner}</td>
-                    <td className="px-4 py-3">
-                      <span className={`text-xs px-2 py-1 rounded-full font-bold ${d.status === "Verified" ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"}`}>{d.status}</span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="lg:col-span-4 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="font-bold text-primary mb-6 flex items-center gap-2"><Icon name="event" className="text-secondary" /> Regulatory Deadlines</h3>
-            <div className="space-y-4">
-              {data.deadlines.map((dl) => (
-                <div key={dl.id} className="pl-4 border-l-2 border-secondary">
-                  <p className={`text-[10px] font-bold uppercase ${dl.urgency === "Overdue" ? "text-error" : "text-secondary"}`}>{dl.urgency}</p>
-                  <p className="text-sm font-medium text-primary">{dl.label}</p>
-                </div>
-              ))}
-            </div>
-          </div>
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="co-docs">
+            <h2 id="co-docs" className="text-[15px] font-bold text-ink">Documents</h2>
+            <p className="mb-2 text-[13px] text-ink-3">Names only. Files aren't stored here.</p>
+            <ItemList label="Documents" items={documents} onChange={(items) => update((d) => ({ ...d, documents: items }))} fields={docFields} nameKey="name" idPrefix="d" addLabel="Add document" empty="No documents listed yet." />
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
