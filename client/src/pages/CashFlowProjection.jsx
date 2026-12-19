@@ -1,332 +1,212 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm } from "../components/ui";
+import { AnswerCard, NumberField, Stat, LineField, EmptyHint } from "../components/blocks";
+import { money } from "../lib/format";
+import { num } from "../lib/num";
+import { analyzeCashFlow, withDefaults, STATUS_TEXT } from "./cashFlow/model";
 
-function fmtMoney(n) {
-  const sign = n < 0 ? "-" : "";
-  return `${sign}$${Math.abs(Math.round(n)).toLocaleString()}`;
+const COACH_ACTIONS = [
+  { type: "add_month", label: "Add this month", payload: '{"label": "the month name", "inflow": 0, "outflow": 0}' },
+];
+
+const STATUS_STYLE = {
+  Healthy: "bg-success-tint text-success-ink",
+  Stable: "bg-warn-tint text-ink",
+  Alert: "bg-flag-tint text-flag",
+};
+
+const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
+const list = (v) => (Array.isArray(v) ? v : []);
+const signed = (n) => `${n > 0 ? "+" : ""}${money(n)}`;
+
+function AddMonth({ onAdd }) {
+  const [draft, setDraft] = useState({ label: "", inflow: "", outflow: "" });
+  return (
+    <form
+      aria-label="Add a month"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!draft.label.trim()) return;
+        onAdd({ label: draft.label.trim(), inflow: num(draft.inflow), outflow: num(draft.outflow) });
+        setDraft({ label: "", inflow: "", outflow: "" });
+      }}
+      className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-[minmax(0,1fr)_140px_140px_auto]"
+    >
+      <input aria-label="New month" placeholder="e.g. Jan" value={draft.label} onChange={(e) => setDraft((d) => ({ ...d, label: e.target.value }))} className={`${field} col-span-2 sm:col-span-1`} />
+      <NumberField label="New month, money in" prefix="$" value={draft.inflow} keepString onChange={(inflow) => setDraft((d) => ({ ...d, inflow }))} />
+      <NumberField label="New month, money out" prefix="$" value={draft.outflow} keepString onChange={(outflow) => setDraft((d) => ({ ...d, outflow }))} />
+      <button type="submit" className={`${btn} ${btnSm} col-span-2 justify-center sm:col-span-1`}>
+        <Icon name="add" className="text-[16px]" /> Add month
+      </button>
+    </form>
+  );
 }
 
-function defaultData() {
-  return {
-    startingBalance: 24500,
-    months: [
-      { id: "m1", label: "Aug", inflow: 14500, outflow: 11200, forecast: false },
-      { id: "m2", label: "Sep", inflow: 12000, outflow: 13400, forecast: false },
-      { id: "m3", label: "Oct", inflow: 9000, outflow: 22000, forecast: false },
-      { id: "m4", label: "Nov", inflow: 15000, outflow: 10500, forecast: true },
-    ],
-    lowCashThreshold: 5000,
-    paymentDelayDays: 0,
-    costIncreasePct: 0,
-  };
-}
-
-const LOW_CASH_DEFAULT = 5000;
-
-// Deterministic heuristic — no external LLM call.
-function analyzeCashFlow(data) {
-  const months = data.months || [];
-  const threshold = Number(data.lowCashThreshold ?? LOW_CASH_DEFAULT);
-  const delayDays = Number(data.paymentDelayDays || 0);
-  const costIncreasePct = Number(data.costIncreasePct || 0);
-
-  let balance = Number(data.startingBalance || 0);
-  const rows = months.map((m) => {
-    const inflow = Number(m.inflow || 0);
-    const outflow = Number(m.outflow || 0) * (1 + costIncreasePct / 100);
-    const net = inflow - outflow;
-    balance += net;
-    const status = balance < 0 ? "Alert" : balance < threshold ? "Alert" : net < 0 ? "Stable" : "Healthy";
-    return { ...m, inflow, outflow, net, balance, status };
-  });
-
-  const lowCashRow = rows.find((r) => r.balance < threshold);
-  const last = rows[rows.length - 1];
-  const netFlow30d = last ? last.net : 0;
-
-  // Sensitivity: payment delay pushes back ~1/30th of monthly inflow per delay day out of the runway calc.
-  const avgInflow = rows.length ? rows.reduce((s, r) => s + r.inflow, 0) / rows.length : 0;
-  const delayImpact = (avgInflow / 30) * delayDays;
-  const avgNetBurn = rows.length
-    ? -(rows.reduce((s, r) => s + r.net, 0) / rows.length)
-    : 0;
-  const adjustedBurn = avgNetBurn + (avgInflow * (costIncreasePct / 100)) / Math.max(1, rows.length ? 1 : 1);
-  const baseRunway = avgNetBurn > 0 ? balance / avgNetBurn : Infinity;
-  const adjustedRunway =
-    adjustedBurn > 0 ? (balance - delayImpact) / adjustedBurn : Infinity;
-  const runwayImpactMonths =
-    baseRunway === Infinity || adjustedRunway === Infinity ? 0 : adjustedRunway - baseRunway;
-
-  return {
-    rows,
-    endingBalance: balance,
-    lowCashRow,
-    netFlow30d,
-    avgInflow,
-    avgOutflow: rows.length ? rows.reduce((s, r) => s + r.outflow, 0) / rows.length : 0,
-    baseRunway,
-    adjustedRunway,
-    runwayImpactMonths,
-    minReserve: Math.max(0, threshold - delayImpact),
-  };
+function Months({ rows, onSet, onRemove }) {
+  if (rows.length === 0) return <EmptyHint example="Aug: $14,500 in, $11,200 out">Add your first month below.</EmptyHint>;
+  return (
+    <ul aria-label="Months" className="flex flex-col divide-y divide-line">
+      {rows.map((r, i) => {
+        const name = String(r.label ?? "").trim() || `Month ${i + 1}`;
+        return (
+          <li key={i} className="grid grid-cols-2 items-center gap-2 py-2.5 md:grid-cols-[minmax(0,1fr)_130px_130px_100px_110px_minmax(0,170px)_32px]">
+            <div className="col-span-2 flex min-w-0 items-center gap-2 md:col-span-1">
+              <LineField label={`Month ${i + 1}`} value={String(r.label ?? "")} onChange={(label) => onSet(i, { label })} className="w-0 flex-1" />
+              {r.forecast && <span className="rounded-full bg-accent-tint px-2 py-0.5 text-xs font-medium text-accent">Forecast</span>}
+            </div>
+            <div className="min-w-0">
+              <span className="mb-0.5 block text-xs text-ink-3 md:hidden" aria-hidden="true">Money in</span>
+              <NumberField label={`Money in, ${name}`} prefix="$" value={r.stored.inflow} onChange={(inflow) => onSet(i, { inflow })} />
+            </div>
+            <div className="min-w-0">
+              <span className="mb-0.5 block text-xs text-ink-3 md:hidden" aria-hidden="true">Money out</span>
+              <NumberField label={`Money out, ${name}`} prefix="$" value={r.stored.outflow} onChange={(outflow) => onSet(i, { outflow })} />
+            </div>
+            <p className="mono text-sm text-ink-2 md:text-right">
+              <span className="font-sans text-xs text-ink-3 md:sr-only">Net </span>
+              {signed(r.net)}
+            </p>
+            <p className="mono text-sm font-semibold text-ink md:text-right">
+              <span className="font-sans text-xs font-normal text-ink-3 md:sr-only">Balance </span>
+              {money(r.balance)}
+            </p>
+            <span className={`w-fit rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[r.status]}`}>{STATUS_TEXT[r.status]}</span>
+            <button
+              type="button"
+              aria-label={`Remove month ${i + 1}`}
+              onClick={() => onRemove(i)}
+              className="grid h-8 w-8 place-items-center justify-self-end rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag"
+            >
+              <Icon name="close" className="text-[17px]" />
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
 
 export default function CashFlowProjection() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [newMonth, setNewMonth] = useState({ label: "", inflow: "", outflow: "" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="cash_flow_projection" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeCashFlow(data);
+  const stored = list(data.months);
+  const rows = a.rows.map((r, i) => ({ ...r, stored: stored[i] || {} }));
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setMonth = (i, patch) => update((d) => ({ ...d, months: list(d.months).map((m, j) => (j === i ? { ...m, ...patch } : m)) }));
+  const removeMonth = (i) => update((d) => ({ ...d, months: list(d.months).filter((_, j) => j !== i) }));
+  const addMonth = (m) => update((d) => ({ ...d, months: [...list(d.months), { id: `m${Date.now()}`, ...m, forecast: true }] }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_month") return false;
+    const p = s.action.payload || {};
+    const label = String(p.label ?? "").trim();
+    if (!label) return false;
+    addMonth({ label, inflow: num(p.inflow), outflow: num(p.outflow) });
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading cash flow projection…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeCashFlow(data);
-
-  function addMonth() {
-    if (!newMonth.label.trim()) return;
-    updateData({
-      months: [
-        ...data.months,
-        { id: `m${Date.now()}`, label: newMonth.label.trim(), inflow: Number(newMonth.inflow) || 0, outflow: Number(newMonth.outflow) || 0, forecast: true },
-      ],
-    });
-    setNewMonth({ label: "", inflow: "", outflow: "" });
-  }
-
-  function removeMonth(mid) {
-    updateData({ months: data.months.filter((m) => m.id !== mid) });
-  }
-
-  function updateMonth(mid, patch) {
-    updateData({ months: data.months.map((m) => (m.id === mid ? { ...m, ...patch } : m)) });
-  }
+  const low = a.lowCashRow;
+  const changeText = !Number.isFinite(a.baseRunway) || !Number.isFinite(a.adjustedRunway) ? null : `${a.runwayImpactMonths > 0 ? "+" : ""}${a.runwayImpactMonths.toFixed(1)} months`;
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Cash Flow Projection</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
+    <FrameworkFrame
+      tool="cash_flow_projection"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-[1.4fr_1fr_1fr_1fr]">
+          {low ? (
+            <AnswerCard
+              label="Cash outlook"
+              value={`Below your floor in ${String(low.label ?? "").trim() || "a month"}`}
+              valueClassName="text-[24px]"
+              sub={`Balance ${money(low.balance)} against a floor of ${money(a.threshold)}.`}
+              className="sm:col-span-3 xl:col-span-1"
             />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+          ) : (
+            <AnswerCard
+              label="Cash outlook"
+              value={money(a.endingBalance)}
+              sub={rows.length ? `Ending balance. Stays above your ${money(a.threshold)} floor every month.` : "Add a month to see where your cash is heading."}
+              className="sm:col-span-3 xl:col-span-1"
+            />
+          )}
+          <Stat label="Average in" value={money(a.avgInflow)} sub="a month" />
+          <Stat label="Average out" value={money(a.avgOutflow)} sub="a month" />
+          <Stat label="Ending balance" value={money(a.endingBalance)} sub={rows.length ? `after ${String(rows.at(-1).label ?? "").trim() || "the last month"}` : undefined} />
         </div>
 
-        {analysis.lowCashRow && (
-          <div className="bg-error-container/40 text-on-error-container p-4 rounded-xl flex items-center gap-4 border border-error/20 mb-6">
-            <Icon name="warning" className="text-error" filled />
-            <div className="flex-1">
-              <p className="text-sm font-bold">Low Cash Warning</p>
-              <p className="text-xs">
-                Projected balance falls below {fmtMoney(Number(data.lowCashThreshold))} in {analysis.lowCashRow.label} ({fmtMoney(analysis.lowCashRow.balance)}).
-              </p>
+        <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+          <section className={`${card} min-w-0 p-4`} aria-labelledby="cf-months">
+            <div className="mb-2 flex flex-wrap items-end gap-3">
+              <h2 id="cf-months" className="mr-auto text-[15px] font-bold text-ink">Month by month</h2>
+              <label className="flex items-center gap-2 text-sm text-ink-2">
+                Starting balance
+                <NumberField label="Starting balance" prefix="$" value={data.startingBalance} onChange={(startingBalance) => set({ startingBalance })} className="w-36" />
+              </label>
+              <label className="flex items-center gap-2 text-sm text-ink-2">
+                Low-cash floor
+                <NumberField label="Low-cash floor" prefix="$" value={data.lowCashThreshold} onChange={(lowCashThreshold) => set({ lowCashThreshold })} className="w-32" />
+              </label>
             </div>
-          </div>
-        )}
+            <div className="hidden grid-cols-[minmax(0,1fr)_130px_130px_100px_110px_minmax(0,170px)_32px] gap-2 border-b border-line pb-1.5 text-xs text-ink-3 md:grid" aria-hidden="true">
+              <span>Month</span>
+              <span>Money in</span>
+              <span>Money out</span>
+              <span className="text-right">Net</span>
+              <span className="text-right">Balance</span>
+              <span>Status</span>
+              <span />
+            </div>
+            <Months rows={rows} onSet={setMonth} onRemove={removeMonth} />
+            <AddMonth onAdd={addMonth} />
+          </section>
 
-        <div className="grid grid-cols-12 gap-6 mb-6">
-          <div className="col-span-12 lg:col-span-4 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm flex flex-col gap-4">
-            <label className="block">
-              <span className="text-xs uppercase text-on-surface-variant">Starting Balance</span>
-              <input
-                type="number"
-                value={data.startingBalance}
-                onChange={(e) => updateData({ startingBalance: Number(e.target.value) })}
-                className="w-full mt-1 border border-outline-variant rounded-lg p-2.5 text-lg font-bold outline-none focus:border-secondary"
-              />
+          <section aria-label="What if" className={`${card} flex flex-col gap-3 p-4`}>
+            <h2 className="text-[15px] font-bold text-ink">What if</h2>
+            <p className="text-[13px] text-ink-3">Test how a late-paying customer or a cost rise changes your runway.</p>
+            <label className="grid grid-cols-[1fr_110px] items-center gap-2 text-sm text-ink">
+              Customers pay late by
+              <NumberField label="Customers pay late by (days)" suffix="days" value={data.paymentDelayDays} min="0" onChange={(paymentDelayDays) => set({ paymentDelayDays })} />
             </label>
-            <label className="block">
-              <span className="text-xs uppercase text-on-surface-variant">Low Cash Threshold</span>
-              <input
-                type="number"
-                value={data.lowCashThreshold}
-                onChange={(e) => updateData({ lowCashThreshold: Number(e.target.value) })}
-                className="w-full mt-1 border border-outline-variant rounded-lg p-2.5 outline-none focus:border-secondary"
-              />
+            <label className="grid grid-cols-[1fr_110px] items-center gap-2 text-sm text-ink">
+              Costs go up by
+              <NumberField label="Costs go up by (%)" suffix="%" value={data.costIncreasePct} min="0" onChange={(costIncreasePct) => set({ costIncreasePct })} />
             </label>
-            <div className="grid grid-cols-3 gap-3 pt-2 border-t border-outline-variant">
-              <div className="text-center">
-                <p className="text-xs text-on-surface-variant">Avg Inflow</p>
-                <p className="font-bold text-secondary">{fmtMoney(analysis.avgInflow)}</p>
+            <dl className="flex flex-col gap-2 border-t border-line pt-3 text-sm">
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-2">Runway with these changes</dt>
+                <dd className="mono font-semibold text-ink">{Number.isFinite(a.adjustedRunway) ? `${Math.max(0, a.adjustedRunway).toFixed(1)} months` : "No run-out"}</dd>
               </div>
-              <div className="text-center">
-                <p className="text-xs text-on-surface-variant">Avg Outflow</p>
-                <p className="font-bold text-error">{fmtMoney(analysis.avgOutflow)}</p>
+              {changeText && (
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-2">Runway changes by</dt>
+                  <dd className="mono font-semibold text-ink">{changeText}</dd>
+                </div>
+              )}
+              <div className="flex justify-between gap-3">
+                <dt className="text-ink-2">Keep at least</dt>
+                <dd className="mono font-semibold text-ink">{money(a.minReserve)} in reserve</dd>
               </div>
-              <div className="text-center">
-                <p className="text-xs text-on-surface-variant">Ending Balance</p>
-                <p className="font-bold text-primary">{fmtMoney(analysis.endingBalance)}</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="col-span-12 lg:col-span-8 bg-primary text-white rounded-2xl p-6 flex flex-col gap-5">
-            <div className="flex items-center gap-2">
-              <Icon name="science" className="text-secondary-fixed" />
-              <h3 className="font-bold">Sensitivity Analysis</h3>
-            </div>
-            <label className="block">
-              <div className="flex justify-between text-sm mb-1">
-                <span>Payment Delay (Days)</span>
-                <span className="text-secondary-fixed">{data.paymentDelayDays} days</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="60"
-                value={data.paymentDelayDays}
-                onChange={(e) => updateData({ paymentDelayDays: Number(e.target.value) })}
-                className="w-full accent-secondary"
-              />
-            </label>
-            <label className="block">
-              <div className="flex justify-between text-sm mb-1">
-                <span>Cost Increase (%)</span>
-                <span className="text-secondary-fixed">{data.costIncreasePct}%</span>
-              </div>
-              <input
-                type="range"
-                min="0"
-                max="50"
-                value={data.costIncreasePct}
-                onChange={(e) => updateData({ costIncreasePct: Number(e.target.value) })}
-                className="w-full accent-secondary"
-              />
-            </label>
-            <div className="pt-3 border-t border-white/20 flex flex-wrap justify-between gap-3 text-sm">
-              <div>
-                <span className="opacity-70">Runway Impact: </span>
-                <span className="font-bold text-error-container">
-                  {analysis.runwayImpactMonths === 0 ? "None" : `${analysis.runwayImpactMonths.toFixed(1)} months`}
-                </span>
-              </div>
-              <div>
-                <span className="opacity-70">Min. Cash Reserve: </span>
-                <span className="font-bold">{fmtMoney(analysis.minReserve)}</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white rounded-2xl border border-outline-variant shadow-sm overflow-hidden">
-          <div className="p-6 border-b border-outline-variant flex justify-between items-center">
-            <h3 className="font-bold text-primary">Monthly Projections</h3>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="bg-surface-container-low text-on-surface-variant">
-                  <th className="px-4 py-3">Month</th>
-                  <th className="px-4 py-3">Inflows</th>
-                  <th className="px-4 py-3">Outflows</th>
-                  <th className="px-4 py-3">Net</th>
-                  <th className="px-4 py-3">Balance</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant/40">
-                {analysis.rows.map((r) => (
-                  <tr key={r.id} className={r.status === "Alert" ? "bg-error/5" : ""}>
-                    <td className="px-4 py-3 font-bold">
-                      <input
-                        value={r.label}
-                        onChange={(e) => updateMonth(r.id, { label: e.target.value })}
-                        className="bg-transparent outline-none w-16"
-                      />
-                      {r.forecast && <span className="text-xs text-on-surface-variant italic"> (F)</span>}
-                    </td>
-                    <td className="px-4 py-3 text-secondary">
-                      <input
-                        type="number"
-                        value={r.inflow}
-                        onChange={(e) => updateMonth(r.id, { inflow: Number(e.target.value) })}
-                        className="bg-transparent outline-none w-24"
-                      />
-                    </td>
-                    <td className="px-4 py-3 text-error">
-                      <input
-                        type="number"
-                        value={r.outflow}
-                        onChange={(e) => updateMonth(r.id, { outflow: Number(e.target.value) })}
-                        className="bg-transparent outline-none w-24"
-                      />
-                    </td>
-                    <td className={`px-4 py-3 font-medium ${r.net < 0 ? "text-error" : "text-secondary"}`}>{fmtMoney(r.net)}</td>
-                    <td className={`px-4 py-3 font-bold ${r.balance < Number(data.lowCashThreshold) ? "text-error" : ""}`}>{fmtMoney(r.balance)}</td>
-                    <td className="px-4 py-3">
-                      <span
-                        className={`px-2 py-1 rounded-full text-[10px] font-bold uppercase ${
-                          r.status === "Alert" ? "bg-error-container text-on-error-container" : r.status === "Healthy" ? "bg-secondary-container text-on-secondary-container" : "bg-surface-container-highest text-on-surface-variant"
-                        }`}
-                      >
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <button onClick={() => removeMonth(r.id)} className="text-on-surface-variant hover:text-error">
-                        <Icon name="close" className="text-[16px]" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="p-4 bg-surface-container-low flex gap-2 items-center">
-            <input value={newMonth.label} onChange={(e) => setNewMonth((v) => ({ ...v, label: e.target.value }))} placeholder="Month" className="w-24 text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-            <input type="number" value={newMonth.inflow} onChange={(e) => setNewMonth((v) => ({ ...v, inflow: e.target.value }))} placeholder="Inflow $" className="w-28 text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-            <input type="number" value={newMonth.outflow} onChange={(e) => setNewMonth((v) => ({ ...v, outflow: e.target.value }))} placeholder="Outflow $" className="w-28 text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-            <button onClick={addMonth} className="px-3 py-1.5 bg-primary text-white rounded-md flex items-center gap-1 text-sm">
-              <Icon name="add" className="text-[16px]" /> Add Month
-            </button>
-          </div>
+            </dl>
+          </section>
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
