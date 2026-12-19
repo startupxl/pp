@@ -1,255 +1,110 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
-import Icon from "../components/Icon";
-import { api } from "../api";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card } from "../components/ui";
+import { AnswerCard, StringList } from "../components/blocks";
+import { analyzeEmpathy, withDefaults } from "./empathyMap/model";
 
-function defaultData() {
-  return {
-    personaName: "",
-    says: [],
-    does: [],
-    thinks: [],
-    feels: [],
-    pains: [],
-    gains: [],
-  };
-}
-
-const QUADRANTS = [
-  { key: "says", label: "Says", icon: "forum" },
-  { key: "does", label: "Does", icon: "touch_app" },
-  { key: "thinks", label: "Thinks", icon: "psychology" },
-  { key: "feels", label: "Feels", icon: "favorite" },
+const AREAS = ["says", "thinks", "does", "feels", "pains", "gains"];
+const COACH_ACTIONS = [
+  { type: "add_note", label: "Add to the map", payload: '{"area": "says, thinks, does, feels, pains or gains", "text": "the note"}' },
 ];
 
-// Deterministic heuristic — no external LLM call.
-function analyzeEmpathy(data) {
-  const filledQuadrants = QUADRANTS.filter((q) => (data[q.key] || []).length > 0).length;
-  const totalNotes = QUADRANTS.reduce((s, q) => s + (data[q.key] || []).length, 0);
-  const pains = data.pains || [];
-  const gains = data.gains || [];
+const QUADRANT_META = {
+  says: { label: "Says", prompt: "Words they use, in quotes if you heard them.", placeholder: "e.g. \"I just need the numbers to match\"" },
+  thinks: { label: "Thinks", prompt: "What's on their mind that they might not say.", placeholder: "e.g. Worried the CEO will lose trust" },
+  does: { label: "Does", prompt: "What you've seen them do.", placeholder: "e.g. Exports data from four tools" },
+  feels: { label: "Feels", prompt: "How they feel about it.", placeholder: "e.g. Anxious before board meetings" },
+};
 
-  const completeness = Math.round((filledQuadrants / QUADRANTS.length) * 60 + Math.min(20, totalNotes * 2));
-  const balanceBonus = pains.length > 0 && gains.length > 0 ? 20 : 0;
-  const empathyScore = Math.min(100, completeness + balanceBonus);
+const SECTION_IDS = { who: "em-who", quadrants: "em-quadrants", pg: "em-pg" };
+const list = (v) => (Array.isArray(v) ? v : []);
+const field = "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
-  let insight = "Fill in each quadrant and list pains/gains to surface a persona insight.";
-  if (pains.length > 0 || gains.length > 0) {
-    const dominant = pains.length > gains.length ? "pain-dominant" : gains.length > pains.length ? "gain-dominant" : "balanced";
-    if (dominant === "pain-dominant") {
-      insight = `This persona's experience is currently pain-dominant (${pains.length} pains vs ${gains.length} gains). Prioritize removing the top friction point before pitching new value.`;
-    } else if (dominant === "gain-dominant") {
-      insight = `This persona's experience skews toward desired gains (${gains.length} vs ${pains.length} pains). Lead your pitch with the outcomes they're already reaching for.`;
-    } else {
-      insight = `Pains and gains are balanced (${pains.length} each). A pitch framed as "remove X, unlock Y" will likely resonate.`;
-    }
-  }
-
-  return { filledQuadrants, totalNotes, empathyScore, insight };
-}
-
-function QuadrantCard({ label, icon, items, onAdd, onRemove, draft, setDraft }) {
+function Area({ name, meta, items, onChange, className = "" }) {
+  const headingId = `em-${name}`;
   return (
-    <div className="bg-white rounded-xl border border-outline-variant shadow-sm p-6 flex flex-col gap-3">
-      <div className="flex items-center gap-2 text-on-surface-variant">
-        <Icon name={icon} className="text-secondary" />
-        <h3 className="font-bold text-primary">{label}</h3>
+    <section aria-labelledby={headingId} className={`${card} flex min-w-0 flex-col gap-2 p-4 ${className}`}>
+      <div>
+        <h3 id={headingId} className="text-[15px] font-bold text-ink">{meta.label}</h3>
+        <p className="text-[13px] text-ink-3">{meta.prompt}</p>
       </div>
-      <div className="flex flex-wrap gap-3 min-h-[60px]">
-        {items.map((note, i) => (
-          <div key={i} className="group relative bg-secondary-container/40 text-on-secondary-container text-sm p-3 rounded-lg shadow-sm max-w-[220px]">
-            {note}
-            <button
-              onClick={() => onRemove(i)}
-              className="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-white border border-outline-variant text-on-surface-variant opacity-0 group-hover:opacity-100 flex items-center justify-center"
-            >
-              <Icon name="close" className="text-[12px]" />
-            </button>
-          </div>
-        ))}
-        {items.length === 0 && <p className="text-sm text-on-surface-variant italic">No notes yet.</p>}
-      </div>
-      <div className="flex gap-2">
-        <input
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => e.key === "Enter" && onAdd()}
-          placeholder={`What do they ${label.toLowerCase()}...`}
-          className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-secondary"
-        />
-        <button onClick={onAdd} className="px-3 bg-primary text-white rounded-lg">
-          <Icon name="add" className="text-[16px]" />
-        </button>
-      </div>
-    </div>
+      <StringList label={meta.label} items={items} onChange={onChange} placeholder={meta.placeholder} />
+    </section>
   );
 }
 
 export default function EmpathyMap() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [drafts, setDrafts] = useState({ says: "", does: "", thinks: "", feels: "", pains: "", gains: "" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const [picked, setPicked] = useState(null);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="empathy_map" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const a = analyzeEmpathy(data);
+  const steps = [
+    { key: "who", label: "Who", done: String(data.personaName ?? "").trim() !== "" },
+    { key: "quadrants", label: "Four quadrants", done: a.filledQuadrants === 4 },
+    { key: "pg", label: "Pains and gains", done: a.pains > 0 && a.gains > 0 },
+  ];
+  const current = picked || steps.find((s) => !s.done)?.key || "who";
+  const setArea = (key) => (items) => update((d) => ({ ...d, [key]: items }));
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading empathy map…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeEmpathy(data);
-
-  function addNote(key) {
-    const val = drafts[key].trim();
-    if (!val) return;
-    updateData({ [key]: [...(data[key] || []), val] });
-    setDrafts((d) => ({ ...d, [key]: "" }));
-  }
-
-  function removeNote(key, idx) {
-    updateData({ [key]: (data[key] || []).filter((_, i) => i !== idx) });
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_note") return false;
+    const p = s.action.payload || {};
+    const text = String(p.text ?? "").trim();
+    if (!AREAS.includes(p.area) || !text) return false;
+    update((d) => ({ ...d, [p.area]: [...list(d[p.area]), text] }));
+    return true;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Empathy Map Workshop</div>
+    <FrameworkFrame
+      tool="empathy_map"
+      title={title}
+      saveState={saveState}
+      onRename={rename}
+      onRetry={retry}
+      steps={steps}
+      currentStep={current}
+      onStepChange={(key) => {
+        setPicked(key);
+        document.getElementById(SECTION_IDS[key])?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+      }}
+      coachActions={COACH_ACTIONS}
+      onApplySuggestion={applySuggestion}
+      data={data}
+    >
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
+          <AnswerCard label="Empathy score" value={a.empathyScore} unit="/ 100" sub={a.insight} />
+          <section id={SECTION_IDS.who} className={`${card} scroll-mt-24 p-4`}>
+            <h2 id="em-who-h" className="text-[15px] font-bold text-ink">Who is this about?</h2>
+            <p className="mb-2 text-[13px] text-ink-3">One real person or a tight group, not "our users".</p>
             <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
+              aria-label="Who is this about?"
+              value={String(data.personaName ?? "")}
+              placeholder="e.g. Priya, first finance hire at a Series A startup"
+              onChange={(e) => update((d) => ({ ...d, personaName: e.target.value }))}
+              className={field}
             />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+          </section>
         </div>
-        <label className="block max-w-md mb-8">
-          <span className="text-xs font-semibold uppercase text-on-surface-variant">Target persona</span>
-          <input
-            value={data.personaName}
-            onChange={(e) => updateData({ personaName: e.target.value })}
-            placeholder="e.g. Alex, The Builder"
-            className="w-full mt-1 text-lg font-bold border-b border-outline-variant bg-transparent outline-none focus:border-secondary py-1"
-          />
-        </label>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-          {QUADRANTS.map((q) => (
-            <QuadrantCard
-              key={q.key}
-              label={q.label}
-              icon={q.icon}
-              items={data[q.key] || []}
-              onAdd={() => addNote(q.key)}
-              onRemove={(i) => removeNote(q.key, i)}
-              draft={drafts[q.key]}
-              setDraft={(v) => setDrafts((d) => ({ ...d, [q.key]: v }))}
-            />
+        <div id={SECTION_IDS.quadrants} className="grid scroll-mt-24 gap-3 md:grid-cols-2">
+          {Object.entries(QUADRANT_META).map(([key, meta]) => (
+            <Area key={key} name={key} meta={meta} items={list(data[key])} onChange={setArea(key)} />
           ))}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-          <div className="bg-error-container/20 border border-error/20 rounded-2xl p-6">
-            <div className="flex items-center gap-2 mb-3 text-error">
-              <Icon name="warning" />
-              <span className="text-xs font-bold uppercase tracking-wider">Pain Points</span>
-            </div>
-            <div className="flex flex-wrap gap-2 mb-3">
-              {(data.pains || []).map((p, i) => (
-                <span key={i} className="group relative bg-white border border-error/10 px-3 py-1.5 rounded-full text-sm text-on-error-container">
-                  {p}
-                  <button onClick={() => removeNote("pains", i)} className="ml-2 opacity-40 hover:opacity-100">×</button>
-                </span>
-              ))}
-              {(data.pains || []).length === 0 && <p className="text-sm text-on-surface-variant italic">No pain points yet.</p>}
-            </div>
-            <div className="flex gap-2">
-              <input value={drafts.pains} onChange={(e) => setDrafts((d) => ({ ...d, pains: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && addNote("pains")} placeholder="Add a pain point…" className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-error" />
-              <button onClick={() => addNote("pains")} className="px-3 bg-error text-white rounded-lg"><Icon name="add" className="text-[16px]" /></button>
-            </div>
-          </div>
-          <div className="bg-secondary-container/20 border border-secondary/20 rounded-2xl p-6">
-            <div className="flex items-center gap-2 mb-3 text-secondary">
-              <Icon name="trending_up" />
-              <span className="text-xs font-bold uppercase tracking-wider">Desired Gains</span>
-            </div>
-            <div className="flex flex-wrap gap-2 mb-3">
-              {(data.gains || []).map((g, i) => (
-                <span key={i} className="group relative bg-white border border-secondary/10 px-3 py-1.5 rounded-full text-sm text-on-secondary-container">
-                  {g}
-                  <button onClick={() => removeNote("gains", i)} className="ml-2 opacity-40 hover:opacity-100">×</button>
-                </span>
-              ))}
-              {(data.gains || []).length === 0 && <p className="text-sm text-on-surface-variant italic">No desired gains yet.</p>}
-            </div>
-            <div className="flex gap-2">
-              <input value={drafts.gains} onChange={(e) => setDrafts((d) => ({ ...d, gains: e.target.value }))} onKeyDown={(e) => e.key === "Enter" && addNote("gains")} placeholder="Add a desired gain…" className="flex-1 text-sm border border-outline-variant rounded-lg px-3 py-2 outline-none focus:border-secondary" />
-              <button onClick={() => addNote("gains")} className="px-3 bg-secondary text-white rounded-lg"><Icon name="add" className="text-[16px]" /></button>
-            </div>
-          </div>
-        </div>
-
-        <div className="bg-white border border-outline-variant rounded-2xl p-6 flex items-center gap-6">
-          <div className="relative w-20 h-20 shrink-0">
-            <svg className="w-full h-full -rotate-90">
-              <circle cx="40" cy="40" r="34" fill="transparent" stroke="#e5eeff" strokeWidth="6" />
-              <circle
-                cx="40"
-                cy="40"
-                r="34"
-                fill="transparent"
-                stroke="#006970"
-                strokeWidth="6"
-                strokeDasharray={2 * Math.PI * 34}
-                strokeDashoffset={2 * Math.PI * 34 - (analysis.empathyScore / 100) * (2 * Math.PI * 34)}
-                strokeLinecap="round"
-                style={{ transition: "stroke-dashoffset 0.5s" }}
-              />
-            </svg>
-            <div className="absolute inset-0 flex items-center justify-center font-bold text-primary">{analysis.empathyScore}%</div>
-          </div>
-          <div>
-            <p className="text-xs font-bold uppercase text-secondary tracking-wider mb-1">Empathy Insight</p>
-            <p className="text-sm text-on-surface-variant">{analysis.insight}</p>
-          </div>
+        <div id={SECTION_IDS.pg} className="grid scroll-mt-24 gap-3 md:grid-cols-2">
+          <Area name="pains" meta={{ label: "Pains", prompt: "Frustrations, fears and obstacles.", placeholder: "e.g. Month-end takes six days" }} items={list(data.pains)} onChange={setArea("pains")} className="border-flag-tint" />
+          <Area name="gains" meta={{ label: "Gains", prompt: "What success looks like to them.", placeholder: "e.g. Close the books in two days" }} items={list(data.gains)} onChange={setArea("gains")} className="border-success-tint" />
         </div>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
