@@ -4,16 +4,18 @@ import { useState } from "react";
  * A number input that lets the person clear and retype without snapping to 0.
  * `keepString`: the stored value is a string (older documents), so changes are
  * reported as strings too.
+ * `allowBlank`: clearing the field reports "" (for values that can be left unset).
  * `commitOnBlur`: report the number when the person leaves the field (or presses
  * Enter) instead of on every keystroke, for values that move things around.
  */
-export default function NumberField({ value, onChange, label, prefix, suffix, keepString = false, commitOnBlur = false, className = "", ...rest }) {
+export default function NumberField({ value, onChange, label, prefix, suffix, keepString = false, allowBlank = false, commitOnBlur = false, className = "", ...rest }) {
   const [text, setText] = useState(null); // null: show the stored value
   const shown = text ?? (value === undefined || value === null ? "" : String(value));
-  const asString = keepString || typeof value === "string";
+  const asString = keepString || (!allowBlank && typeof value === "string");
   const shownStored = value === undefined || value === null ? "" : String(value);
   const report = (v) => {
     if (asString) onChange(v);
+    else if (v === "" && allowBlank) onChange("");
     else if (v !== "" && Number.isFinite(Number(v))) onChange(Number(v));
   };
   return (

@@ -21,3 +21,9 @@ test("the top source is compared as a number", () => {
   const a = analyzeFunnel({ stages: [], sources: [{ name: "a", count: "9" }, { name: "b", count: "10" }] });
   expect(a.topSource.name).toBe("b");
 });
+
+test("an empty first stage doesn't hide the real biggest drop", () => {
+  const a = analyzeFunnel({ stages: [{ label: "Applied", count: 0 }, { label: "Screened", count: 148 }, { label: "Interviewed", count: 41 }, { label: "Hired", count: 12 }] });
+  expect(a.bottleneck.label).toBe("Interviewed");
+  expect(a.bottleneck.conversion).toBeCloseTo(27.7, 1);
+});

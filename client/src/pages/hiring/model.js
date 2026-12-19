@@ -1,4 +1,4 @@
-import { num } from "../../lib/num";
+import { num, numOrNull } from "../../lib/num";
 
 export function defaultData() {
   return {
@@ -33,15 +33,17 @@ export const CONSENSUS = {
 
 const list = (v) => (Array.isArray(v) ? v : []);
 
-/** Weighted criteria score out of 10, interviewer average and spread. Same formula as before. */
+/** Weighted criteria score out of 10 (rated criteria only), interviewer average and spread. */
 export function analyzeHiring(data) {
   const criteria = list(data?.criteria);
-  const totalWeight = criteria.reduce((s, c) => s + num(c?.weight), 0) || 1;
-  const weightedScore = (criteria.reduce((s, c) => s + (num(c?.rating) / 5) * num(c?.weight), 0) / totalWeight) * 10;
+  // A criterion nobody has rated yet is left out, not counted as 0.
+  const rated = criteria.filter((c) => numOrNull(c?.rating) !== null);
+  const ratedWeight = rated.reduce((s, c) => s + num(c?.weight), 0) || 1;
+  const weightedScore = (rated.reduce((s, c) => s + (num(c.rating) / 5) * num(c?.weight), 0) / ratedWeight) * 10;
   const interviewers = list(data?.interviewers);
   const scores = interviewers.map((i) => num(i?.score));
   const avgInterviewerScore = scores.length ? scores.reduce((s, x) => s + x, 0) / scores.length : 0;
   const scoreSpread = scores.length > 1 ? Math.max(...scores) - Math.min(...scores) : 0;
   const consensus = scoreSpread > 2 ? CONSENSUS.disagree : CONSENSUS.agree;
-  return { weightedScore, avgInterviewerScore, consensus, scoreSpread, totalWeight: criteria.reduce((s, c) => s + num(c?.weight), 0) };
+  return { weightedScore, avgInterviewerScore, consensus, scoreSpread, ratedCount: rated.length, totalWeight: criteria.reduce((s, c) => s + num(c?.weight), 0) };
 }

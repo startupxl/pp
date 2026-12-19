@@ -68,7 +68,7 @@ test("the new hire's name saves as typed", async () => {
 test("people to know can be edited", async () => {
   open(full);
   await frameReady();
-  fireEvent.change(screen.getByLabelText("Role, Sarah Jenkins"), { target: { value: "Buddy, design team" } });
+  fireEvent.change(screen.getByLabelText("Role, person 2"), { target: { value: "Buddy, design team" } });
   await wait();
   expect(lastSavedData().contacts[1]).toEqual({ id: "c2", name: "Sarah Jenkins", role: "Buddy, design team" });
 });

@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
+import { notes } from "../lib/text";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, EmptyHint, LineField, NumberField, StringList } from "../components/blocks";
@@ -183,7 +184,7 @@ export default function JtbdWorkshop() {
             <section key={j.key} className={`${card} min-w-0 p-4`} aria-labelledby={`jt-${j.key}`}>
               <h2 id={`jt-${j.key}`} className="text-[15px] font-bold text-ink">{j.label} jobs</h2>
               <p className="mb-2 text-[13px] text-ink-3">{j.prompt}</p>
-              <StringList label={j.label} items={list(data[j.key])} onChange={(items) => update((d) => ({ ...d, [j.key]: items }))} placeholder={j.placeholder} />
+              <StringList label={j.label} items={notes(data[j.key])} onChange={(items) => update((d) => ({ ...d, [j.key]: items }))} placeholder={j.placeholder} />
             </section>
           ))}
         </div>
@@ -211,11 +212,11 @@ export default function JtbdWorkshop() {
                     <LineField label={`Opportunity ${i + 1}`} value={String(o.name ?? "")} onChange={(v) => setAt("opportunities", i, { name: v })} className="col-span-2 sm:col-span-1" />
                     <div className="min-w-0">
                       <span className="mb-0.5 block text-xs text-ink-3 sm:hidden" aria-hidden="true">Importance</span>
-                      <NumberField label={`Importance, ${name}`} value={list(data.opportunities)[i]?.importance} min="1" max="10" onChange={(importance) => setAt("opportunities", i, { importance })} />
+                      <NumberField label={`Importance, ${name}`} value={list(data.opportunities)[i]?.importance} min="1" max="10" onChange={(importance) => setAt("opportunities", i, { importance: clamp10(importance) })} />
                     </div>
                     <div className="min-w-0">
                       <span className="mb-0.5 block text-xs text-ink-3 sm:hidden" aria-hidden="true">Satisfaction</span>
-                      <NumberField label={`Satisfaction, ${name}`} value={list(data.opportunities)[i]?.satisfaction} min="1" max="10" onChange={(satisfaction) => setAt("opportunities", i, { satisfaction })} />
+                      <NumberField label={`Satisfaction, ${name}`} value={list(data.opportunities)[i]?.satisfaction} min="1" max="10" onChange={(satisfaction) => setAt("opportunities", i, { satisfaction: clamp10(satisfaction) })} />
                     </div>
                     <div className="flex items-center gap-2 sm:justify-end">
                       <span className="mono text-sm font-semibold text-ink">{o.score}</span>

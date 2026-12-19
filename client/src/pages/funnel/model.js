@@ -22,7 +22,7 @@ export const withDefaults = (stored) => ({ ...defaultData(), ...(stored || {}) }
 
 const list = (v) => (Array.isArray(v) ? v : []);
 
-/** Stage-to-stage conversion, the worst step, applicant-to-hire rate and source shares. Same rules as before. */
+/** Stage-to-stage conversion, the worst step (stages with no conversion are skipped), applicant-to-hire rate and source shares. Same rules as before. */
 export function analyzeFunnel(data) {
   const stages = list(data?.stages);
   const withConversion = stages.map((s, i) => {
@@ -32,7 +32,7 @@ export function analyzeFunnel(data) {
   });
   const bottleneck = withConversion
     .slice(1)
-    .reduce((worst, s) => (worst === null || (s.conversion !== null && s.conversion < worst.conversion) ? s : worst), null);
+    .reduce((worst, s) => (s.conversion === null ? worst : worst === null || s.conversion < worst.conversion ? s : worst), null);
   const overallConversion = stages.length && num(stages[0]?.count) > 0 ? (num(stages[stages.length - 1]?.count) / num(stages[0].count)) * 100 : 0;
 
   const sources = list(data?.sources);

@@ -57,7 +57,7 @@ function Accounts({ accounts, onSet, onRemove }) {
             </Labelled>
             <Labelled text="Health">
               <div className="flex items-center gap-1.5">
-                <NumberField label={`Health, ${name}`} value={a?.score} min="0" max="100" onChange={(score) => onSet(i, { score })} className="w-[70px] flex-none" />
+                <NumberField label={`Health, ${name}`} allowBlank value={a?.score} min="0" max="100" onChange={(score) => onSet(i, { score })} className="w-[70px] flex-none" />
                 <span className={`rounded-full px-1.5 py-0.5 text-[11px] font-medium leading-tight ${TIER_STYLE[tier]}`}>{tier}</span>
               </div>
             </Labelled>
@@ -161,11 +161,11 @@ export default function CustomerHealthScorecard() {
         <div className="grid items-start gap-4 xl:grid-cols-2">
           <section className={`${card} min-w-0 p-4`} aria-labelledby="ch-renewals">
             <h2 id="ch-renewals" className="mb-2 text-[15px] font-bold text-ink">Renewals</h2>
-            <ItemList label="Renewals" items={list(data.renewals)} onChange={setList("renewals")} fields={RENEWAL_FIELDS} nameKey="name" idPrefix="r" addLabel="Add renewal" empty="No renewals listed yet." />
+            <ItemList label="Renewals" itemLabel="renewal" items={list(data.renewals)} onChange={setList("renewals")} fields={RENEWAL_FIELDS} nameKey="name" idPrefix="r" addLabel="Add renewal" empty="No renewals listed yet." />
           </section>
           <section className={`${card} min-w-0 p-4`} aria-labelledby="ch-expansion">
             <h2 id="ch-expansion" className="mb-2 text-[15px] font-bold text-ink">Expansion</h2>
-            <ItemList label="Expansion" items={expansions} onChange={setList("expansions")} fields={expansionFields} nameKey="name" idPrefix="e" addLabel="Add expansion idea" empty="No expansion ideas yet." />
+            <ItemList label="Expansion" itemLabel="expansion idea" items={expansions} onChange={setList("expansions")} fields={expansionFields} nameKey="name" idPrefix="e" addLabel="Add expansion idea" empty="No expansion ideas yet." />
           </section>
         </div>
       </div>

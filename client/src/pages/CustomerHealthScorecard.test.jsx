@@ -54,7 +54,7 @@ test("a blank score says 'Not scored' and isn't counted", async () => {
 test("editing a renewal's status keeps every other field", async () => {
   open(full);
   await frameReady();
-  fireEvent.change(screen.getByLabelText("Status, Acme Global"), { target: { value: "Signed" } });
+  fireEvent.change(screen.getByLabelText("Status, renewal 1"), { target: { value: "Signed" } });
   await wait();
   expect(lastSavedData().renewals[0]).toEqual({ ...full.renewals[0], status: "Signed" });
 });
@@ -62,7 +62,7 @@ test("editing a renewal's status keeps every other field", async () => {
 test("an expansion type outside the list is shown as stored and opening doesn't save", async () => {
   open({ ...full, expansions: [{ id: "e9", name: "Orbit", amount: 1, trigger: "", type: "Partner" }] });
   await frameReady();
-  expect(screen.getByLabelText("Type, Orbit")).toHaveValue("Partner");
+  expect(screen.getByLabelText("Type, expansion idea 1")).toHaveValue("Partner");
   await wait();
   expectNoSaveOnOpen();
 });
@@ -87,4 +87,23 @@ test("the coach adds an account", async () => {
   await frameReady();
   await applyCoach({ type: "add_account", payload: { name: "Pine Labs", score: "55", arr: 30000, nextStep: "Kickoff" } }, "Add this account");
   expect(lastSavedData().accounts.at(-1)).toMatchObject({ name: "Pine Labs", score: 55, arr: 30000, nextStep: "Kickoff" });
+});
+
+test("the same account in renewals and expansion has distinct field names", async () => {
+  open({ ...full, renewals: [{ id: "r", name: "Acme", amount: 1, date: "", status: "" }], expansions: [{ id: "e", name: "Acme", amount: 2, trigger: "", type: "Upsell" }] });
+  await frameReady();
+  expect(screen.getByLabelText("Amount, renewal 1")).toBeInTheDocument();
+  expect(screen.getByLabelText("Amount, expansion idea 1")).toBeInTheDocument();
+});
+
+test("clearing a health score saves it as not scored", async () => {
+  open(full);
+  await frameReady();
+  fireEvent.change(screen.getByLabelText("Health, Echo Systems"), { target: { value: "" } });
+  await wait();
+  expect(lastSavedData().accounts[1].score).toBe("");
+  expect(screen.getByText("Not scored")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Health, Echo Systems"), { target: { value: "70" } });
+  await wait();
+  expect(lastSavedData().accounts[1].score).toBe(70);
 });

@@ -92,3 +92,16 @@ test("every heatmap column and row has a header", async () => {
   expect(screen.getByRole("columnheader", { name: "Remove" })).toBeInTheDocument();
   expect(screen.getAllByRole("rowheader")).toHaveLength(4);
 });
+
+test("adding a week after removing one picks an unused label and pads short hour lists", async () => {
+  open({ weeks: ["Wk 1", "Wk 2", "Wk 3"], departments: [{ id: "a", name: "Ops", capacityHours: 40, hours: [10, 20, 30] }, { id: "b", name: "Sales", capacityHours: 40 }] });
+  await frameReady();
+  fireEvent.click(screen.getByRole("button", { name: "Remove week 1" }));
+  await wait();
+  fireEvent.click(screen.getByRole("button", { name: "Add week" }));
+  await wait();
+  const saved = lastSavedData();
+  expect(saved.weeks).toEqual(["Wk 2", "Wk 3", "Wk 4"]);
+  expect(saved.departments[0].hours).toEqual([20, 30, 0]);
+  expect(saved.departments[1].hours).toEqual([0, 0, 0]);
+});

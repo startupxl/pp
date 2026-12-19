@@ -80,3 +80,11 @@ test("the coach adds a criterion", async () => {
   await applyCoach({ type: "add_criterion", payload: { label: "Ownership", weight: "15" } }, "Add this criterion");
   expect(lastSavedData().criteria.at(-1)).toMatchObject({ label: "Ownership", weight: 15 });
 });
+
+test("the score says when some criteria aren't rated yet", async () => {
+  open({ ...full, criteria: [...full.criteria, { id: "c4", label: "Communication", weight: 10, rating: "" }] });
+  await frameReady();
+  const answer = screen.getByRole("region", { name: "Weighted score" });
+  expect(answer).toHaveTextContent("8.0");
+  expect(answer).toHaveTextContent("Based on 3 of 4 criteria.");
+});

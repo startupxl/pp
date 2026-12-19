@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
+import { notes } from "../lib/text";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card } from "../components/ui";
 import { AnswerCard, StringList } from "../components/blocks";
@@ -96,13 +97,13 @@ export default function EmpathyMap() {
 
         <div id={SECTION_IDS.quadrants} className="grid scroll-mt-24 gap-3 md:grid-cols-2">
           {Object.entries(QUADRANT_META).map(([key, meta]) => (
-            <Area key={key} name={key} meta={meta} items={list(data[key])} onChange={setArea(key)} />
+            <Area key={key} name={key} meta={meta} items={notes(data[key])} onChange={setArea(key)} />
           ))}
         </div>
 
         <div id={SECTION_IDS.pg} className="grid scroll-mt-24 gap-3 md:grid-cols-2">
-          <Area name="pains" meta={{ label: "Pains", prompt: "Frustrations, fears and obstacles.", placeholder: "e.g. Month-end takes six days" }} items={list(data.pains)} onChange={setArea("pains")} className="border-flag-tint" />
-          <Area name="gains" meta={{ label: "Gains", prompt: "What success looks like to them.", placeholder: "e.g. Close the books in two days" }} items={list(data.gains)} onChange={setArea("gains")} className="border-success-tint" />
+          <Area name="pains" meta={{ label: "Pains", prompt: "Frustrations, fears and obstacles.", placeholder: "e.g. Month-end takes six days" }} items={notes(data.pains)} onChange={setArea("pains")} className="border-flag-tint" />
+          <Area name="gains" meta={{ label: "Gains", prompt: "What success looks like to them.", placeholder: "e.g. Close the books in two days" }} items={notes(data.gains)} onChange={setArea("gains")} className="border-success-tint" />
         </div>
       </div>
     </FrameworkFrame>

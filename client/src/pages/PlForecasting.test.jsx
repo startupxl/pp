@@ -19,7 +19,7 @@ standardPageTests({
   full,
   edit: {
     name: "editing the first cost's amount",
-    run: async (s) => fireEvent.change(s.getByLabelText("Amount, Salaries"), { target: { value: "24000" } }),
+    run: async (s) => fireEvent.change(s.getByLabelText("Amount, cost line 1"), { target: { value: "24000" } }),
     paths: ["expenseLines.0.amount"],
     expect: (saved) => expect(saved.expenseLines[0].amount).toBe(24000),
   },
@@ -56,7 +56,7 @@ test("choosing Aggressive saves only the scenario", async () => {
 test("revenue lines can be renamed", async () => {
   open(full);
   await frameReady();
-  fireEvent.change(screen.getByLabelText("Name, Onboarding services"), { target: { value: "Setup fees" } });
+  fireEvent.change(screen.getByLabelText("Name, revenue line 2"), { target: { value: "Setup fees" } });
   await wait();
   expect(lastSavedData().revenueLines[1]).toEqual({ id: "r2", label: "Setup fees", amount: 6500 });
 });
@@ -73,4 +73,14 @@ test("the coach ignores an unknown kind of line", async () => {
   await frameReady();
   await applyCoach({ type: "add_line", payload: { kind: "tax", label: "VAT", amount: 1 } }, "Add this line");
   expect(mockApi.updateDocument).not.toHaveBeenCalled();
+});
+
+test("a new revenue line and a new cost line have distinct names", async () => {
+  renderFrameworkPage(PlForecasting, { route: "pl-forecasting", type: "pl_forecasting", fixture: full });
+  await frameReady();
+  fireEvent.click(screen.getByRole("button", { name: "Add revenue" }));
+  fireEvent.click(screen.getByRole("button", { name: "Add cost" }));
+  const n = full.revenueLines.length + 1;
+  expect(screen.getAllByRole("button", { name: `Remove revenue line ${n}` })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: `Remove cost line ${full.expenseLines.length + 1}` })).toHaveLength(1);
 });

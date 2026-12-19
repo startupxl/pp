@@ -54,7 +54,7 @@ test("runway can be edited and saves a number", async () => {
 test("editing an org in the log keeps every other field, including status", async () => {
   open(full);
   await frameReady();
-  fireEvent.change(screen.getByLabelText("Organisation, Sarah Chen"), { target: { value: "Blue Chip" } });
+  fireEvent.change(screen.getByLabelText("Organisation, log entry 1"), { target: { value: "Blue Chip" } });
   await wait();
   expect(lastSavedData().activity[0]).toEqual({ ...full.activity[0], org: "Blue Chip" });
   expectOriginalFieldsKept(full, lastSavedData(), ["activity.0.org"]);
@@ -78,4 +78,13 @@ test("the coach adds an update section", async () => {
   await frameReady();
   await applyCoach({ type: "add_update_section", payload: { name: "Hiring", note: "Two engineers starting" } }, "Add to the update");
   expect(lastSavedData().updateSections.at(-1)).toMatchObject({ name: "Hiring", note: "Two engineers starting", done: false });
+});
+
+test("two log entries for the same investor have distinct names, and removing entry 2 keeps entry 1", async () => {
+  const log = [{ id: "a1", name: "Sarah Chen", org: "Lumen", what: "Intro call", date: "Oct 2" }, { id: "a2", name: "Sarah Chen", org: "Lumen", what: "Term sheet", date: "Nov 9" }];
+  renderFrameworkPage(InvestorRelations, { route: "investor-relations", type: "investor_relations", fixture: { ...full, activity: log } });
+  await frameReady();
+  fireEvent.click(screen.getByRole("button", { name: "Remove log entry 2" }));
+  await act(() => new Promise((r) => setTimeout(r, 650)));
+  expect(lastSavedData().activity).toEqual([log[0]]);
 });

@@ -128,13 +128,13 @@ export default function PlForecasting() {
               <h3 className="mb-1.5 flex justify-between text-sm font-semibold text-ink">
                 Revenue <span className="mono font-normal text-ink-3">{money(a.revenueBase)}</span>
               </h3>
-              <ItemList label="Revenue" items={list(data.revenueLines)} onChange={setLines("revenueLines")} fields={LINE_FIELDS} nameKey="label" idPrefix="r" addLabel="Add revenue" empty="No revenue yet." />
+              <ItemList label="Revenue" itemLabel="revenue line" items={list(data.revenueLines)} onChange={setLines("revenueLines")} fields={LINE_FIELDS} nameKey="label" idPrefix="r" addLabel="Add revenue" empty="No revenue yet." />
             </div>
             <div>
               <h3 className="mb-1.5 flex justify-between text-sm font-semibold text-ink">
                 Costs <span className="mono font-normal text-ink-3">{money(a.expenseBase)}</span>
               </h3>
-              <ItemList label="Costs" items={list(data.expenseLines)} onChange={setLines("expenseLines")} fields={LINE_FIELDS} nameKey="label" idPrefix="e" addLabel="Add cost" empty="No costs yet." />
+              <ItemList label="Costs" itemLabel="cost line" items={list(data.expenseLines)} onChange={setLines("expenseLines")} fields={LINE_FIELDS} nameKey="label" idPrefix="e" addLabel="Add cost" empty="No costs yet." />
             </div>
             <label className="flex items-center justify-between gap-3 border-t border-line pt-3 text-sm text-ink">
               Target margin

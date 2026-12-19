@@ -27,3 +27,11 @@ test("a criterion with no rating doesn't give NaN", () => {
   expect(Number.isFinite(a.avgInterviewerScore)).toBe(true);
   expect(Number.isFinite(a.scoreSpread)).toBe(true);
 });
+
+test("an unrated criterion is skipped, so adding one doesn't drag the score down", () => {
+  const d = defaultData();
+  const a = analyzeHiring({ ...d, criteria: [...d.criteria, { id: "c4", label: "Communication", weight: 20, rating: "" }] });
+  expect(a.weightedScore.toFixed(1)).toBe("6.0");
+  expect(a.ratedCount).toBe(3);
+  expect(a.totalWeight).toBe(120);
+});

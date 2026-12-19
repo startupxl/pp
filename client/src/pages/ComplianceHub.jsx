@@ -174,7 +174,7 @@ export default function ComplianceHub() {
           <section className={`${card} min-w-0 p-4`} aria-labelledby="co-docs">
             <h2 id="co-docs" className="text-[15px] font-bold text-ink">Documents</h2>
             <p className="mb-2 text-[13px] text-ink-3">Names only. Files aren't stored here.</p>
-            <ItemList label="Documents" items={documents} onChange={(items) => update((d) => ({ ...d, documents: items }))} fields={docFields} nameKey="name" idPrefix="d" addLabel="Add document" empty="No documents listed yet." />
+            <ItemList label="Documents" itemLabel="document" items={documents} onChange={(items) => update((d) => ({ ...d, documents: items }))} fields={docFields} nameKey="name" idPrefix="d" addLabel="Add document" empty="No documents listed yet." />
           </section>
         </div>
       </div>

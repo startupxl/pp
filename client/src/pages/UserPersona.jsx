@@ -5,7 +5,7 @@ import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card } from "../components/ui";
 import { AnswerCard, Bar, EmptyHint, ItemList, StringList } from "../components/blocks";
-import { has } from "../lib/text";
+import { has, notes } from "../lib/text";
 import { analyzePersona, missingParts, withDefaults } from "./userPersona/model";
 
 const COACH_ACTIONS = [
@@ -119,16 +119,16 @@ export default function UserPersona() {
         <div className="flex min-w-0 flex-col gap-4">
           <section id={SECTION_IDS.motivations} className={`${card} scroll-mt-24 p-4`} aria-labelledby="up-mot-h">
             <h2 id="up-mot-h" className="mb-2 text-[15px] font-bold text-ink">Motivations</h2>
-            <ItemList label="Motivations" items={list(data.motivations)} onChange={set("motivations")} fields={MOTIVATION_FIELDS} nameKey="title" idPrefix="m" addLabel="Add motivation" empty="What do they want to achieve?" />
+            <ItemList label="Motivations" itemLabel="motivation" items={list(data.motivations)} onChange={set("motivations")} fields={MOTIVATION_FIELDS} nameKey="title" idPrefix="m" addLabel="Add motivation" empty="What do they want to achieve?" />
           </section>
           <section id={SECTION_IDS.day} className={`${card} scroll-mt-24 p-4`} aria-labelledby="up-day-h">
             <h2 id="up-day-h" className="mb-2 text-[15px] font-bold text-ink">A day in the life</h2>
-            <ItemList label="A day in the life" items={list(data.dayInLife)} onChange={set("dayInLife")} fields={DAY_FIELDS} nameKey="time" idPrefix="d" addLabel="Add a moment" empty="Walk through a normal day, hour by hour." />
+            <ItemList label="A day in the life" itemLabel="moment" items={list(data.dayInLife)} onChange={set("dayInLife")} fields={DAY_FIELDS} nameKey="time" idPrefix="d" addLabel="Add a moment" empty="Walk through a normal day, hour by hour." />
           </section>
           <section id={SECTION_IDS.pains} className={`${card} scroll-mt-24 p-4`} aria-labelledby="up-pains-h">
             <h2 id="up-pains-h" className="text-[15px] font-bold text-ink">Pain points</h2>
             <p className="mb-2 text-[13px] text-ink-3">Specific moments, not general moods.</p>
-            <StringList label="Pain points" items={list(data.painPoints)} onChange={set("painPoints")} placeholder="e.g. No time to chase no-shows" />
+            <StringList label="Pain points" items={notes(data.painPoints)} onChange={set("painPoints")} placeholder="e.g. No time to chase no-shows" />
           </section>
           <section className={`${card} p-4`} aria-labelledby="up-win-h">
             <h2 id="up-win-h" className="mb-2 text-[15px] font-bold text-ink">How to win them</h2>

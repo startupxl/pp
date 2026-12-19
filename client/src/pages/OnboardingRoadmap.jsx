@@ -156,7 +156,7 @@ export default function OnboardingRoadmap() {
           </section>
           <section className={`${card} p-4`} aria-labelledby="ob-people">
             <h2 id="ob-people" className="mb-2 text-[15px] font-bold text-ink">People to know</h2>
-            <ItemList label="People to know" items={list(data.contacts)} onChange={(items) => update((d) => ({ ...d, contacts: items }))} fields={CONTACT_FIELDS} nameKey="name" idPrefix="c" addLabel="Add person" empty="Who should they meet first?" />
+            <ItemList label="People to know" itemLabel="person" items={list(data.contacts)} onChange={(items) => update((d) => ({ ...d, contacts: items }))} fields={CONTACT_FIELDS} nameKey="name" idPrefix="c" addLabel="Add person" empty="Who should they meet first?" />
           </section>
         </div>
       </div>

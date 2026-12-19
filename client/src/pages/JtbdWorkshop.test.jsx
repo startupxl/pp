@@ -87,3 +87,11 @@ test("the coach adds a job story", async () => {
   await applyCoach({ type: "add_job_story", payload: { when: "w", want: "x", so: "y" } }, "Add this job story");
   expect(lastSavedData().jobStories.at(-1)).toMatchObject({ when: "w", want: "x", so: "y" });
 });
+
+test("an importance typed above 10 saves as 10", async () => {
+  renderFrameworkPage(JtbdWorkshop, { route: "jtbd-workshop", type: "jtbd_workshop", fixture: full });
+  await frameReady();
+  fireEvent.change(screen.getByLabelText("Importance, Leave calendar"), { target: { value: "15" } });
+  await act(() => new Promise((r) => setTimeout(r, 650)));
+  expect(lastSavedData().opportunities.find((o) => o.name === "Leave calendar").importance).toBe(10);
+});

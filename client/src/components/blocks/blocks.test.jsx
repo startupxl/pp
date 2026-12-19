@@ -295,3 +295,29 @@ test("Bar clamps its width", () => {
   rerender(<Bar value={30} max={60} />);
   expect(container.querySelector("[data-bar-fill]").style.width).toBe("50%");
 });
+
+test("ItemList with an itemLabel names fields and remove buttons by position, so repeated names stay unique", () => {
+  const onChange = vi.fn();
+  const fields = [{ key: "name", label: "Name" }, { key: "org", label: "Organisation" }];
+  render(<ItemList label="Log" itemLabel="log entry" nameKey="name" items={[{ name: "Sarah" }, { name: "Sarah" }]} fields={fields} onChange={onChange} />);
+  expect(screen.getByLabelText("Organisation, log entry 2")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Remove log entry 2" }));
+  expect(onChange).toHaveBeenCalledWith([{ name: "Sarah" }]);
+});
+
+test("ItemList select shows a stored value outside its options, and a blank as Choose", () => {
+  const fields = [{ key: "type", label: "Type", type: "select", options: [{ value: "PDF", label: "PDF" }] }];
+  render(<ItemList label="Docs" itemLabel="doc" items={[{ type: "video" }, {}]} fields={fields} onChange={vi.fn()} />);
+  expect(screen.getByLabelText("Type, doc 1")).toHaveValue("video");
+  expect(screen.getByLabelText("Type, doc 2")).toHaveValue("");
+  expect(within(screen.getByLabelText("Type, doc 2")).getByRole("option", { name: "Choose" })).toBeInTheDocument();
+});
+
+test("StringList shows a note stored as plain text and adds after it instead of replacing it", () => {
+  const onChange = vi.fn();
+  render(<StringList label="Says" items="Too busy to call back" onChange={onChange} />);
+  expect(screen.getByLabelText("Says 1")).toHaveValue("Too busy to call back");
+  fireEvent.change(screen.getByLabelText("New says"), { target: { value: "Hates voicemail" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add to Says" }));
+  expect(onChange).toHaveBeenCalledWith(["Too busy to call back", "Hates voicemail"]);
+});

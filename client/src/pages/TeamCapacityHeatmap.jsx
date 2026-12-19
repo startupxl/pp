@@ -53,11 +53,18 @@ export default function TeamCapacityHeatmap() {
     update((d) => ({ ...d, departments: [...list(d.departments), { id: `dep${Date.now()}`, name, capacityHours, hours: list(d.weeks).map(() => 0) }] }));
   const setWeek = (w, label) => update((d) => ({ ...d, weeks: list(d.weeks).map((x, j) => (j === w ? label : x)) }));
   const addWeek = () =>
-    update((d) => ({
-      ...d,
-      weeks: [...list(d.weeks), `Wk ${list(d.weeks).length + 1}`],
-      departments: list(d.departments).map((x) => ({ ...x, hours: [...list(x?.hours), 0] })),
-    }));
+    update((d) => {
+      const weeks = list(d.weeks);
+      let n = weeks.length + 1;
+      while (weeks.includes(`Wk ${n}`)) n += 1;
+      // Pad each team's hours to the current week count first, so the new 0 lands under the new week.
+      const pad = (hours) => [...hours, ...Array(Math.max(0, weeks.length - hours.length)).fill(0)];
+      return {
+        ...d,
+        weeks: [...weeks, `Wk ${n}`],
+        departments: list(d.departments).map((x) => ({ ...x, hours: [...pad(list(x?.hours)), 0] })),
+      };
+    });
   const removeWeek = (w) =>
     update((d) => ({
       ...d,

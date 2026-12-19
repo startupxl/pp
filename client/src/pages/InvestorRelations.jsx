@@ -134,13 +134,14 @@ export default function InvestorRelations() {
           <section className={`${card} min-w-0 p-4`} aria-labelledby="ir-docs">
             <h2 id="ir-docs" className="text-[15px] font-bold text-ink">Documents</h2>
             <p className="mb-2 text-[13px] text-ink-3">Names only. Files aren't stored here.</p>
-            <ItemList label="Documents" items={list(data.documents)} onChange={setList("documents")} fields={DOC_FIELDS} nameKey="name" idPrefix="d" addLabel="Add document" empty="No documents listed yet." />
+            <ItemList label="Documents" itemLabel="document" items={list(data.documents)} onChange={setList("documents")} fields={DOC_FIELDS} nameKey="name" idPrefix="d" addLabel="Add document" empty="No documents listed yet." />
           </section>
 
           <section className={`${card} min-w-0 p-4`} aria-labelledby="ir-log">
             <h2 id="ir-log" className="text-[15px] font-bold text-ink">Investor log</h2>
             <p className="mb-2 text-[13px] text-ink-3">Note calls, requests and sign-offs so nothing slips.</p>
             <ItemList
+              itemLabel="log entry"
               label="Investor log"
               items={list(data.activity)}
               onChange={setList("activity")}

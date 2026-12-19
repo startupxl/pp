@@ -26,11 +26,16 @@ function Field({ field, value, onChange, itemName }) {
   }
   if (field.type === "number") return <NumberField label={label} value={value} onChange={onChange} prefix={field.prefix} suffix={field.suffix} />;
   if (field.type === "select") {
+    // Show what's stored, even a value outside the options; a blank shows "Choose", not the first option.
+    const stored = String(value ?? "");
+    const known = field.options.some((o) => String(o.value) === stored);
     return (
-      <select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value)} className={input}>
+      <select aria-label={label} value={stored} onChange={(e) => onChange(e.target.value)} className={input}>
+        {!stored && !known && <option value="">Choose</option>}
         {field.options.map((o) => (
           <option key={o.value} value={o.value}>{o.label}</option>
         ))}
+        {stored && !known && <option value={stored}>{stored}</option>}
       </select>
     );
   }
@@ -43,9 +48,10 @@ function Field({ field, value, onChange, itemName }) {
 /**
  * An editable list. Items are addressed by position, never by id, so old
  * documents with missing or repeated ids still edit the right row. New items
- * get an id only when the list's items already have ids.
+ * get an id only when the list's items already have ids. Pass itemLabel to
+ * name rows by position when their text can repeat.
  */
-export default function ItemList({ label, items, onChange, fields, addLabel = "Add", empty, emptyExample, idPrefix = "i", nameKey, renderItem, className = "" }) {
+export default function ItemList({ label, items, onChange, fields, addLabel = "Add", empty, emptyExample, idPrefix = "i", nameKey, itemLabel, renderItem, className = "" }) {
   const list = Array.isArray(items) ? items : [];
   const setAt = (index, patch) => onChange(list.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   const removeAt = (index) => onChange(list.filter((_, i) => i !== index));
@@ -59,7 +65,8 @@ export default function ItemList({ label, items, onChange, fields, addLabel = "A
       {list.length === 0 && empty && <EmptyHint example={emptyExample} className="mb-2">{empty}</EmptyHint>}
       <ul aria-label={label} className="flex flex-col gap-2">
         {list.map((item, index) => {
-          const name = nameKey ? item?.[nameKey] : undefined;
+          // With itemLabel, rows are named by position ("log entry 2"), so rows that share a name stay distinct.
+          const name = itemLabel ? `${itemLabel} ${index + 1}` : nameKey ? item?.[nameKey] : undefined;
           return (
             <li key={index} className="flex items-start gap-2 rounded-[12px] border border-line bg-bg p-2.5">
               <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">

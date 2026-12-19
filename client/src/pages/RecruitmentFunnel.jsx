@@ -149,7 +149,7 @@ export default function RecruitmentFunnel() {
               ))}
             </ul>
           )}
-          <ItemList label="Sources" items={list(data.sources)} onChange={(items) => set({ sources: items })} fields={SOURCE_FIELDS} nameKey="name" idPrefix="s" addLabel="Add source" empty="No sources yet." />
+          <ItemList label="Sources" itemLabel="source" items={list(data.sources)} onChange={(items) => set({ sources: items })} fields={SOURCE_FIELDS} nameKey="name" idPrefix="s" addLabel="Add source" empty="No sources yet." />
         </section>
       </div>
     </FrameworkFrame>

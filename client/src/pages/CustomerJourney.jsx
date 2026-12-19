@@ -1,6 +1,7 @@
 import { useParams } from "react-router-dom";
 import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
+import { notes } from "../lib/text";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card } from "../components/ui";
 import { AnswerCard, Bar, LineField, ProgressField, StringList } from "../components/blocks";
@@ -28,7 +29,7 @@ function StageColumn({ stage, index, onSet }) {
       </div>
       <div>
         <h4 className="mb-1 text-[13px] font-semibold text-ink-2">What they do</h4>
-        <StringList label={`Actions, ${name}`} items={list(stage?.actions)} onChange={(actions) => onSet({ actions })} placeholder="e.g. Reads reviews" />
+        <StringList label={`Actions, ${name}`} items={notes(stage?.actions)} onChange={(actions) => onSet({ actions })} placeholder="e.g. Reads reviews" />
       </div>
       <label className="block">
         <span className="mb-1 block text-[13px] font-semibold text-ink-2">Thinking and feeling</span>
@@ -42,7 +43,7 @@ function StageColumn({ stage, index, onSet }) {
       </label>
       <div>
         <h4 className="mb-1 text-[13px] font-semibold text-ink-2">Touchpoints</h4>
-        <StringList label={`Touchpoints, ${name}`} items={list(stage?.touchpoints)} onChange={(touchpoints) => onSet({ touchpoints })} placeholder="e.g. Checkout" />
+        <StringList label={`Touchpoints, ${name}`} items={notes(stage?.touchpoints)} onChange={(touchpoints) => onSet({ touchpoints })} placeholder="e.g. Checkout" />
       </div>
       <div>
         <span className="mb-1 block text-[13px] font-semibold text-ink-2">Friction: {frictionLevel(stage?.friction).toLowerCase()}</span>

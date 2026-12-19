@@ -107,7 +107,7 @@ export default function HiringScorecard() {
           label="Weighted score"
           value={a.weightedScore.toFixed(1)}
           unit="/ 10"
-          sub={hasInterviewers ? `Interviewers average ${a.avgInterviewerScore.toFixed(1)} / 10. ${a.consensus}` : "Add interviewers to compare their scores."}
+          sub={`${a.ratedCount < criteria.length ? `Based on ${a.ratedCount} of ${criteria.length} criteria. ` : ""}${hasInterviewers ? `Interviewers average ${a.avgInterviewerScore.toFixed(1)} / 10. ${a.consensus}` : "Add interviewers to compare their scores."}`}
         />
 
         <section id={SECTION_IDS.candidate} className={`${card} scroll-mt-24 p-4`} aria-labelledby="hs-candidate-h">
@@ -161,7 +161,7 @@ export default function HiringScorecard() {
 
         <section id={SECTION_IDS.interviewers} className={`${card} scroll-mt-24 p-4`} aria-labelledby="hs-int-h">
           <h2 id="hs-int-h" className="mb-2 text-[15px] font-bold text-ink">Interviewers</h2>
-          <ItemList label="Interviewers" items={interviewers} onChange={(items) => set({ interviewers: items })} fields={INTERVIEWER_FIELDS} nameKey="name" idPrefix="i" addLabel="Add interviewer" empty="Who interviewed them?" />
+          <ItemList label="Interviewers" itemLabel="interviewer" items={interviewers} onChange={(items) => set({ interviewers: items })} fields={INTERVIEWER_FIELDS} nameKey="name" idPrefix="i" addLabel="Add interviewer" empty="Who interviewed them?" />
         </section>
 
         <section id={SECTION_IDS.decision} className={`${card} scroll-mt-24 p-4`} aria-labelledby="hs-decision-h">

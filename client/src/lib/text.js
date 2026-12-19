@@ -9,3 +9,6 @@ export function appendText(existing, add) {
 
 /** Join the non-blank values. */
 export const joinFilled = (values, sep = " ") => values.filter(has).map((v) => String(v).trim()).join(sep);
+
+/** A list of notes from a stored value: an array as is, a non-empty string as one note, anything else as none. */
+export const notes = (v) => (Array.isArray(v) ? v : typeof v === "string" && v.trim() ? [v] : []);

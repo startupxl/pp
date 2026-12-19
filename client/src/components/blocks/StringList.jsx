@@ -3,13 +3,14 @@ import Icon from "../Icon";
 import LineField from "./LineField";
 import EmptyHint from "./EmptyHint";
 import { btn, btnSm } from "../ui";
+import { notes } from "../../lib/text";
 
 const input = "min-w-0 flex-1 rounded-[10px] border border-line bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
 
 /** A list of short notes (plain strings), edited and removed by position. */
 export default function StringList({ label, items, onChange, placeholder, addLabel = "Add", empty, className = "" }) {
   const [draft, setDraft] = useState("");
-  const list = Array.isArray(items) ? items : [];
+  const list = notes(items); // a note stored as plain text shows as the first item
   return (
     <div className={`flex flex-col gap-2 ${className}`}>
       {list.length === 0 ? (

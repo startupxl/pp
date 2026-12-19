@@ -58,7 +58,7 @@ test("removing pain 2 of two identical ones keeps the first", async () => {
 test("a day-in-the-life entry can be edited", async () => {
   open(full);
   await frameReady();
-  fireEvent.change(screen.getByLabelText("What happens, 13:00"), { target: { value: "Texts the waitlist" } });
+  fireEvent.change(screen.getByLabelText("What happens, moment 2"), { target: { value: "Texts the waitlist" } });
   await wait();
   expect(lastSavedData().dayInLife[1]).toEqual({ id: "d2", time: "13:00", activity: "Texts the waitlist" });
 });
