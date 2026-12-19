@@ -65,7 +65,7 @@ export default function UserPersona() {
     if (s.action?.type === "add_pain") {
       const text = String(p.text ?? "").trim();
       if (!text) return false;
-      update((d) => ({ ...d, painPoints: [...list(d.painPoints), text] }));
+      update((d) => ({ ...d, painPoints: [...notes(d.painPoints), text] }));
       return true;
     }
     if (s.action?.type === "add_motivation") {

@@ -71,7 +71,7 @@ export default function CustomerJourney() {
     const want = String(p.stage ?? "").trim().toLowerCase();
     const index = stages.findIndex((st) => String(st?.name ?? "").trim().toLowerCase() === want);
     if (!key || !text || !want || index < 0) return false;
-    update((d) => ({ ...d, stages: list(d.stages).map((st, j) => (j === index ? { ...st, [key]: [...list(st?.[key]), text] } : st)) }));
+    update((d) => ({ ...d, stages: list(d.stages).map((st, j) => (j === index ? { ...st, [key]: [...notes(st?.[key]), text] } : st)) }));
     return true;
   }
 

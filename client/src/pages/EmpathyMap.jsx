@@ -58,7 +58,7 @@ export default function EmpathyMap() {
     const p = s.action.payload || {};
     const text = String(p.text ?? "").trim();
     if (!AREAS.includes(p.area) || !text) return false;
-    update((d) => ({ ...d, [p.area]: [...list(d[p.area]), text] }));
+    update((d) => ({ ...d, [p.area]: [...notes(d[p.area]), text] }));
     return true;
   }
 

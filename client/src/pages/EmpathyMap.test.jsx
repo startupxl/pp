@@ -72,3 +72,10 @@ test("the coach adds a note to the area it names", async () => {
   await applyCoach({ type: "add_note", payload: { area: "gains", text: "Trusts the numbers" } }, "Add to the map");
   expect(lastSavedData().gains.at(-1)).toBe("Trusts the numbers");
 });
+
+test("the coach adds after a note stored as plain text", async () => {
+  open({ ...full, gains: "Fewer late nights" }, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_note", payload: { area: "gains", text: "Trusts the numbers" } }, "Add to the map");
+  expect(lastSavedData().gains).toEqual(["Fewer late nights", "Trusts the numbers"]);
+});

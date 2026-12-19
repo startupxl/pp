@@ -72,3 +72,11 @@ test("the coach ignores a stage that isn't there", async () => {
   await applyCoach({ type: "add_to_stage", payload: { stage: "Advocacy", kind: "action", text: "x" } }, "Add to this stage");
   expect(mockApi.updateDocument).not.toHaveBeenCalled();
 });
+
+test("the coach adds after touchpoints stored as plain text", async () => {
+  open({ ...full, stages: full.stages.map((s) => (s.name.trim().toLowerCase() === "onboarding" ? { ...s, touchpoints: "Welcome email" } : s)) }, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_to_stage", payload: { stage: "onboarding", kind: "touchpoint", text: "In-app checklist" } }, "Add to this stage");
+  const stage = lastSavedData().stages.find((s) => s.name.trim().toLowerCase() === "onboarding");
+  expect(stage.touchpoints).toEqual(["Welcome email", "In-app checklist"]);
+});

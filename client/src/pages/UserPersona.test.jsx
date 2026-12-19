@@ -82,3 +82,10 @@ test("the coach adds a motivation", async () => {
   await applyCoach({ type: "add_motivation", payload: { title: "Grow", description: "Open a second clinic" } }, "Add as a motivation");
   expect(lastSavedData().motivations.at(-1)).toMatchObject({ title: "Grow", description: "Open a second clinic" });
 });
+
+test("the coach adds after a pain point stored as plain text", async () => {
+  open({ ...full, painPoints: "No-shows" }, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_pain", payload: { text: "Hates double data entry" } }, "Add as a pain point");
+  expect(lastSavedData().painPoints).toEqual(["No-shows", "Hates double data entry"]);
+});
