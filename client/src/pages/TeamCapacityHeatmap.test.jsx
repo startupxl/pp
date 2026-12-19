@@ -85,3 +85,10 @@ test("the coach adds a team with an hour slot for every week", async () => {
   await applyCoach({ type: "add_department", payload: { name: "Sales", capacityHours: "40" } }, "Add this team");
   expect(lastSavedData().departments.at(-1)).toMatchObject({ name: "Sales", capacityHours: 40, hours: [0, 0, 0, 0, 0] });
 });
+
+test("every heatmap column and row has a header", async () => {
+  open(full);
+  await frameReady();
+  expect(screen.getByRole("columnheader", { name: "Remove" })).toBeInTheDocument();
+  expect(screen.getAllByRole("rowheader")).toHaveLength(4);
+});

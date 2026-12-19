@@ -19,7 +19,7 @@ const SECTION_IDS = { candidate: "hs-candidate", criteria: "hs-criteria", interv
 const INTERVIEWER_FIELDS = [
   { key: "name", label: "Name", type: "text", placeholder: "e.g. Jordan Smith" },
   { key: "round", label: "Round", type: "text", placeholder: "e.g. System design" },
-  { key: "score", label: "Score", type: "number", suffix: "/ 10", width: "w-28 flex-none" },
+  { key: "score", label: "Score", type: "number", suffix: "/ 10", width: "w-32 flex-none" },
   { key: "recommendation", label: "Recommendation", type: "text", placeholder: "e.g. Hire", width: "w-36 flex-none" },
 ];
 
@@ -40,7 +40,7 @@ function AddCriterion({ onAdd }) {
       className="mt-3 grid gap-2 sm:grid-cols-[minmax(0,1fr)_120px_auto]"
     >
       <input aria-label="New criterion" placeholder="e.g. Communication" value={d.label} onChange={(e) => setD((v) => ({ ...v, label: e.target.value }))} className={field} />
-      <NumberField label="New criterion, weight" suffix="%" value={d.weight} keepString onChange={(weight) => setD((v) => ({ ...v, weight }))} />
+      <NumberField label="New criterion, weight" placeholder="Weight" suffix="%" value={d.weight} keepString onChange={(weight) => setD((v) => ({ ...v, weight }))} />
       <button type="submit" className={`${btn} ${btnSm} justify-center`}>
         <Icon name="add" className="text-[16px]" /> Add criterion
       </button>
@@ -134,15 +134,17 @@ export default function HiringScorecard() {
               {criteria.map((c, i) => {
                 const name = String(c?.label ?? "").trim() || `criterion ${i + 1}`;
                 return (
-                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[12px] border border-line p-2.5 sm:grid-cols-[minmax(0,1fr)_110px_auto_32px]">
-                    <LineField label={`Criterion ${i + 1}`} value={String(c?.label ?? "")} onChange={(label) => setCriterion(i, { label })} className="col-span-2 w-full sm:col-span-1" />
-                    <NumberField label={`Weight, ${name}`} suffix="%" min="0" max="100" value={c?.weight} onChange={(weight) => setCriterion(i, { weight })} />
-                    <RatingField label={`Rating, ${name}`} value={c?.rating} onChange={(rating) => setCriterion(i, { rating })} />
+                  <li key={i} className="grid grid-cols-[minmax(0,1fr)_32px] items-center gap-2 rounded-[12px] border border-line p-2.5 sm:grid-cols-[minmax(0,1fr)_110px_auto_32px]">
+                    <LineField label={`Criterion ${i + 1}`} value={String(c?.label ?? "")} onChange={(label) => setCriterion(i, { label })} className="col-start-1 row-start-1 w-full" />
+                    <div className="col-span-2 row-start-2 flex items-center gap-3 sm:contents">
+                      <NumberField label={`Weight, ${name}`} suffix="%" min="0" max="100" value={c?.weight} onChange={(weight) => setCriterion(i, { weight })} className="w-28 sm:col-start-2 sm:row-start-1 sm:w-auto" />
+                      <RatingField label={`Rating, ${name}`} value={c?.rating} onChange={(rating) => setCriterion(i, { rating })} className="sm:col-start-3 sm:row-start-1" />
+                    </div>
                     <button
                       type="button"
                       aria-label={`Remove criterion ${i + 1}`}
                       onClick={() => removeCriterion(i)}
-                      className="col-start-2 grid h-8 w-8 place-items-center justify-self-end rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag sm:col-start-auto"
+                      className="col-start-2 row-start-1 grid h-8 w-8 place-items-center justify-self-end rounded-md text-ink-3 hover:bg-bg-soft hover:text-flag sm:col-start-4"
                     >
                       <Icon name="close" className="text-[17px]" />
                     </button>

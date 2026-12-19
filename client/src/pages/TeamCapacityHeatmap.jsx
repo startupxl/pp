@@ -129,7 +129,7 @@ export default function TeamCapacityHeatmap() {
                       </th>
                     ))}
                     <th className="w-[70px] text-right font-normal">Average</th>
-                    <th className="w-8" />
+                    <th className="w-8 font-normal"><span className="sr-only">Remove</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -139,9 +139,9 @@ export default function TeamCapacityHeatmap() {
                     const util = a.withAvg[i].utilization;
                     return (
                       <tr key={i}>
-                        <td>
+                        <th scope="row" className="text-left font-normal">
                           <LineField label={`Department ${i + 1}`} value={String(d?.name ?? "")} onChange={(v) => setDept(i, { name: v })} className="w-full" />
-                        </td>
+                        </th>
                         <td>
                           <NumberField label={`Capacity per week, ${name}`} suffix="h" value={d?.capacityHours} min="0" onChange={(capacityHours) => setDept(i, { capacityHours })} />
                         </td>

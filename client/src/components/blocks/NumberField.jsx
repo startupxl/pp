@@ -41,7 +41,7 @@ export default function NumberField({ value, onChange, label, prefix, suffix, ke
         className="mono w-full min-w-0 border-0 bg-transparent text-right text-sm text-ink outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
         {...rest}
       />
-      {suffix && <span className="mono text-sm text-ink-3">{suffix}</span>}
+      {suffix && <span className="mono shrink-0 whitespace-nowrap text-sm text-ink-3">{suffix}</span>}
     </span>
   );
 }
