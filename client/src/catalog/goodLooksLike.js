@@ -389,4 +389,46 @@ export const GOOD_LOOKS_LIKE = {
     "The biggest drop has a reason you can test.",
     "Sources show where hires came from, not just applicants.",
   ],
+  ice_scoring: [
+    "Each score uses the same 1 to 10 scale across every idea.",
+    "Confidence is high only when you have evidence, such as data or a past test.",
+    "Ease counts the whole job, including review, launch and support.",
+    "The top idea still makes sense when you say it out loud.",
+  ],
+  moscow_prioritization: [
+    "Must haves are the items the release would fail without.",
+    "Must haves take no more than about 60% of the hours, so there's room for surprises.",
+    "Every item has an hours estimate from the person who'll do the work.",
+    "Won't haves are written down, so nobody asks for them again halfway through.",
+  ],
+  sales_pipeline: [
+    "Every deal has a realistic chance of closing, not a hopeful one.",
+    "A deal moves stage because the buyer did something, not because time passed.",
+    "Deals that have gone quiet are removed or marked down.",
+    "The forecast is checked against what really closed last quarter.",
+  ],
+  lead_management: [
+    "Every lead has a next step you could do this week.",
+    "Hot means they've asked for something, not that you like them.",
+    "Each lead's source is recorded, so you know where to look for more.",
+    "Leads that said no are removed.",
+  ],
+  content_calendar: [
+    "Every piece supports one of the objectives.",
+    "Each piece has a date and a channel before anyone starts writing.",
+    "No channel goes quiet for weeks while another is overloaded.",
+    "Published pieces are marked, so the calendar shows what's really done.",
+  ],
+  social_media_strategy: [
+    "Each channel has one clear purpose and a named audience.",
+    "Three to five content pillars cover what you'll talk about.",
+    "The posting rhythm is one you can keep up for three months.",
+    "A stranger could tell your posts apart from a competitor's.",
+  ],
+  product_analytics: [
+    "The north star measures value for customers, not just activity.",
+    "Numbers come from your analytics tool, for the same period.",
+    "Retention is tracked by the week people joined.",
+    "Low-use features have a reason you've checked with real users.",
+  ],
 };

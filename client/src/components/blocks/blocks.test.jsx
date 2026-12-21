@@ -321,3 +321,11 @@ test("StringList shows a note stored as plain text and adds after it instead of 
   fireEvent.click(screen.getByRole("button", { name: "Add to Says" }));
   expect(onChange).toHaveBeenCalledWith(["Too busy to call back", "Hates voicemail"]);
 });
+
+test("ItemList blank prop sets the new row's values", () => {
+  const onChange = vi.fn();
+  const options = ["Hot", "Warm", "Cold"].map((v) => ({ value: v, label: v }));
+  render(<ItemList label="Leads" items={[]} onChange={onChange} fields={[{ key: "name", label: "Name", type: "text" }, { key: "status", label: "Status", type: "select", options }]} blank={{ status: "Warm" }} addLabel="Add lead" />);
+  fireEvent.click(screen.getByRole("button", { name: "Add lead" }));
+  expect(onChange).toHaveBeenCalledWith([{ name: "", status: "Warm" }]);
+});

@@ -49,16 +49,17 @@ function Field({ field, value, onChange, itemName }) {
  * An editable list. Items are addressed by position, never by id, so old
  * documents with missing or repeated ids still edit the right row. New items
  * get an id only when the list's items already have ids. Pass itemLabel to
- * name rows by position when their text can repeat.
+ * name rows by position when their text can repeat, and blank to set a new
+ * row's starting values.
  */
-export default function ItemList({ label, items, onChange, fields, addLabel = "Add", empty, emptyExample, idPrefix = "i", nameKey, itemLabel, renderItem, className = "" }) {
+export default function ItemList({ label, items, onChange, fields, addLabel = "Add", empty, emptyExample, idPrefix = "i", nameKey, itemLabel, blank, renderItem, className = "" }) {
   const list = Array.isArray(items) ? items : [];
   const setAt = (index, patch) => onChange(list.map((item, i) => (i === index ? { ...item, ...patch } : item)));
   const removeAt = (index) => onChange(list.filter((_, i) => i !== index));
   const add = () => {
     const withIds = list.some((item) => item && "id" in item);
-    const blank = blankFor(fields);
-    onChange([...list, withIds ? { id: `${idPrefix}${Date.now()}`, ...blank } : blank]);
+    const row = { ...blankFor(fields), ...blank };
+    onChange([...list, withIds ? { id: `${idPrefix}${Date.now()}`, ...row } : row]);
   };
   return (
     <div className={className}>

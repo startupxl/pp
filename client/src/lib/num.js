@@ -11,3 +11,6 @@ export const numOrNull = (v) => {
   const n = Number(v);
   return Number.isFinite(n) ? n : null;
 };
+
+/** A whole number kept between lo and hi; blanks and text count as 0 first. */
+export const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(num(v))));
