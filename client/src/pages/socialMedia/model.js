@@ -25,7 +25,7 @@ export const withDefaults = (stored) => ({ ...defaultData(), ...(stored || {}) }
 
 const list = (v) => (Array.isArray(v) ? v : []);
 
-/** Readiness from mapped channels and pillars (same thresholds as before), and the posting plan as monthly counts. */
+/** Readiness from mapped channels and pillars (same thresholds as before), and the posting plan as counts for a 30-day month. postingFrequency is posts a day. */
 export function analyzeSocial(data) {
   const channels = list(data?.channels);
   const mappedCount = channels.filter((c) => c?.mapped).length;
@@ -34,7 +34,7 @@ export function analyzeSocial(data) {
   let readiness = "early";
   if (mappedPct >= 80 && pillarCount >= 3) readiness = "launch";
   else if (mappedPct >= 50) readiness = "building";
-  const postsPerMonth = Math.round(num(data?.postingFrequency) * 4);
+  const postsPerMonth = Math.round(num(data?.postingFrequency) * 30);
   const videosPerMonth = Math.round((postsPerMonth * num(data?.videoRatio)) / 100);
   return { mappedCount, mappedPct, pillarCount, readiness, postsPerMonth, videosPerMonth };
 }

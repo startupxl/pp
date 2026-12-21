@@ -1,12 +1,14 @@
 // Dev-only: renders redesigned screens with sample data and no sign-in, so
 // they can be checked and screenshotted locally. Not included in production builds.
 //   /dev/gallery/home/full   /dev/gallery/burn_rate/sparse?plan=pro
+//   /dev/gallery/ice_scoring/new shows a document just created from the Library
 import { useMemo } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { resetPlanCache } from "../hooks/usePlan";
 import { frameworks } from "../../../server/seed.js";
 import { FIXTURES, SAMPLE_WORK } from "../fixtures";
+import { TOOL_CONFIG } from "../startTool";
 import Home from "../pages/Home";
 import Library from "../pages/Library";
 import MyWork from "../pages/MyWork";
@@ -89,7 +91,7 @@ const PAGES = { home: Home, library: Library, work: MyWork, product_analytics: P
 const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
 
 function installMockApi(screen, variant, plan) {
-  const data = structuredClone(FIXTURES[screen]?.[variant] ?? {});
+  const data = structuredClone((variant === "new" ? TOOL_CONFIG[screen]?.buildData?.() : FIXTURES[screen]?.[variant]) ?? {});
   const ai = plan !== "free";
   Object.assign(api, {
     getFrameworks: async () => ({ frameworks }),

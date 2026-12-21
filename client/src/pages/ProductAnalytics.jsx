@@ -6,6 +6,7 @@ import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, Bar, EmptyHint, ItemList, LineField, NumberField, RemoveButton, Stat } from "../components/blocks";
+import { coachNumber, coachText } from "../lib/coach";
 import { pct } from "../lib/format";
 import { num } from "../lib/num";
 import { has } from "../lib/text";
@@ -51,9 +52,10 @@ export default function ProductAnalytics() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_feature") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
-    if (!name) return false;
-    update((d) => ({ ...d, features: [...list(d.features), { id: `f${Date.now()}`, name, adoption: clampPct(p.adoption) }] }));
+    const name = coachText(p.name);
+    const adoption = coachNumber(p.adoption, 0);
+    if (!name || adoption === null) return false;
+    update((d) => ({ ...d, features: [...list(d.features), { id: `f${Date.now()}`, name, adoption: clampPct(adoption) }] }));
     return true;
   }
 

@@ -7,6 +7,8 @@ import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card, btn, btnSm, field } from "../components/ui";
 import { AnswerCard, EmptyHint, ItemList, LineField, NumberField, ProgressField, RemoveButton } from "../components/blocks";
 import { clamp, num } from "../lib/num";
+import { coachText } from "../lib/coach";
+import { has } from "../lib/text";
 import { READINESS_TEXT, analyzeSocial, withDefaults } from "./socialMedia/model";
 
 const COACH_ACTIONS = [
@@ -62,9 +64,9 @@ export default function SocialMediaStrategy() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_pillar") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
+    const name = coachText(p.name);
     if (!name) return false;
-    update((d) => ({ ...d, pillars: [...list(d.pillars), { id: `p${Date.now()}`, name, description: String(p.description ?? "").trim() }] }));
+    update((d) => ({ ...d, pillars: [...list(d.pillars), { id: `p${Date.now()}`, name, description: coachText(p.description) }] }));
     return true;
   }
 
@@ -137,8 +139,8 @@ export default function SocialMediaStrategy() {
             <h2 id="sm-rhythm" className="mb-3 text-[15px] font-bold text-ink">Rhythm</h2>
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Posts a week</p>
-                <NumberField label="Posts a week" min="0" value={data.postingFrequency} onChange={(postingFrequency) => set({ postingFrequency })} />
+                <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Posts a day</p>
+                <NumberField label="Posts a day" min="0" value={data.postingFrequency} onChange={(postingFrequency) => set({ postingFrequency })} />
               </div>
               <div>
                 <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Video share</p>
@@ -164,6 +166,9 @@ export default function SocialMediaStrategy() {
                   );
                 })}
               </div>
+              {has(data.communityReplies) && !REPLIES.some((r) => r.value === data.communityReplies) && (
+                <p className="mt-2 text-xs text-ink-2">{`Saved as ${data.communityReplies}. Choose Low or High to change it.`}</p>
+              )}
             </div>
           </section>
         </div>

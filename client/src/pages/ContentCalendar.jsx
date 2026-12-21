@@ -4,6 +4,8 @@ import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card } from "../components/ui";
 import { AnswerCard, Bar, ItemList } from "../components/blocks";
+import { coachText } from "../lib/coach";
+import { isDate } from "../lib/date";
 import { pct } from "../lib/format";
 import { CHANNELS, STATUSES, analyzeCalendar, isChannel, withDefaults } from "./contentCalendar/model";
 
@@ -32,15 +34,15 @@ export default function ContentCalendar() {
   if (loading || notFound || !data) return <FramePlaceholder tool="content_calendar" loading={loading} />;
 
   const a = analyzeCalendar(data);
-  const maxCount = Math.max(1, ...a.byChannel.map((c) => c.count));
+  const maxCount = Math.max(1, a.unlisted, ...a.byChannel.map((c) => c.count));
   const set = (patch) => update((d) => ({ ...d, ...patch }));
 
   function applySuggestion(s) {
     if (s.action?.type !== "add_item") return false;
     const p = s.action.payload || {};
-    const name = String(p.title ?? "").trim();
+    const name = coachText(p.title);
     if (!name || !isChannel(p.channel)) return false;
-    const date = /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : "";
+    const date = isDate(p.date) ? p.date : "";
     update((d) => ({ ...d, items: [...list(d.items), { id: `i${Date.now()}`, title: name, channel: p.channel, date, status: "draft" }] }));
     return true;
   }
@@ -57,15 +59,15 @@ export default function ContentCalendar() {
           <section className={`${card} p-4`} aria-labelledby="cc-mix">
             <h2 id="cc-mix" className="mb-2 text-[13px] text-ink-3">Channel mix</h2>
             <ul aria-label="Pieces by channel" className="flex flex-col gap-1.5">
-              {a.byChannel.map((c) => (
-                <li key={c.id} className="grid grid-cols-[56px_minmax(0,1fr)_24px] items-center gap-2 text-[13px]">
+              {[...a.byChannel, ...(a.unlisted ? [{ id: "unlisted", label: "Not listed", count: a.unlisted }] : [])].map((c) => (
+                <li key={c.id} className="grid grid-cols-[72px_minmax(0,1fr)_24px] items-center gap-2 text-[13px]">
                   <span className="text-ink-2">{c.label}</span>
                   <Bar value={c.count} max={maxCount} />
                   <span className="mono text-right font-semibold text-ink">{c.count}</span>
                 </li>
               ))}
             </ul>
-            {a.busiestChannel.count > 0 && <p className="mt-2 text-xs text-ink-3">{`Most pieces: ${a.busiestChannel.label}.`}</p>}
+            {a.busiestChannel && <p className="mt-2 text-xs text-ink-3">{`Most pieces: ${a.busiestChannel}.`}</p>}
           </section>
         </div>
 

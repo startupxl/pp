@@ -1,3 +1,5 @@
+import { leader } from "../../lib/leader";
+
 export const CHANNELS = [
   { id: "blog", label: "Blog" },
   { id: "social", label: "Social" },
@@ -31,19 +33,22 @@ export const withDefaults = (stored) => ({ ...defaultData(), ...(stored || {}) }
 
 export const isChannel = (id) => CHANNELS.some((c) => c.id === id);
 
-/** Pieces per channel and status, share published, and the channel with the most (the first on a tie). Same rules as before. */
+/** Pieces per channel and status, share published, and the channel with the most (null on a tie, so the page never claims a false leader). */
 export function analyzeCalendar(data) {
   const items = Array.isArray(data?.items) ? data.items : [];
   const count = (key, value) => items.filter((i) => i?.[key] === value).length;
   const byChannel = CHANNELS.map((c) => ({ ...c, count: count("channel", c.id) }));
+  const unlisted = items.filter((i) => !isChannel(i?.channel)).length;
+  const top = leader(items.map((i) => i?.channel));
   const published = count("status", "published");
   return {
     byChannel,
+    unlisted,
     published,
     scheduled: count("status", "scheduled"),
     draft: count("status", "draft"),
     completion: items.length ? (published / items.length) * 100 : 0,
-    busiestChannel: byChannel.reduce((max, c) => (c.count > max.count ? c : max)),
+    busiestChannel: top === null ? null : CHANNELS.find((c) => c.id === top)?.label ?? String(top),
     total: items.length,
   };
 }

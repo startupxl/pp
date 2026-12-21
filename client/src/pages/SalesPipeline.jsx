@@ -7,6 +7,7 @@ import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { useKeepFocus } from "../hooks/useKeepFocus";
 import { card, btn, btnSm, field } from "../components/ui";
 import { AnswerCard, LineField, NumberField, RemoveButton, SelectField } from "../components/blocks";
+import { coachNumber, coachText } from "../lib/coach";
 import { money } from "../lib/format";
 import { clamp, num } from "../lib/num";
 import { STAGES, analyzePipeline, isStage, withDefaults } from "./salesPipeline/model";
@@ -26,7 +27,7 @@ function Deal({ deal, onChange, onMove, onRemove }) {
         <LineField label={`Deal ${n}`} value={String(deal.name ?? "")} placeholder="Name the deal" onChange={(name) => onChange({ name })} className="flex-1 font-semibold" />
         <RemoveButton label={`Remove deal ${n}`} onClick={onRemove} />
       </div>
-      <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+      <div className="grid grid-cols-2 gap-2 min-[87.5rem]:grid-cols-1">
         <div>
           <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Value</p>
           <NumberField label={`Value, deal ${n}`} prefix="$" min="0" value={deal.value} onChange={(value) => onChange({ value })} />
@@ -78,9 +79,12 @@ export default function SalesPipeline() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_deal") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
+    const name = coachText(p.name);
     if (!name || !isStage(p.stage)) return false;
-    add({ name, stage: p.stage, value: num(p.value), winProb: clamp(p.winProb ?? 20, 0, 100) });
+    const value = coachNumber(p.value, 0);
+    const winProb = coachNumber(p.winProb, 20);
+    if (value === null || winProb === null) return false;
+    add({ name, stage: p.stage, value, winProb: clamp(winProb, 0, 100) });
     return true;
   }
 
@@ -110,7 +114,7 @@ export default function SalesPipeline() {
 
         <AddDeal onAdd={add} />
 
-        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 min-[87.5rem]:grid-cols-5">
           {a.byStage.map((s) => (
             <section key={s.id} aria-label={s.label} className={`${card} bg-bg-soft p-2.5`}>
               <div className="mb-2 px-0.5">
@@ -128,7 +132,7 @@ export default function SalesPipeline() {
           <section aria-label="Other stage" className={`${card} bg-bg-soft p-3`}>
             <h2 className="text-[15px] font-bold text-ink">Other stage</h2>
             <p className="mb-2 text-[13px] text-ink-3">These have a stage that isn't one of the five. Choose one to move them.</p>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{a.other.map(renderDeal)}</ul>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 min-[87.5rem]:grid-cols-5">{a.other.map(renderDeal)}</ul>
           </section>
         )}
       </div>

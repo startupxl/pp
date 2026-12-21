@@ -1,3 +1,5 @@
+import { leader } from "../../lib/leader";
+
 export const SOURCES = ["LinkedIn", "Referral", "Organic", "Other"];
 export const STATUSES = ["Hot", "Warm", "Cold"];
 
@@ -13,15 +15,17 @@ export function defaultData() {
 
 export const withDefaults = (stored) => ({ ...defaultData(), ...(stored || {}) });
 
-/** Leads per source, how many are hot, and the source with the most (the first on a tie). Same rules as before. */
+/** Leads per source, how many are hot, and the source with the most (null on a tie, so the page never claims a false leader). */
 export function analyzeLeads(data) {
   const leads = Array.isArray(data?.leads) ? data.leads : [];
   const bySource = SOURCES.map((source) => ({ source, count: leads.filter((l) => l?.source === source).length }));
+  const unlisted = leads.filter((l) => !SOURCES.includes(l?.source)).length;
   return {
     bySource,
-    maxCount: Math.max(1, ...bySource.map((s) => s.count)),
+    unlisted,
+    maxCount: Math.max(1, unlisted, ...bySource.map((s) => s.count)),
     hotCount: leads.filter((l) => l?.status === "Hot").length,
-    topSource: bySource.reduce((max, s) => (s.count > max.count ? s : max)),
+    topSource: leader(leads.map((l) => l?.source)),
     total: leads.length,
   };
 }

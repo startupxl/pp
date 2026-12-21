@@ -36,15 +36,17 @@ test("leads with readiness and why", async () => {
 test("shows the posting plan in plain numbers and no made-up forecast", async () => {
   open(full);
   await frameReady();
-  expect(screen.getByText("About 12 posts a month, 5 of them video.")).toBeInTheDocument();
+  expect(screen.getByText("About 90 posts a month, 36 of them video.")).toBeInTheDocument();
+  expect(screen.getByLabelText("Posts a day")).toHaveValue(3);
   expect(document.body.textContent).not.toMatch(/projected reach|engagement (rate|forecast)/i);
 });
 
-test("a community replies value outside Low and High checks neither and doesn't save", async () => {
+test("a community replies value outside Low and High is shown as stored, checks neither and doesn't save", async () => {
   open({ ...full, communityReplies: "medium" });
   await frameReady();
   expect(screen.getByRole("radio", { name: "Low" })).not.toBeChecked();
   expect(screen.getByRole("radio", { name: "High" })).not.toBeChecked();
+  expect(screen.getByText("Saved as medium. Choose Low or High to change it.")).toBeInTheDocument();
   await wait();
   expectNoSaveOnOpen();
 });

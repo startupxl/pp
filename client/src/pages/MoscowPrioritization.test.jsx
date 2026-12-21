@@ -101,3 +101,11 @@ test("a coach item with an unknown priority isn't added", async () => {
   await applyCoach({ type: "add_task", payload: { title: "X", column: "toString" } }, "Add this item");
   expectNoSaveOnOpen();
 });
+
+test("a coach suggestion with numbers it can't read isn't added", async () => {
+  open(full, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_task", payload: { title: "Export to CSV", column: "could", hours: "8 hours" } }, "Add this item");
+  expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
+  expectNoSaveOnOpen();
+});

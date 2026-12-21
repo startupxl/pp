@@ -97,3 +97,11 @@ test("a coach idea with no name isn't added", async () => {
   await applyCoach({ type: "add_initiative", payload: { name: " " } }, "Add this idea");
   expectNoSaveOnOpen();
 });
+
+test("a coach suggestion with numbers it can't read isn't added", async () => {
+  open(full, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_initiative", payload: { name: "Annual plan", impact: "high", confidence: "8/10", ease: 5 } }, "Add this idea");
+  expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
+  expectNoSaveOnOpen();
+});

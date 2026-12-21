@@ -30,7 +30,7 @@ test("leads with the hot count and the top source", async () => {
   await frameReady();
   const answer = screen.getByRole("region", { name: "Hot leads" });
   expect(answer).toHaveTextContent("2");
-  expect(answer).toHaveTextContent("4 leads in total. Most come from Referral.");
+  expect(answer).toHaveTextContent("4 leads in total. Top source: Referral.");
   expect(within(screen.getByRole("list", { name: "Leads by source" })).getAllByRole("listitem").map((li) => li.textContent)).toEqual(["LinkedIn1", "Referral2", "Organic1", "Other0"]);
 });
 
@@ -40,7 +40,7 @@ test("a status and source outside the lists show as stored, and opening doesn't 
   expect(screen.getByLabelText("Status, lead 1")).toHaveValue("Lukewarm");
   expect(screen.getByLabelText("Source, lead 1")).toHaveValue("Podcast");
   expect(screen.getByRole("region", { name: "Hot leads" })).toHaveTextContent("1 lead in total.");
-  expect(document.body.textContent).not.toMatch(/NaN|undefined|\[object|Most come from/);
+  expect(document.body.textContent).not.toMatch(/NaN|undefined|\[object|Top source/);
   await wait();
   expectNoSaveOnOpen();
 });
@@ -75,4 +75,11 @@ test("a coach lead with no name isn't added", async () => {
   await frameReady();
   await applyCoach({ type: "add_lead", payload: { company: "Orbit" } }, "Add this lead");
   expectNoSaveOnOpen();
+});
+
+test("sources outside the list are counted, and a smaller listed source isn't called the top one", async () => {
+  open({ leads: [{ source: "Podcast" }, { source: "Podcast" }, { source: "Podcast" }, { source: "Referral" }] });
+  await frameReady();
+  expect(screen.getByRole("region", { name: "Hot leads" })).toHaveTextContent("Top source: Podcast.");
+  expect(within(screen.getByRole("list", { name: "Leads by source" })).getAllByRole("listitem").at(-1)).toHaveTextContent("Not listed3");
 });

@@ -85,3 +85,10 @@ test("a coach piece for an unknown channel isn't added", async () => {
   await applyCoach({ type: "add_item", payload: { title: "X", channel: "podcast" } }, "Add to the calendar");
   expectNoSaveOnOpen();
 });
+
+test("a coach date that isn't a real day is left blank", async () => {
+  open(full, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_item", payload: { title: "Year in review", channel: "email", date: "2026-02-31" } }, "Add to the calendar");
+  expect(lastSavedData().items.at(-1)).toMatchObject({ title: "Year in review", date: "" });
+});

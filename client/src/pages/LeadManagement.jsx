@@ -4,6 +4,7 @@ import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card } from "../components/ui";
 import { AnswerCard, Bar, ItemList } from "../components/blocks";
+import { coachText as text } from "../lib/coach";
 import { SOURCES, STATUSES, analyzeLeads, withDefaults } from "./leads/model";
 
 const COACH_ACTIONS = [
@@ -32,7 +33,6 @@ export default function LeadManagement() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_lead") return false;
     const p = s.action.payload || {};
-    const text = (v) => String(v ?? "").trim();
     if (!text(p.name)) return false;
     const lead = { id: `l${Date.now()}`, name: text(p.name), company: text(p.company), status: "Warm", source: text(p.source) || "Other", nextAction: text(p.nextAction) };
     update((d) => ({ ...d, leads: [...list(d.leads), lead] }));
@@ -40,7 +40,7 @@ export default function LeadManagement() {
   }
 
   const sub = a.total
-    ? `${a.total} ${a.total === 1 ? "lead" : "leads"} in total.${a.topSource.count > 0 ? ` Most come from ${a.topSource.source}.` : ""}`
+    ? `${a.total} ${a.total === 1 ? "lead" : "leads"} in total.${a.topSource ? ` Top source: ${a.topSource}.` : ""}`
     : "Add your first lead.";
 
   return (
@@ -51,7 +51,7 @@ export default function LeadManagement() {
           <section className={`${card} p-4`} aria-labelledby="lm-sources">
             <h2 id="lm-sources" className="mb-2 text-[13px] text-ink-3">Where leads come from</h2>
             <ul aria-label="Leads by source" className="flex flex-col gap-1.5">
-              {a.bySource.map((s) => (
+              {[...a.bySource, ...(a.unlisted ? [{ source: "Not listed", count: a.unlisted }] : [])].map((s) => (
                 <li key={s.source} className="grid grid-cols-[72px_minmax(0,1fr)_24px] items-center gap-2 text-[13px]">
                   <span className="text-ink-2">{s.source}</span>
                   <Bar value={s.count} max={a.maxCount} />

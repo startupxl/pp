@@ -8,6 +8,7 @@ import { useKeepFocus } from "../hooks/useKeepFocus";
 import { card, btn, btnSm, field } from "../components/ui";
 import { AnswerCard, LineField, NumberField, RemoveButton, SelectField, Stat } from "../components/blocks";
 import { pct } from "../lib/format";
+import { coachNumber, coachText } from "../lib/coach";
 import { num } from "../lib/num";
 import { COLUMNS, PRESSURE_TEXT, analyzeMoscow, isColumn, withDefaults } from "./moscow/model";
 
@@ -78,9 +79,11 @@ export default function MoscowPrioritization() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_task") return false;
     const p = s.action.payload || {};
-    const name = String(p.title ?? "").trim();
+    const name = coachText(p.title);
     if (!name || !isColumn(p.column)) return false;
-    add({ column: p.column, category: String(p.category ?? "").trim() || "General", title: name, hours: num(p.hours) });
+    const hours = coachNumber(p.hours, 0);
+    if (hours === null) return false;
+    add({ column: p.column, category: coachText(p.category) || "General", title: name, hours });
     return true;
   }
 

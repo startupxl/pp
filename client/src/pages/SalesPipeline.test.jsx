@@ -95,3 +95,11 @@ test("a coach deal in an unknown stage isn't added", async () => {
   await applyCoach({ type: "add_deal", payload: { name: "Pilot", stage: "won" } }, "Add this deal");
   expectNoSaveOnOpen();
 });
+
+test("a coach suggestion with numbers it can't read isn't added", async () => {
+  open(full, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_deal", payload: { name: "Pilot", stage: "qualified", value: "$25,000", winProb: "60%" } }, "Add this deal");
+  expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
+  expectNoSaveOnOpen();
+});

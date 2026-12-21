@@ -6,6 +6,7 @@ import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { card, btn, btnSm, field } from "../components/ui";
 import { AnswerCard, Bar, EmptyHint, LineField, NumberField, RemoveButton } from "../components/blocks";
+import { coachNumber, coachText } from "../lib/coach";
 import { clamp } from "../lib/num";
 import { has } from "../lib/text";
 import { analyzeIce, withDefaults } from "./iceScoring/model";
@@ -60,9 +61,11 @@ export default function IceScoring() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_initiative") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
+    const name = coachText(p.name);
     if (!name) return false;
-    add({ name, impact: clamp(p.impact ?? 5, 1, 10), confidence: clamp(p.confidence ?? 5, 1, 10), ease: clamp(p.ease ?? 5, 1, 10) });
+    const [impact, confidence, ease] = [p.impact, p.confidence, p.ease].map((v) => coachNumber(v, 5));
+    if ([impact, confidence, ease].includes(null)) return false;
+    add({ name, impact: clamp(impact, 1, 10), confidence: clamp(confidence, 1, 10), ease: clamp(ease, 1, 10) });
     return true;
   }
 

@@ -1,13 +1,13 @@
 import { test, expect } from "vitest";
 import { analyzeSocial, defaultData, READINESS_TEXT } from "./model";
 
-test("the defaults are building momentum with 12 posts a month, 5 of them video", () => {
+test("the defaults are building momentum with 90 posts a month, 36 of them video", () => {
   const a = analyzeSocial(defaultData());
   expect(a.mappedCount).toBe(2);
   expect(a.readiness).toBe("building");
   expect(READINESS_TEXT[a.readiness]).toBe("Building momentum");
-  expect(a.postsPerMonth).toBe(12);
-  expect(a.videosPerMonth).toBe(5);
+  expect(a.postsPerMonth).toBe(90);
+  expect(a.videosPerMonth).toBe(36);
 });
 
 test("80% mapped with 3 pillars is launch ready; under half is early", () => {
@@ -24,4 +24,8 @@ test("blank numbers and missing lists give 0, not NaN", () => {
 
 test("no reach or engagement numbers are made up", () => {
   expect(Object.keys(analyzeSocial(defaultData())).join()).not.toMatch(/reach|engagement/i);
+});
+
+test("postingFrequency is posts a day, as in every document saved so far", () => {
+  expect(analyzeSocial({ postingFrequency: 1, videoRatio: 0 }).postsPerMonth).toBe(30);
 });

@@ -126,3 +126,11 @@ test("the coach adds a feature", async () => {
   expect(saved.features.at(-1)).toMatchObject({ name: "Mobile app", adoption: 100 });
   expectOriginalFieldsKept(full, saved, []);
 });
+
+test("a coach suggestion with numbers it can't read isn't added", async () => {
+  open(full, "pro");
+  await frameReady();
+  await applyCoach({ type: "add_feature", payload: { name: "Mobile app", adoption: "most users" } }, "Track this feature");
+  expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
+  expectNoSaveOnOpen();
+});

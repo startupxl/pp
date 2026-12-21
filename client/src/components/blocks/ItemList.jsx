@@ -2,6 +2,7 @@ import Icon from "../Icon";
 import NumberField from "./NumberField";
 import EmptyHint from "./EmptyHint";
 import SelectField from "./SelectField";
+import { isDate } from "../../lib/date";
 
 const input =
   "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:shadow-[0_0_0_3px_var(--color-accent-tint)] focus:outline-none";
@@ -31,7 +32,7 @@ function Field({ field, value, onChange, itemName }) {
     return <textarea aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} rows={2} className={`${input} resize-y`} />;
   }
   // A stored date the picker can't read ("mid January") stays visible as text.
-  const type = field.type === "date" && (!value || /^\d{4}-\d{2}-\d{2}$/.test(value)) ? "date" : "text";
+  const type = field.type === "date" && (!value || isDate(value)) ? "date" : "text";
   return <input type={type} aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} className={input} />;
 }
 
