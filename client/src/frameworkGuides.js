@@ -346,9 +346,9 @@ export const FRAMEWORK_GUIDES = {
   },
   "content_calendar": {
     "name": "Content Calendar Workshop",
-    "whatItIs": "Plan campaign objectives and schedule content across Blog, Social, Email, and Video with completion tracking and channel-load insights.",
+    "whatItIs": "Plan objectives and schedule content across blog, social, email and video, and see what's published and which channel carries the most.",
     "whenToUse": "You are planning how to reach and engage an audience across channels.",
-    "howTo": "Map out the plan by channel and date so the tool can flag gaps or overload."
+    "howTo": "Write the objectives first. Then add each piece with its channel and date, and mark it published when it goes out."
   },
   "mckinsey_7s": {
     "name": "McKinsey 7S Workshop",
@@ -358,9 +358,9 @@ export const FRAMEWORK_GUIDES = {
   },
   "social_media_strategy": {
     "name": "Social Media Strategy Lab",
-    "whatItIs": "Map channels, tune voice and tone, define content pillars, and simulate engagement forecasts before you publish.",
+    "whatItIs": "Map channels, tune your voice, define content pillars, and set a posting rhythm you can keep up.",
     "whenToUse": "You are planning how to reach and engage an audience across channels.",
-    "howTo": "Map out the plan by channel and date so the tool can flag gaps or overload."
+    "howTo": "Give each channel one purpose and a named audience. Then pick your pillars and how often you'll post."
   },
   "customer_health_scorecard": {
     "name": "Customer Success Health Scorecard",

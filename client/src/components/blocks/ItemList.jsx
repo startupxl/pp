@@ -30,7 +30,9 @@ function Field({ field, value, onChange, itemName }) {
   if (field.type === "textarea") {
     return <textarea aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} rows={2} className={`${input} resize-y`} />;
   }
-  return <input aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} className={input} />;
+  // A stored date the picker can't read ("mid January") stays visible as text.
+  const type = field.type === "date" && (!value || /^\d{4}-\d{2}-\d{2}$/.test(value)) ? "date" : "text";
+  return <input type={type} aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} className={input} />;
 }
 
 /**

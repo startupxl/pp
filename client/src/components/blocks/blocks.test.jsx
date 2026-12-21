@@ -340,3 +340,13 @@ test("SelectField shows a stored value outside its options, a blank as Choose, a
   rerender(<SelectField label="Stage" value={undefined} options={options} onChange={onChange} />);
   expect(screen.getByRole("option", { name: "Choose" }).selected).toBe(true);
 });
+
+test("ItemList date field is a date picker, but shows a stored date it can't read as text", () => {
+  const onChange = vi.fn();
+  render(<ItemList label="Pieces" itemLabel="piece" items={[{ date: "2026-01-05" }, { date: "mid January" }, {}]} onChange={onChange} fields={[{ key: "date", label: "Date", type: "date" }]} />);
+  expect(screen.getByLabelText("Date, piece 1")).toHaveAttribute("type", "date");
+  expect(screen.getByLabelText("Date, piece 2")).toHaveValue("mid January");
+  expect(screen.getByLabelText("Date, piece 3")).toHaveAttribute("type", "date");
+  fireEvent.change(screen.getByLabelText("Date, piece 1"), { target: { value: "2026-01-09" } });
+  expect(onChange.mock.calls[0][0][0]).toEqual({ date: "2026-01-09" });
+});

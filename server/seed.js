@@ -783,7 +783,7 @@ export const frameworks = [
     readTime: "9 min read",
     tag: "Channel Strategy",
     description:
-      "Map channels, tune voice and tone, define content pillars, and simulate engagement forecasts before you publish.",
+      "Map channels, tune your voice, define content pillars, and set a posting rhythm you can keep up.",
     workshop: true,
     isNew: true,
     tool: "social_media_strategy",
@@ -835,7 +835,7 @@ export const frameworks = [
     readTime: "7 min read",
     tag: "Pipeline",
     description:
-      "Track inbound leads by source and status, spot your best-converting channel, and manage next actions.",
+      "Track leads by source and status, see where most of them come from, and keep a next step for each one.",
     workshop: true,
     isNew: true,
     tool: "lead_management",

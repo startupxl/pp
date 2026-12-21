@@ -1,244 +1,189 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm, field } from "../components/ui";
+import { AnswerCard, EmptyHint, ItemList, LineField, NumberField, ProgressField, RemoveButton } from "../components/blocks";
+import { clamp, num } from "../lib/num";
+import { READINESS_TEXT, analyzeSocial, withDefaults } from "./socialMedia/model";
 
-function defaultData() {
-  return {
-    channels: [
-      { id: "ch1", name: "X (Twitter)", purpose: "Real-time thought leadership & industry debate.", audience: "Founders, Tech-Twitter", mapped: true },
-      { id: "ch2", name: "LinkedIn", purpose: "B2B networking, case studies, corporate branding.", audience: "Enterprise Clients", mapped: true },
-      { id: "ch3", name: "YouTube / TikTok", purpose: "Educational deep-dives and personality-driven content.", audience: "Unmapped", mapped: false },
-    ],
-    voiceBalance: 65,
-    pillars: [
-      { id: "p1", name: "Cognitive Flow", description: "Deep work techniques and AI as a co-pilot." },
-      { id: "p2", name: "The Builder's Log", description: "Transparent updates on product development." },
-      { id: "p3", name: "Market Insights", description: "Trends in solopreneurship and high-growth SaaS." },
-    ],
-    postingFrequency: 3,
-    videoRatio: 40,
-    communityReplies: "high",
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_pillar", label: "Add this pillar", payload: '{"name": "the topic", "description": "what it covers"}' },
+];
 
-// Deterministic heuristic — no external LLM call.
-function analyzeSocial(data) {
-  const channels = data.channels || [];
-  const mappedCount = channels.filter((c) => c.mapped).length;
-  const mappedPct = channels.length ? (mappedCount / channels.length) * 100 : 0;
-  const freq = Number(data.postingFrequency) || 0;
-  const videoRatio = Number(data.videoRatio) || 0;
-  // Deterministic projection formula
-  const projectedReach = Math.round((80 + freq * 12 + videoRatio * 0.6) * 1000);
-  const engagementRate = Math.round((2 + freq * 0.3 + videoRatio * 0.02) * 10) / 10;
-  const pillarCount = (data.pillars || []).length;
-  let readiness = "Early Stage";
-  if (mappedPct >= 80 && pillarCount >= 3) readiness = "Launch Ready";
-  else if (mappedPct >= 50) readiness = "Building Momentum";
-  return { mappedCount, mappedPct, projectedReach, engagementRate, pillarCount, readiness };
+const PILLAR_FIELDS = [
+  { key: "name", label: "Name", type: "text", placeholder: "Topic" },
+  { key: "description", label: "What it covers", type: "text", placeholder: "What it covers", width: "min-w-0 flex-[2] basis-56" },
+];
+const REPLIES = [
+  { value: "low", label: "Low", hint: "Reply when asked a direct question" },
+  { value: "high", label: "High", hint: "Reply to almost everything" },
+];
+
+const list = (v) => (Array.isArray(v) ? v : []);
+const plural = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
+function AddChannel({ onAdd }) {
+  const [name, setName] = useState("");
+  return (
+    <form
+      aria-label="Add a channel"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        onAdd(name.trim());
+        setName("");
+      }}
+      className="mt-3 flex gap-2"
+    >
+      <input aria-label="New channel" placeholder="e.g. Newsletter" value={name} onChange={(e) => setName(e.target.value)} className={`${field} flex-1`} />
+      <button type="submit" className={`${btn} ${btnSm}`}>
+        <Icon name="add" className="text-[16px]" /> Add channel
+      </button>
+    </form>
+  );
 }
 
 export default function SocialMediaStrategy() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [draftPillar, setDraftPillar] = useState({ name: "", description: "" });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="social_media_strategy" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const a = analyzeSocial(data);
+  const channels = list(data.channels);
+  const set = (patch) => update((d) => ({ ...d, ...patch }));
+  const setChannel = (i, patch) => update((d) => ({ ...d, channels: list(d.channels).map((c, j) => (j === i ? { ...c, ...patch } : c)) }));
+  const removeChannel = (i) => update((d) => ({ ...d, channels: list(d.channels).filter((_, j) => j !== i) }));
+  const addChannel = (name) => update((d) => ({ ...d, channels: [...list(d.channels), { id: `ch${Date.now()}`, name, purpose: "", audience: "", mapped: false }] }));
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading social media strategy…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeSocial(data);
-
-  function toggleMapped(cid) {
-    updateData({ channels: data.channels.map((c) => (c.id === cid ? { ...c, mapped: !c.mapped } : c)) });
-  }
-
-  function addPillar() {
-    if (!draftPillar.name.trim()) return;
-    updateData({ pillars: [...data.pillars, { id: `p${Date.now()}`, ...draftPillar }] });
-    setDraftPillar({ name: "", description: "" });
-  }
-
-  function removePillar(pid) {
-    updateData({ pillars: data.pillars.filter((p) => p.id !== pid) });
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_pillar") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    update((d) => ({ ...d, pillars: [...list(d.pillars), { id: `p${Date.now()}`, name, description: String(p.description ?? "").trim() }] }));
+    return true;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Social Media Strategy Lab</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
+    <FrameworkFrame tool="social_media_strategy" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Readiness"
+          value={READINESS_TEXT[a.readiness]}
+          valueClassName="text-[28px]"
+          sub={`${a.mappedCount} of ${plural(channels.length, "channel")} ${channels.length === 1 ? "has" : "have"} a clear audience. ${plural(a.pillarCount, "content pillar")}.`}
+        >
+          {a.readiness !== "launch" && <p className="text-xs text-line-2">Launch ready means at least 80% of channels mapped and three pillars.</p>}
+        </AnswerCard>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-          <div className="lg:col-span-8 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="font-bold text-primary flex items-center gap-2"><Icon name="hub" className="text-secondary" /> Channel Selection</h3>
-              <span className="text-xs text-on-surface-variant">{analysis.mappedCount}/{data.channels.length} mapped</span>
-            </div>
-            <div className="space-y-3">
-              {data.channels.map((c) => (
-                <div
-                  key={c.id}
-                  onClick={() => toggleMapped(c.id)}
-                  className={`flex items-center gap-4 p-4 rounded-xl cursor-pointer transition-colors ${c.mapped ? "bg-surface-container-low" : "hover:bg-surface-container-low"}`}
-                >
-                  <div className="w-12 h-12 rounded-full bg-primary/5 flex items-center justify-center text-primary shrink-0">
-                    <Icon name="podcasts" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-medium text-primary text-sm">{c.name}</p>
-                    <p className="text-xs text-on-surface-variant">{c.purpose}</p>
-                  </div>
-                  <span className="text-xs text-on-surface-variant font-medium">{c.audience}</span>
-                  <Icon name={c.mapped ? "check_circle" : "add_circle"} className={c.mapped ? "text-secondary" : "text-outline-variant"} filled={c.mapped} />
-                </div>
-              ))}
-            </div>
-          </div>
+        <section className={`${card} p-4`} aria-labelledby="sm-channels">
+          <h2 id="sm-channels" className="mb-3 text-[15px] font-bold text-ink">Channels</h2>
+          {channels.length === 0 ? (
+            <EmptyHint example="LinkedIn, to show how we solve real problems">Add the first place you'll post.</EmptyHint>
+          ) : (
+            <ul aria-label="Channels" className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {channels.map((c, i) => {
+                const n = i + 1;
+                return (
+                  <li key={i} className="flex flex-col gap-2 rounded-[12px] border border-line p-3">
+                    <div className="flex items-start gap-1">
+                      <LineField label={`Channel ${n}`} value={String(c?.name ?? "")} placeholder="Name the channel" onChange={(name) => setChannel(i, { name })} className="flex-1 font-semibold" />
+                      <RemoveButton label={`Remove channel ${n}`} onClick={() => removeChannel(i)} />
+                    </div>
+                    <div>
+                      <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Purpose</p>
+                      <LineField label={`Purpose, channel ${n}`} value={String(c?.purpose ?? "")} placeholder="Why you're there" onChange={(purpose) => setChannel(i, { purpose })} className="w-full" />
+                    </div>
+                    <div>
+                      <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Audience</p>
+                      <LineField label={`Audience, channel ${n}`} value={String(c?.audience ?? "")} placeholder="Who you'll reach" onChange={(audience) => setChannel(i, { audience })} className="w-full" />
+                    </div>
+                    <label className="flex items-center gap-2 py-1 text-sm text-ink-2">
+                      <input
+                        type="checkbox"
+                        aria-label={`Audience mapped, channel ${n}`}
+                        checked={Boolean(c?.mapped)}
+                        onChange={(e) => setChannel(i, { mapped: e.target.checked })}
+                        className="h-4 w-4 accent-[var(--color-accent)]"
+                      />
+                      Audience mapped
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <AddChannel onAdd={addChannel} />
+        </section>
 
-          <div className="lg:col-span-4 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="font-bold text-primary mb-6">Voice & Tone</h3>
-            <div className="flex items-center justify-between mb-2">
-              <label className="text-sm font-medium">Professional vs. Personal</label>
-              <span className="text-xs text-secondary font-bold">{data.voiceBalance}%</span>
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <section className={`${card} p-4`} aria-labelledby="sm-voice">
+            <h2 id="sm-voice" className="mb-3 text-[15px] font-bold text-ink">Voice</h2>
+            <ProgressField label="Voice, from polished to personal" value={data.voiceBalance} onChange={(voiceBalance) => set({ voiceBalance })} />
+            <div aria-hidden="true" className="mt-1 flex justify-between pr-12 text-xs text-ink-3">
+              <span>Polished</span>
+              <span>Personal</span>
             </div>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={data.voiceBalance}
-              onChange={(e) => updateData({ voiceBalance: Number(e.target.value) })}
-              className="w-full accent-secondary mb-6"
-            />
-            <div className="p-3 rounded-xl bg-surface-container-low border-l-4 border-secondary">
-              <p className="text-xs text-on-surface-variant italic">
-                {data.voiceBalance >= 60
-                  ? "Personal, story-driven tone — good for founder-led brands."
-                  : "Polished, professional tone — good for enterprise trust-building."}
-              </p>
-            </div>
-          </div>
-        </div>
+            <p className="mt-3 text-[13px] text-ink-2">
+              {num(data.voiceBalance) >= 60 ? "Personal, story-driven tone. Good for founder-led brands." : "Polished, professional tone. Good for building enterprise trust."}
+            </p>
+          </section>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="font-bold text-primary mb-6 flex items-center gap-2"><Icon name="dashboard_customize" className="text-secondary" /> Content Pillars</h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
-              {data.pillars.map((p) => (
-                <div key={p.id} className="group relative p-4 rounded-xl border border-outline-variant hover:border-secondary transition-all">
-                  <button onClick={() => removePillar(p.id)} className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error">
-                    <Icon name="close" className="text-[16px]" />
-                  </button>
-                  <h4 className="font-semibold text-primary mb-1 text-sm">{p.name}</h4>
-                  <p className="text-xs text-on-surface-variant">{p.description}</p>
-                </div>
-              ))}
-            </div>
-            <div className="flex gap-2 pt-4 border-t border-outline-variant/30">
-              <input value={draftPillar.name} onChange={(e) => setDraftPillar((v) => ({ ...v, name: e.target.value }))} placeholder="Pillar name" className="flex-1 text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <input value={draftPillar.description} onChange={(e) => setDraftPillar((v) => ({ ...v, description: e.target.value }))} placeholder="Description" className="flex-1 text-sm border border-outline-variant rounded-md px-2 py-1.5 outline-none focus:border-secondary" />
-              <button onClick={addPillar} className="px-3 bg-primary text-white rounded-md"><Icon name="add" className="text-[16px]" /></button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-5 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="font-bold text-primary mb-6 flex items-center gap-2"><Icon name="query_stats" className="text-secondary" /> Engagement Forecast</h3>
-            <div className="flex items-center gap-6 mb-6">
-              <div className="text-center flex-1">
-                <p className="text-[10px] font-bold text-on-surface-variant uppercase">Projected Reach</p>
-                <p className="text-xl font-bold text-primary">{(analysis.projectedReach / 1000).toFixed(1)}k</p>
-              </div>
-              <div className="text-center flex-1">
-                <p className="text-[10px] font-bold text-on-surface-variant uppercase">Avg. Engagement</p>
-                <p className="text-xl font-bold text-primary">{analysis.engagementRate}%</p>
-              </div>
-            </div>
-            <div className="space-y-5">
+          <section className={`${card} p-4`} aria-labelledby="sm-rhythm">
+            <h2 id="sm-rhythm" className="mb-3 text-[15px] font-bold text-ink">Rhythm</h2>
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <div className="flex justify-between mb-2 text-xs font-bold text-on-surface-variant">
-                  <span>POSTING FREQUENCY</span>
-                  <span className="text-primary">{data.postingFrequency}/day</span>
-                </div>
-                <input type="range" min={1} max={10} value={data.postingFrequency} onChange={(e) => updateData({ postingFrequency: Number(e.target.value) })} className="w-full accent-secondary" />
+                <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Posts a week</p>
+                <NumberField label="Posts a week" min="0" value={data.postingFrequency} onChange={(postingFrequency) => set({ postingFrequency })} />
               </div>
               <div>
-                <div className="flex justify-between mb-2 text-xs font-bold text-on-surface-variant">
-                  <span>VIDEO RATIO</span>
-                  <span className="text-primary">{data.videoRatio}%</span>
-                </div>
-                <input type="range" min={0} max={100} value={data.videoRatio} onChange={(e) => updateData({ videoRatio: Number(e.target.value) })} className="w-full accent-secondary" />
-              </div>
-              <div>
-                <div className="flex justify-between mb-2 text-xs font-bold text-on-surface-variant">
-                  <span>COMMUNITY REPLIES</span>
-                </div>
-                <div className="flex gap-2">
-                  {["low", "high"].map((v) => (
-                    <button
-                      key={v}
-                      onClick={() => updateData({ communityReplies: v })}
-                      className={`flex-1 py-2 text-xs font-bold border rounded ${data.communityReplies === v ? "bg-secondary text-white border-secondary" : "bg-white hover:border-secondary"}`}
-                    >
-                      {v === "low" ? "Low" : "High"}
-                    </button>
-                  ))}
-                </div>
+                <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Video share</p>
+                <NumberField label="Video share" suffix="%" min="0" max="100" value={data.videoRatio} onChange={(v) => set({ videoRatio: clamp(v, 0, 100) })} />
               </div>
             </div>
-            <div className="mt-6 pt-4 border-t border-outline-variant/30 text-xs text-on-surface-variant">
-              Readiness: <strong className="text-primary">{analysis.readiness}</strong>
+            <p className="mt-2 text-[13px] text-ink-2">
+              {a.postsPerMonth > 0 ? `About ${plural(a.postsPerMonth, "post")} a month, ${a.videosPerMonth} of them video.` : "Set how often you'll post to see the monthly plan."}
+            </p>
+            <div role="radiogroup" aria-label="Community replies" className="mt-4">
+              <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Community replies</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {REPLIES.map((r) => {
+                  const on = data.communityReplies === r.value;
+                  return (
+                    <label key={r.value} className={`flex cursor-pointer items-start gap-2 rounded-[10px] border px-3 py-2 text-sm ${on ? "border-accent bg-accent-tint" : "border-line-2"}`}>
+                      <input type="radio" name="sm-replies" aria-label={r.label} value={r.value} checked={on} onChange={() => set({ communityReplies: r.value })} className="mt-0.5 accent-[var(--color-accent)]" />
+                      <span>
+                        <span className="block font-semibold text-ink">{r.label}</span>
+                        <span className="block text-xs text-ink-2">{r.hint}</span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
             </div>
-          </div>
+          </section>
         </div>
+
+        <section className={`${card} p-4`} aria-labelledby="sm-pillars">
+          <h2 id="sm-pillars" className="text-[15px] font-bold text-ink">Content pillars</h2>
+          <p className="mb-3 text-[13px] text-ink-3">The few topics you'll keep coming back to.</p>
+          <ItemList
+            label="Content pillars"
+            itemLabel="pillar"
+            items={list(data.pillars)}
+            onChange={(pillars) => set({ pillars })}
+            fields={PILLAR_FIELDS}
+            idPrefix="p"
+            addLabel="Add pillar"
+            empty="No pillars yet."
+            emptyExample="Customer stories, how a real shop closes its month in an hour"
+          />
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }
