@@ -3,6 +3,7 @@ import Layout from "../Layout";
 import TopBar from "./TopBar";
 import StepsBar from "./StepsBar";
 import CoachPanel from "./CoachPanel";
+import FrameworkCredit from "./FrameworkCredit";
 import PresentMode from "./PresentMode";
 import { usePlan } from "../../hooks/usePlan";
 import { getFrameworkGuide } from "../../frameworkGuides";
@@ -96,6 +97,7 @@ export default function FrameworkFrame({
           <div data-work-area className="relative min-w-0">
             <PresentMode active={presenting} title={title} onExit={exitPresent}>
               {children}
+              <FrameworkCredit tool={tool} />
             </PresentMode>
           </div>
           {panelOpen && (

@@ -204,3 +204,22 @@ test("a suggestion that can't be applied stays and says so", async () => {
   expect(screen.getByText("Add seasonality")).toBeInTheDocument();
   expect(within(card).getByText(/couldn't be added automatically/i)).toBeInTheDocument();
 });
+
+test("a framework based on someone's work credits them under the work area", () => {
+  renderFrame({ tool: "lean_canvas" });
+  const credit = document.querySelector("[data-work-area] [data-credit]"); // in the work area, so it prints
+  expect(credit).toHaveTextContent("Lean Canvas by Ash Maurya, adapted from the Business Model Canvas by Strategyzer.com. Licensed under CC BY-SA 3.0.");
+  expect(within(credit).getByRole("link", { name: "Strategyzer.com" })).toHaveAttribute("href", "https://www.strategyzer.com");
+  expect(within(credit).getByRole("link", { name: "CC BY-SA 3.0" })).toHaveAttribute("href", "https://creativecommons.org/licenses/by-sa/3.0/");
+});
+
+test("the credit stays on screen when presenting", async () => {
+  renderFrame({ tool: "market_gap" });
+  await userEvent.click(screen.getByRole("button", { name: "Present" }));
+  expect(screen.getByRole("dialog")).toHaveTextContent("Inspired by W. Chan Kim and Renée Mauborgne's work on value curves. Principle Pitch isn't affiliated with or endorsed by them.");
+});
+
+test("other frameworks show no credit", () => {
+  renderFrame({ tool: "issue_tree" });
+  expect(document.querySelector("[data-credit]")).toBeNull();
+});
