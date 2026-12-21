@@ -45,7 +45,7 @@
 | No security headers | Medium | CSP, HSTS, nosniff, frame, referrer and permissions policies (`webHeaders.js`). Sign-in page loads with no CSP errors and the Google window opens | `web.test.js`, real browser |
 | Any website could call the API (`cors()` open) | Medium | Removed; the app and API share one address | `web.test.js` |
 | No request limits | Medium | Per account: 300 a minute, AI 20, billing 10 | `limits.test.js` |
-| AI provider errors were shown to users; AI inputs had no length limit | Medium | Plain message, details in the server log; caps on every field | `limits.test.js` |
+| AI provider errors were shown to users; AI inputs had no length limit | Medium | Plain message, details in the server log; caps on every field | Coach length cap only (`limits.test.js`); the rest by reading the code |
 | Unknown files and API paths answered with the app's page | Low | Real 404s | `web.test.js` |
 
 ## Open gaps
@@ -68,6 +68,6 @@
 | G2 | Loading showed a line of text | Grey shapes of the page, after 300 ms: `FramePlaceholder.jsx` |
 | G3 | No notice when the browser goes offline | `Notices.jsx`, `useOnline.js`; failed changes are sent again on return |
 | G4 | No Undo after removing a row | `lib/undo.js`, `Notices.jsx` |
-| G5 | `/robots.txt` returned the app's page, and signed-in pages had no `noindex` | Real `robots.txt` and `X-Robots-Tag`. `/llms.txt` is a 404 on purpose: the marketing site has one |
+| G5 | `/robots.txt` returned the app's page, and signed-in pages had no `noindex` | Real `robots.txt` and `X-Robots-Tag`. `/llms.txt` is a 404 on purpose: it belongs on the marketing site |
 | G8 | Numbers stored as text showed "NaN". First listed as seven pages; it was ten | `lib/num.js` in each; `textNumbers.test.jsx` checks every framework page |
 | L1 | The Lean Canvas credit named a licence we couldn't confirm | Credit now names both sources; reasons in `docs/compliance/ip-review.md` |
