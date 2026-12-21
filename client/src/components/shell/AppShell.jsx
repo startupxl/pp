@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Sidebar from "./Sidebar";
 import BottomBar from "./BottomBar";
+import Notices from "./Notices";
 import { LegalFooter } from "../LegalLinks";
 
 const KEY = "pp.sidebar";
@@ -47,6 +48,7 @@ export default function AppShell({ collapsed: initial = false, children }) {
           <LegalFooter />
         </div>
       </div>
+      <Notices />
       <BottomBar />
     </div>
   );

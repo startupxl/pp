@@ -65,6 +65,12 @@ body {
   font-family: var(--font-mono);
 }
 
+@keyframes skeleton-in {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

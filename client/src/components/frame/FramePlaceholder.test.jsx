@@ -43,3 +43,11 @@ test("when trying again fails too, focus is back on Try again", () => {
   rerender({ loading: false, error: offline, onRetry });
   expect(screen.getByRole("button", { name: "Try again" })).toHaveFocus();
 });
+
+test("while it loads, the page's shape shows after a moment and the words are for screen readers", () => {
+  show({ loading: true });
+  expect(screen.getByText(/^Opening your/)).toHaveClass("sr-only");
+  const shape = document.querySelector("[data-skeleton]");
+  expect(shape).toHaveAttribute("aria-hidden", "true");
+  expect(shape.className).toMatch(/300ms/);
+});

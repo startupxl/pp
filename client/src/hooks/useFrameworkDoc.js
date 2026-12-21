@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
+import { clearUndo, noteChange } from "../lib/undo";
 
 const SAVE_DELAY_MS = 500;
 // Session fields that aren't the user's working data (never sent back on save).
@@ -29,7 +30,8 @@ const SOURCES = {
  * - `update(next)` takes new data or `(prev) => next`; the save always sends the latest data.
  * - `rename(title)` saves at once. `retry()` resends whatever failed.
  * - `reload()` tries a failed load again (`error` says why it failed; `notFound` only for a 404).
- * - A save still waiting when the page closes is sent straight away.
+ * - A save still waiting when the page closes is sent straight away, and failed ones go out when the connection is back.
+ * - Removing a row offers Undo until the next edit (lib/undo.js).
  */
 export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
   const src = SOURCES[source];
@@ -105,7 +107,9 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
 
   const update = useCallback(
     (next) => {
-      const nextData = typeof next === "function" ? next(dataRef.current) : next;
+      const before = dataRef.current;
+      const nextData = typeof next === "function" ? next(before) : next;
+      noteChange(() => update(before));
       dataRef.current = nextData;
       setData(nextData);
       pendingRef.current = { ...(pendingRef.current || {}), ...src.dataPatch(nextData) };
@@ -134,10 +138,25 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
   // Send a waiting save when the page closes.
   useEffect(
     () => () => {
+      clearUndo();
       if (timerRef.current) flush();
     },
     [flush]
   );
+
+  useEffect(() => {
+    const onLeave = (e) => {
+      if (!pendingRef.current && !inFlightRef.current) return;
+      flush();
+      e.preventDefault(); // the browser asks before the change is lost
+    };
+    window.addEventListener("online", flush);
+    window.addEventListener("beforeunload", onLeave);
+    return () => {
+      window.removeEventListener("online", flush);
+      window.removeEventListener("beforeunload", onLeave);
+    };
+  }, [flush]);
 
   return {
     loading: state.loading,

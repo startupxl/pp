@@ -109,7 +109,7 @@ export function BoardItemDeleteButton({ onClick, className = "" }) {
         onClick();
       }}
       className={`absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border border-line-2 flex items-center justify-center text-ink-2 hover:text-flag shadow-sm ${className}`}
-      title="Remove"
+      aria-label="Remove item"
     >
       <Icon name="close" className="text-[12px]" />
     </button>
