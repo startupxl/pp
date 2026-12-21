@@ -108,7 +108,7 @@ export function BoardItemDeleteButton({ onClick, className = "" }) {
         e.stopPropagation();
         onClick();
       }}
-      className={`absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border border-outline-variant flex items-center justify-center text-on-surface-variant hover:text-error shadow-sm ${className}`}
+      className={`absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-white border border-line-2 flex items-center justify-center text-ink-2 hover:text-flag shadow-sm ${className}`}
       title="Remove"
     >
       <Icon name="close" className="text-[12px]" />

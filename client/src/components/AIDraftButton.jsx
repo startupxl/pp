@@ -35,13 +35,13 @@ export default function AIDraftButton({ toolKey, fieldLabel, context, onInsert, 
         type="button"
         onClick={handleClick}
         disabled={busy}
-        className="inline-flex items-center gap-1 text-xs font-semibold text-secondary hover:underline disabled:opacity-50"
+        className="inline-flex items-center gap-1 text-xs font-semibold text-accent hover:underline disabled:opacity-50"
       >
         <Icon name="auto_awesome" className="text-[14px]" />
         {busy ? "Drafting…" : `Draft ${fieldLabel ? `"${fieldLabel}"` : "this"} with AI`}
       </button>
-      <AIUpgradeNote kind={limitKind} className="text-[11px] text-error" />
-      {error && !limitKind && <span className="text-[11px] text-error">{error}</span>}
+      <AIUpgradeNote kind={limitKind} className="text-[11px] text-flag" />
+      {error && !limitKind && <span className="text-[11px] text-flag">{error}</span>}
     </span>
   );
 }

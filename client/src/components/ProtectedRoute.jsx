@@ -7,7 +7,7 @@ export default function ProtectedRoute({ children }) {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background text-on-surface-variant text-sm">
+      <div className="min-h-screen flex items-center justify-center bg-bg-soft text-ink-2 text-sm">
         Loading…
       </div>
     );
