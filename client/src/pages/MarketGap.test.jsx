@@ -1,4 +1,4 @@
-import { screen, fireEvent, act } from "@testing-library/react";
+import { screen, fireEvent, act, within } from "@testing-library/react";
 import { test, expect, vi } from "vitest";
 
 vi.mock("../api", async () => ({ api: (await import("../test/pageKit")).mockApi }));
@@ -38,6 +38,12 @@ test("leads with how many factors the plan stands apart on, against today", asyn
   expect(region("Doing more of")).toHaveTextContent("Arrives before a night shift, Easy to skip a week");
   expect(region("Doing less of")).toHaveTextContent("Choice of dishes, Gift-style packaging, Printed recipe cards");
   expect(document.querySelector("[data-credit]")).toHaveTextContent("Mauborgne");
+});
+
+test("the factors counted as standing apart say so", async () => {
+  await open(full);
+  const rows = within(screen.getByRole("list", { name: "Factors" })).getAllByRole("listitem");
+  expect(rows.map((r) => /Stands apart/.test(r.textContent))).toEqual([false, true, false, true, true, true, false, false]);
 });
 
 test("picking a move fills in a planned score", async () => {

@@ -192,6 +192,11 @@ export default function MarketGap() {
                           <Labelled label="Planned score">
                             <NumberField label={`Planned score, factor ${i + 1}`} min="0" max="10" allowBlank value={f.plan} placeholder={String(a.factors[i].you)} onChange={(v) => setAt(i, { plan: inRange(v) })} />
                           </Labelled>
+                          {a.factors[i].apartPlan && (
+                            <p className="col-span-2 self-end sm:pb-1.5">
+                              <span className="rounded-full bg-success-tint px-2.5 py-1 text-xs font-semibold text-success-ink">Stands apart</span>
+                            </p>
+                          )}
                         </div>
                       )}
                     </div>
