@@ -118,3 +118,8 @@ test("doesn't call a need the biggest until it's rated", async () => {
   fireEvent.change(screen.getByLabelText("What your offer does about it, need 2"), { target: { value: "yes" } });
   expect(region("Biggest need you don't answer")).toHaveTextContent("None. You answer them all.");
 });
+
+test("a rating it can't read shows as stored", async () => {
+  await open({ needs: [{ need: "A", matters: "high" }] });
+  expect(screen.getByText("Saved as: high")).toBeInTheDocument();
+});

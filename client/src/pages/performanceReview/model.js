@@ -1,3 +1,5 @@
+import { num, numOrNull } from "../../lib/num";
+
 // Performance review rules, unchanged from the original page (tiers in sentence case).
 export function defaultData() {
   return {
@@ -29,14 +31,14 @@ export function analyzeReview(data) {
     return { hasContent: false, summary: "Rate competencies and add OKRs to generate a review synthesis." };
   }
 
-  const avgRating = competencies.reduce((s, c) => s + Number(c.rating || 0), 0) / competencies.length;
-  const weakest = [...competencies].sort((a, b) => a.rating - b.rating)[0];
-  const strongest = [...competencies].sort((a, b) => b.rating - a.rating)[0];
-  const okrAvg = okrs.length ? okrs.reduce((s, o) => s + Number(o.progress || 0), 0) / okrs.length : null;
+  const avgRating = competencies.reduce((s, c) => s + num(c.rating), 0) / competencies.length;
+  const weakest = [...competencies].sort((a, b) => num(a.rating) - num(b.rating))[0];
+  const strongest = [...competencies].sort((a, b) => num(b.rating) - num(a.rating))[0];
+  const okrAvg = okrs.length ? okrs.reduce((s, o) => s + num(o.progress), 0) / okrs.length : null;
   const goalsDone = goals.filter((g) => g.done).length;
 
   let summary = `Overall rating averages ${avgRating.toFixed(1)}/5, led by "${strongest.name}".`;
-  if (weakest.rating <= 3) {
+  if (numOrNull(weakest.rating) !== null && num(weakest.rating) <= 3) {
     summary += ` "${weakest.name}" is the lowest scoring area (${weakest.rating}/5). Make this the focus of the next development cycle.`;
   }
   if (okrAvg !== null) {

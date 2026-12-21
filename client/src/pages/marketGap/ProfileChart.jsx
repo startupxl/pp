@@ -28,6 +28,7 @@ function Mark({ shape, x, y, color, ...rest }) {
   if (shape === "triangle") return <path d={`M${x} ${y - 6}L${x + 5.5} ${y + 4.5}H${x - 5.5}Z`} {...props} />;
   if (shape === "diamond") return <path d={`M${x} ${y - 6}L${x + 6} ${y}L${x} ${y + 6}L${x - 6} ${y}Z`} {...props} />;
   if (shape === "ring") return <circle cx={x} cy={y} r="4" {...props} fill="var(--color-bg)" stroke={color} strokeWidth="2" />;
+  if (shape === "halo") return <circle cx={x} cy={y} r="9" {...props} fill="none" stroke={color} strokeWidth="2" />;
   return <circle cx={x} cy={y} r="5.5" {...props} />;
 }
 
@@ -62,7 +63,9 @@ export default function ProfileChart({ factors, rivals }) {
   // A missing score breaks the line instead of dropping it to 0.
   const path = (values) =>
     values.map((v, i) => (v === null ? "" : `${i && values[i - 1] !== null ? "L" : "M"}${x(i).toFixed(1)} ${y(v).toFixed(1)}`)).join(" ").trim();
-  const drawn = [...series.slice(2), series[1], series[0]]; // the plan goes on top
+  const drawn = [...series.slice(2), series[1], series[0]]; // the plan's line goes on top
+  const marks = [...series.slice(2), series[0], series[1]]; // where today equals the plan, today's ring goes around the plan's dot
+  const around = (key, i) => key === "today" && factors[i].you === factors[i].plan;
   const active = picked === null ? null : factors[picked];
   const today = factors.filter((f) => f.apartToday).length;
   const plan = factors.filter((f) => f.apartPlan).length;
@@ -101,7 +104,7 @@ export default function ProfileChart({ factors, rivals }) {
           {drawn.map((s) => (
             <path key={s.key} data-line={s.key} d={path(s.values)} stroke={s.color} strokeWidth={s.width} strokeDasharray={s.dash} strokeLinejoin="round" />
           ))}
-          {drawn.map((s) => s.values.map((v, i) => v !== null && <Mark key={`${s.key}-${i}`} data-mark={s.key} shape={s.shape} x={x(i)} y={y(v)} color={s.color} />))}
+          {marks.map((s) => s.values.map((v, i) => v !== null && <Mark key={`${s.key}-${i}`} data-mark={s.key} shape={around(s.key, i) ? "halo" : s.shape} x={x(i)} y={y(v)} color={s.color} />))}
           {factors.map((f, i) => (
             <g key={i}>
               <text data-tick x={x(i)} y={H - 12} textAnchor="middle" fontSize="12" fontWeight={picked === i ? 700 : 400} fill="var(--color-ink-2)" fontFamily="IBM Plex Mono, monospace">{i + 1}</text>
@@ -117,7 +120,9 @@ export default function ProfileChart({ factors, rivals }) {
             {`: ${series.map((s) => `${s.key === "plan" ? "your plan" : s.key === "today" ? "you today" : s.name} ${s.values[picked] ?? "not scored"}`).join(", ")}.`}
           </>
         ) : (
-          "The numbers match the list below. Point at one, or tap it, to read its scores."
+          <>
+            The numbers match the list below. <span className="in-[[inert]]:hidden print:hidden">Point at one, or tap it, to read its scores.</span>
+          </>
         )}
       </p>
     </div>

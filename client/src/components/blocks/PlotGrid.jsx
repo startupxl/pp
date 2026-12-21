@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { num } from "../../lib/num";
 
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
 
@@ -21,7 +22,7 @@ export default function PlotGrid({ label, items, itemLabel, onMove, xLabel, yLab
     const d = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowUp: [0, step], ArrowDown: [0, -step] }[e.key];
     if (!d) return;
     e.preventDefault();
-    onMove(index, { x: clamp(Number(item.x || 0) + d[0]), y: clamp(Number(item.y || 0) + d[1]) });
+    onMove(index, { x: clamp(num(item.x) + d[0]), y: clamp(num(item.y) + d[1]) });
   }
 
   return (

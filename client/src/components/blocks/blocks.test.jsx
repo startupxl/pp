@@ -1,6 +1,6 @@
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { test, expect, vi } from "vitest";
-import { AnswerCard, ItemList, PlotGrid, NumberField, EmptyHint } from "./index";
+import { AnswerCard, ItemList, PlotGrid, NumberField, EmptyHint, Stat } from "./index";
 
 const fields = [{ key: "text", label: "Point", type: "text" }];
 
@@ -370,4 +370,9 @@ test("NumberField shows stored text it can't put in the box, until the person ty
 test("NumberField adds no note for numbers, number text, or nothing", () => {
   render([5, "5", "4.5", "", null, undefined].map((v, i) => <NumberField key={i} label={`N${i}`} value={v} onChange={() => {}} />));
   expect(screen.queryByText(/Saved as/)).toBeNull();
+});
+
+test("a Stat's figure uses the figure style unless told otherwise", () => {
+  render(<Stat label="A" value="5" />);
+  expect(screen.getByText("5")).toHaveClass("mono", "text-[24px]");
 });

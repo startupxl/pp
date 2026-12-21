@@ -49,3 +49,20 @@ test("pointing at a factor reads out its scores", () => {
     "4. Arrives before a night shift: your plan 9, you today 0, Supermarket ready meals 5, Big meal-kit brand 0, Delivery apps 2."
   );
 });
+
+test("tapping a factor reads it out, and a missing score is said, not shown as 0", () => {
+  const c = draw({ rivals: ["A", "B"], factors: [{ name: "X", you: 5, rivals: [4, ""] }, { name: "Y", you: 6, rivals: [2, 3] }] });
+  fireEvent.click(c.querySelector('[data-hit="0"]'));
+  expect(screen.getByText(/1\. X/).parentElement).toHaveTextContent("1. X: your plan 5, you today 5, A 4, B not scored.");
+});
+
+test("where today and the plan are equal, today's ring goes around the plan's dot so both can be seen", () => {
+  const c = draw({ rivals: ["A"], factors: [{ name: "X", you: 5, rivals: [4] }, { name: "Y", you: 6, rivals: [2] }] });
+  expect([...c.querySelectorAll('[data-mark="today"]')].map((m) => m.dataset.shape)).toEqual(["halo", "halo"]);
+  expect([...c.querySelectorAll("[data-mark]")].at(-1).dataset.mark).toBe("today");
+});
+
+test("the hint about pointing is left out where pointing does nothing", () => {
+  draw(full);
+  expect(screen.getByText(/Point at one/)).toHaveClass("print:hidden", "in-[[inert]]:hidden");
+});

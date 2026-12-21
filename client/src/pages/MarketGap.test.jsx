@@ -179,3 +179,8 @@ test("a coach move that's already chosen leaves your planned score alone", async
   expect(screen.getByLabelText("Planned score, factor 1")).toHaveValue(9);
   expectNoSaveOnOpen();
 });
+
+test("says how many factors aren't scored yet", async () => {
+  await open({ rivals: ["A"], factors: [{ name: "X", you: 8, rivals: [2] }, { name: "Y", you: "", rivals: [3] }] });
+  expect(region("Factors where your plan stands apart")).toHaveTextContent("1 not scored yet.");
+});

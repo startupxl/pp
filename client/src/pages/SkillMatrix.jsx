@@ -7,6 +7,7 @@ import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
 import { AnswerCard, ChoiceCell, EmptyHint, Stat } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { DEFAULT_SKILLS, LEVELS, analyzeSkills, removeSkill } from "./skillMatrix/model";
+import { num } from "../lib/num";
 
 const COACH_ACTIONS = [{ type: "add_skill", label: "Add this skill", payload: '{"name": "the skill"}' }];
 const OPTIONS = LEVELS.map((label, i) => ({ value: String(i), short: i === 0 ? "—" : String(i), long: `${i}: ${label}` }));
@@ -102,7 +103,7 @@ export default function SkillMatrix() {
                       </th>
                       {skills.map((name, si) => (
                         <td key={`${name}-${si}`} className="px-1 py-2 text-center">
-                          <ChoiceCell label={`${m.name}'s ${name} level`} value={String(Number(m.levels?.[name] || 0))} options={OPTIONS} onChange={(v) => setLevel(mi, name, Number(v))} />
+                          <ChoiceCell label={`${m.name}'s ${name} level`} value={String(num(m.levels?.[name]))} options={OPTIONS} onChange={(v) => setLevel(mi, name, Number(v))} />
                         </td>
                       ))}
                       <td className="py-2 pl-1">

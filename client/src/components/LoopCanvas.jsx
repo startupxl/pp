@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Icon from "./Icon";
+import { num } from "../lib/num";
 
 const WORLD_WIDTH = 2400;
 const WORLD_HEIGHT = 1600;
@@ -17,7 +18,8 @@ const NODE_H = 84;
  *  - nodes, onNodesChange(nodes)
  *  - edges, onEdgesChange(edges)
  */
-export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange }) {
+export default function LoopCanvas({ nodes: stored, onNodesChange, edges, onEdgesChange }) {
+  const nodes = useMemo(() => stored.map((n) => ({ ...n, x: num(n.x), y: num(n.y) })), [stored]); // old positions can be text
   const [pan, setPan] = useState({ x: 40, y: 40 });
   const [scale, setScale] = useState(1);
   const [mode, setMode] = useState("select"); // "select" | "connect"
@@ -99,7 +101,7 @@ export default function LoopCanvas({ nodes, onNodesChange, edges, onEdgesChange 
     const d = { ArrowRight: [step, 0], ArrowLeft: [-step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (d) {
       e.preventDefault();
-      updateNode(node.id, { x: Math.max(0, (Number(node.x) || 0) + d[0]), y: Math.max(0, (Number(node.y) || 0) + d[1]) });
+      updateNode(node.id, { x: Math.max(0, node.x + d[0]), y: Math.max(0, node.y + d[1]) });
     } else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
       if (mode === "connect") onNodeClick(node);

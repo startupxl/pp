@@ -1,3 +1,5 @@
+import { num } from "../../lib/num";
+
 // Innovation sandbox: the page's existing samples, scoring read and board moves.
 export function sampleSandbox() {
   return {
@@ -24,7 +26,7 @@ export function sampleSandbox() {
 // Deterministic heuristic — no external LLM call.
 export function analyzeSandbox(data = {}) {
   const hyps = Array.isArray(data.hypotheses) ? data.hypotheses : [];
-  const avgScore = hyps.length ? hyps.reduce((s, h) => s + Number(h.score || 0), 0) / hyps.length : 0;
+  const avgScore = hyps.length ? hyps.reduce((s, h) => s + num(h.score), 0) / hyps.length : 0;
   const readyToPromote = hyps.filter((h) => Number(h.score) >= 8);
   const needsAttention = hyps.filter((h) => Number(h.score) < 5);
   const categoryCount = {};

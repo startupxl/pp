@@ -70,7 +70,7 @@ export default function LeadManagement() {
             items={list(data.leads)}
             onChange={(leads) => update((d) => ({ ...d, leads }))}
             fields={FIELDS}
-            blank={{ status: "Warm" }}
+            blank={{ status: "Warm", source: "" }}
             idPrefix="l"
             addLabel="Add lead"
             empty="No leads yet."

@@ -4,12 +4,12 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
-import { useKeepFocus } from "../hooks/useKeepFocus";
+import { useFocusLater } from "../hooks/useFocusLater";
 import { card, btn, btnSm, field } from "../components/ui";
 import { AnswerCard, LineField, NumberField, RemoveButton, SelectField } from "../components/blocks";
 import { coachNumber, coachText } from "../lib/coach";
 import { money } from "../lib/format";
-import { clamp, num } from "../lib/num";
+import { clampPct, num } from "../lib/num";
 import { STAGES, analyzePipeline, isStage, withDefaults } from "./salesPipeline/model";
 
 const COACH_ACTIONS = [
@@ -34,10 +34,10 @@ function Deal({ deal, onChange, onMove, onRemove }) {
         </div>
         <div>
           <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Chance to close</p>
-          <NumberField label={`Chance to close, deal ${n}`} suffix="%" min="0" max="100" value={deal.winProb} onChange={(v) => onChange({ winProb: clamp(v, 0, 100) })} />
+          <NumberField label={`Chance to close, deal ${n}`} suffix="%" min="0" max="100" value={deal.winProb} onChange={(v) => onChange({ winProb: clampPct(v) })} />
         </div>
       </div>
-      <SelectField id={`deal-stage-${deal.index}`} label={`Stage, deal ${n}`} value={deal.stage} options={OPTIONS} onChange={onMove} />
+      <SelectField label={`Stage, deal ${n}`} value={deal.stage} options={OPTIONS} onChange={onMove} />
     </li>
   );
 }
@@ -67,7 +67,7 @@ function AddDeal({ onAdd }) {
 export default function SalesPipeline() {
   const { id } = useParams();
   const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
-  const keepFocus = useKeepFocus();
+  const focusLater = useFocusLater();
 
   if (loading || notFound || !data) return <FramePlaceholder tool="sales_pipeline" loading={loading} error={error} onRetry={reload} />;
 
@@ -84,7 +84,7 @@ export default function SalesPipeline() {
     const value = coachNumber(p.value, 0);
     const winProb = coachNumber(p.winProb, 20);
     if (value === null || winProb === null) return false;
-    add({ name, stage: p.stage, value, winProb: clamp(winProb, 0, 100) });
+    add({ name, stage: p.stage, value, winProb: clampPct(winProb) });
     return true;
   }
 
@@ -94,7 +94,7 @@ export default function SalesPipeline() {
       deal={deal}
       onChange={(patch) => setAt(deal.index, patch)}
       onMove={(stage) => {
-        keepFocus(`deal-stage-${deal.index}`);
+        focusLater(`Stage, deal ${deal.index + 1}`);
         setAt(deal.index, { stage });
       }}
       onRemove={() => removeAt(deal.index)}

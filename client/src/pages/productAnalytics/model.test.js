@@ -16,7 +16,7 @@ test("odd values: no target, text numbers, missing lists", () => {
   expect(analyzeAnalytics({ northStar: { current: "2000", target: "4000" } }).northStarPct).toBe(50);
   expect(analyzeAnalytics({ northStar: { current: 9, target: 3 } }).northStarPct).toBe(100);
   const a = analyzeAnalytics({ cohorts: [{ label: "A" }, null, { retention: [100, "", 30] }] });
-  expect([a.northStarPct, a.avgDau, a.avgWk1Retention, a.weekCount]).toEqual([0, 0, 0, 3]);
+  expect([a.northStarPct, a.avgDau, a.avgWk1Retention, a.weekCount]).toEqual([0, null, null, 3]);
   expect(a.topFeature).toBeNull();
 });
 
@@ -24,6 +24,12 @@ test("blank week 1 cells are skipped by the average, a real 0 counts", () => {
   const avg = (...week1) => analyzeAnalytics({ cohorts: week1.map((v) => ({ retention: [100, v] })) }).avgWk1Retention;
   expect(avg(40, "")).toBe(40);
   expect(avg(40, 0)).toBe(20);
+  expect(avg("", "")).toBeNull();
+});
+
+test("a day with nothing entered is skipped by the average, a real 0 counts", () => {
+  const avg = (...pcts) => analyzeAnalytics({ dailyActive: pcts.map((pct) => ({ pct })) }).avgDau;
+  expect([avg(40, ""), avg(40, 0), avg("", "")]).toEqual([40, 20, null]);
 });
 
 test("setRetention pads with blanks, and drops blanks left at the end", () => {

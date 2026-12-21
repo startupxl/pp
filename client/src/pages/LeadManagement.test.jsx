@@ -45,13 +45,13 @@ test("a status and source outside the lists show as stored, and opening doesn't 
   expectNoSaveOnOpen();
 });
 
-test("adding a lead starts it Warm from LinkedIn and keeps the rest", async () => {
+test("adding a lead starts it Warm with no source chosen, and keeps the rest", async () => {
   open(full);
   await frameReady();
   fireEvent.click(screen.getByRole("button", { name: "Add lead" }));
   await wait();
   const saved = lastSavedData();
-  expect(saved.leads.at(-1)).toMatchObject({ name: "", company: "", status: "Warm", source: "LinkedIn", nextAction: "" });
+  expect(saved.leads.at(-1)).toMatchObject({ name: "", company: "", status: "Warm", source: "", nextAction: "" });
   expect(saved.leads.slice(0, 4)).toEqual(full.leads);
 });
 

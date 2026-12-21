@@ -137,7 +137,7 @@ export default function OfferFit() {
                     </div>
                     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
                       <span aria-hidden="true" className="text-xs text-ink-3">Matters</span>
-                      <RatingField label={`Matters, need ${i + 1}`} value={rating(n?.matters) ?? 0} onChange={(matters) => setAt(i, { matters })} />
+                      <RatingField label={`Matters, need ${i + 1}`} value={rating(n?.matters) ?? n?.matters} onChange={(matters) => setAt(i, { matters })} />
                       <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${answered ? "bg-success-tint text-success-ink" : "bg-warn-tint text-warn"}`}>
                         {answered ? "Answered" : "Not answered"}
                       </span>

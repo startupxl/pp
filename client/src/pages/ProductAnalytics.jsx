@@ -8,9 +8,9 @@ import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, Bar, EmptyHint, ItemList, LineField, NumberField, RemoveButton, Stat } from "../components/blocks";
 import { coachNumber, coachText } from "../lib/coach";
 import { pct } from "../lib/format";
-import { num } from "../lib/num";
+import { clampPct, num } from "../lib/num";
 import { has } from "../lib/text";
-import { analyzeAnalytics, cellShade, clampPct, setRetention, withDefaults } from "./productAnalytics/model";
+import { analyzeAnalytics, cellShade, emptyWeek, setRetention, withDefaults } from "./productAnalytics/model";
 
 const COACH_ACTIONS = [
   { type: "add_feature", label: "Track this feature", payload: '{"name": "the feature", "adoption": 0-100}' },
@@ -99,7 +99,12 @@ export default function ProductAnalytics() {
             <h2 id="pa-days" className="text-[15px] font-bold text-ink">Daily active</h2>
             <p className="mb-3 text-[13px] text-ink-3">Share of your users who were active each day.</p>
             {days.length === 0 ? (
-              <EmptyHint>No days recorded.</EmptyHint>
+              <>
+                <EmptyHint>No days recorded.</EmptyHint>
+                <button type="button" onClick={() => update((d) => ({ ...d, dailyActive: emptyWeek() }))} className={`${btn} ${btnSm} mt-3`}>
+                  <Icon name="add" className="text-[16px]" /> Add a week
+                </button>
+              </>
             ) : (
               <ul aria-label="Daily active by day" className="flex flex-col gap-1.5">
                 {days.map((d, i) => {
@@ -108,7 +113,7 @@ export default function ProductAnalytics() {
                     <li key={i} className="grid grid-cols-[40px_minmax(0,1fr)_88px] items-center gap-3 text-[13px]">
                       <span className="text-ink-2">{day}</span>
                       <Bar value={num(d?.pct)} />
-                      <NumberField label={`Daily active, ${day}`} suffix="%" min="0" max="100" value={d?.pct} onChange={(v) => setDay(i, clampPct(v))} />
+                      <NumberField label={`Daily active, ${day}`} suffix="%" min="0" max="100" allowBlank value={d?.pct} onChange={(v) => setDay(i, v === "" ? "" : clampPct(v))} />
                     </li>
                   );
                 })}

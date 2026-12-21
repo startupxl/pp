@@ -103,3 +103,11 @@ test("a coach suggestion with numbers it can't read isn't added", async () => {
   expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
   expectNoSaveOnOpen();
 });
+
+test("a chance to close keeps its decimals", async () => {
+  renderFrameworkPage(SalesPipeline, { route: "sales-pipeline", type: "sales_pipeline", fixture: { deals: [{ name: "A", stage: "proposal", value: 1000, winProb: 10 }] } });
+  await frameReady();
+  fireEvent.change(screen.getByLabelText("Chance to close, deal 1"), { target: { value: "12.5" } });
+  await act(() => new Promise((r) => setTimeout(r, 650)));
+  expect(lastSavedData().deals[0].winProb).toBe(12.5);
+});

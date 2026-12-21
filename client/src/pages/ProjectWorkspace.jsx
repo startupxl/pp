@@ -9,6 +9,7 @@ import { isDate } from "../lib/date";
 import { AnswerCard, EmptyHint, NumberField, ProgressField } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { PX_PER_DAY, averageProgress, computeTimeline, diffDays, finishDate, formatDate } from "./projectWorkspace/model";
+import { num } from "../lib/num";
 
 const COACH_ACTIONS = [{ type: "add_task", label: "Add to the plan", payload: '{"name": "the task", "start": "YYYY-MM-DD", "duration": days as a number}' }];
 const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";
@@ -64,7 +65,7 @@ function Gantt({ timeline, today }) {
                 </span>
               ) : (
                 <span className="absolute top-1.5 flex h-7 items-center overflow-hidden rounded-[8px] bg-accent" style={{ left: t.left, width: t.width }}>
-                  <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-white/25" style={{ width: `${Math.min(100, Number(t.progress || 0))}%` }} />
+                  <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-white/25" style={{ width: `${Math.min(100, num(t.progress))}%` }} />
                   <span className="relative truncate px-2 text-xs font-semibold text-white">{t.name}</span>
                 </span>
               )}

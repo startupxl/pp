@@ -1,3 +1,5 @@
+import { num } from "../../lib/num";
+
 // Sprint planning's rules, unchanged from the original page (labels in sentence case).
 export function healthFor(committed, capacity) {
   if (capacity <= 0) return { label: "No capacity set", tone: "bg-bg-soft text-ink-3" };
@@ -11,8 +13,8 @@ export function healthFor(committed, capacity) {
 
 export function sprintStats(data) {
   const sprint = Array.isArray(data?.sprint) ? data.sprint : [];
-  const capacity = Number(data?.capacity ?? 60) || 0;
-  const committed = sprint.reduce((s, t) => s + Number(t.points || 0), 0);
+  const capacity = num(data?.capacity ?? 60);
+  const committed = sprint.reduce((s, t) => s + num(t.points), 0);
   const utilizationPct = capacity > 0 ? Math.min(100, Math.round((committed / capacity) * 100)) : 0;
   return { capacity, committed, utilizationPct, health: healthFor(committed, capacity) };
 }

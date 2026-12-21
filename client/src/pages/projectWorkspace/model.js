@@ -1,3 +1,5 @@
+import { num } from "../../lib/num";
+
 // The Gantt's rules, unchanged from the original page. `today` is passed in so
 // nothing here reads the clock.
 export const PX_PER_DAY = 24;
@@ -15,7 +17,7 @@ export function diffDays(a, b) {
 
 const endOf = (t, today) => {
   const e = toDate(t.start, today);
-  e.setDate(e.getDate() + (Number(t.duration) || 0));
+  e.setDate(e.getDate() + num(t.duration));
   return e;
 };
 
@@ -31,7 +33,7 @@ export function computeTimeline(input, today = new Date()) {
     ...t,
     index,
     left: diffDays(rangeStart, toDate(t.start, today)) * PX_PER_DAY,
-    width: Math.max(t.milestone ? 0 : 8, (Number(t.duration) || 0) * PX_PER_DAY),
+    width: Math.max(t.milestone ? 0 : 8, num(t.duration) * PX_PER_DAY),
   }));
   return { tasks: positioned, rangeStart, totalDays };
 }
@@ -45,7 +47,7 @@ export function finishDate(input, today = new Date()) {
 
 export function averageProgress(input) {
   const tasks = Array.isArray(input) ? input : [];
-  return tasks.length ? Math.round(tasks.reduce((s, t) => s + Number(t.progress || 0), 0) / tasks.length) : 0;
+  return tasks.length ? Math.round(tasks.reduce((s, t) => s + num(t.progress), 0) / tasks.length) : 0;
 }
 
 export const formatDate = (d, opts = { day: "numeric", month: "short", year: "numeric" }) => d.toLocaleDateString(undefined, opts);

@@ -208,7 +208,8 @@ test("a suggestion that can't be applied stays and says so", async () => {
 test("a framework based on someone's work credits them under the work area", () => {
   renderFrame({ tool: "lean_canvas" });
   const credit = document.querySelector("[data-work-area] [data-credit]"); // in the work area, so it prints
-  expect(credit).toHaveTextContent("Lean Canvas by Ash Maurya, adapted from the Business Model Canvas by Strategyzer.com. Licensed under CC BY-SA 3.0.");
+  expect(credit).toHaveTextContent("Lean Canvas by Ash Maurya, adapted from the Business Model Canvas by Strategyzer.com. This is our own version of it, shared under the same licence, CC BY-SA 3.0. What you write in it is yours.");
+  expect(within(credit).getByRole("link", { name: "Ash Maurya" })).toHaveAttribute("href", "https://leanspark.ai/leancanvas");
   expect(within(credit).getByRole("link", { name: "Strategyzer.com" })).toHaveAttribute("href", "https://www.strategyzer.com");
   expect(within(credit).getByRole("link", { name: "CC BY-SA 3.0" })).toHaveAttribute("href", "https://creativecommons.org/licenses/by-sa/3.0/");
 });

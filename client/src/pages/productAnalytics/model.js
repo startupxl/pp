@@ -26,23 +26,23 @@ export function defaultData() {
   };
 }
 
+export const emptyWeek = () => ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => ({ day, pct: "" }));
+
 export const withDefaults = (stored) => ({ ...defaultData(), ...(stored || {}) });
 
 const list = (v) => (Array.isArray(v) ? v : []);
-const average = (values) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : 0);
+const entered = (values) => values.map(numOrNull).filter((v) => v !== null);
+const average = (values) => (values.length ? values.reduce((s, v) => s + v, 0) / values.length : null);
 
-/** A percentage kept between 0 and 100, decimals and all. */
-export const clampPct = (v) => Math.min(100, Math.max(0, num(v)));
-
-/** Same formulas as before. Week 1 retention skips cohorts with nothing entered yet; a real 0 counts. */
+/** Averages skip what isn't entered (a real 0 counts), and are null when nothing is. */
 export function analyzeAnalytics(data) {
   const { current, target } = data?.northStar || {};
   const cohorts = list(data?.cohorts);
   const features = list(data?.features).filter(Boolean);
   return {
     northStarPct: num(target) > 0 ? Math.min(100, (num(current) / num(target)) * 100) : 0,
-    avgDau: average(list(data?.dailyActive).map((d) => num(d?.pct))),
-    avgWk1Retention: average(cohorts.map((c) => numOrNull(list(c?.retention)[1])).filter((v) => v !== null)),
+    avgDau: average(entered(list(data?.dailyActive).map((d) => d?.pct))),
+    avgWk1Retention: average(entered(cohorts.map((c) => list(c?.retention)[1]))),
     topFeature: features.reduce((max, f) => (max === null || num(f.adoption) > num(max.adoption) ? f : max), null),
     laggingFeature: features.reduce((min, f) => (min === null || num(f.adoption) < num(min.adoption) ? f : min), null),
     weekCount: Math.max(0, ...cohorts.map((c) => list(c?.retention).length)),

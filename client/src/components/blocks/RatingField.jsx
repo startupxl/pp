@@ -1,10 +1,15 @@
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import Icon from "../Icon";
 
-/** A 1–5 rating as a radio group: click a star, or use the arrow keys. */
+/**
+ * A 1–5 rating as a radio group: click a star, or use the arrow keys.
+ * Stored text that isn't a number ("high") can't show as stars, so it's written beside them.
+ */
 export default function RatingField({ label, value, onChange, max = 5, className = "" }) {
   const current = Math.round(Number(value) || 0);
   const refs = useRef([]);
+  const noteId = useId();
+  const unreadable = typeof value === "string" && value.trim() !== "" && !Number.isFinite(Number(value));
   const go = (n) => {
     onChange(n);
     refs.current[n - 1]?.focus();
@@ -19,7 +24,7 @@ export default function RatingField({ label, value, onChange, max = 5, className
     }
   };
   return (
-    <span role="radiogroup" aria-label={label} className={`inline-flex items-center gap-0.5 ${className}`}>
+    <span role="radiogroup" aria-label={label} aria-describedby={unreadable ? noteId : undefined} className={`inline-flex items-center gap-0.5 ${unreadable ? "flex-wrap" : ""} ${className}`}>
       {Array.from({ length: max }, (_, i) => i + 1).map((n) => {
         const on = n <= current;
         const checked = n === current;
@@ -40,6 +45,7 @@ export default function RatingField({ label, value, onChange, max = 5, className
           </button>
         );
       })}
+      {unreadable && <span id={noteId} className="ml-1 break-words text-xs text-ink-2">{`Saved as: ${value.trim()}`}</span>}
     </span>
   );
 }

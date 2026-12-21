@@ -134,3 +134,24 @@ test("a coach suggestion with numbers it can't read isn't added", async () => {
   expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
   expectNoSaveOnOpen();
 });
+
+test("with nothing entered it shows a dash, not 0%", async () => {
+  renderFrameworkPage(ProductAnalytics, { route: "product-analytics", type: "product_analytics", fixture: { dailyActive: [], cohorts: [], features: [] } });
+  await frameReady();
+  expect(screen.getByRole("region", { name: "Average daily active" })).toHaveTextContent("—");
+  expect(screen.getByRole("region", { name: "Week 1 retention" })).toHaveTextContent("—");
+});
+
+test("an empty week can be added, and a cleared day goes back to not entered", async () => {
+  renderFrameworkPage(ProductAnalytics, { route: "product-analytics", type: "product_analytics", fixture: { dailyActive: [], cohorts: [], features: [] } });
+  await frameReady();
+  fireEvent.click(screen.getByRole("button", { name: "Add a week" }));
+  fireEvent.change(screen.getByLabelText("Daily active, Mon"), { target: { value: "30" } });
+  fireEvent.change(screen.getByLabelText("Daily active, Tue"), { target: { value: "50" } });
+  expect(screen.getByRole("region", { name: "Average daily active" })).toHaveTextContent("40%");
+  fireEvent.change(screen.getByLabelText("Daily active, Tue"), { target: { value: "" } });
+  expect(screen.getByRole("region", { name: "Average daily active" })).toHaveTextContent("30%");
+  await act(() => new Promise((r) => setTimeout(r, 650)));
+  expect(lastSavedData().dailyActive.map((d) => d.day)).toEqual(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+  expect(lastSavedData().dailyActive.map((d) => d.pct)).toEqual([30, "", "", "", "", "", ""]);
+});

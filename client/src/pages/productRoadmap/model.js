@@ -1,3 +1,5 @@
+import { num } from "../../lib/num";
+
 // The roadmap's rules, unchanged from the original page.
 export const DEFAULT_QUARTERS = () => [
   { id: "q1", label: "Q1: Foundation", milestones: [] },
@@ -13,11 +15,11 @@ export function analyzeRoadmap(quarters) {
   if (all.length === 0) {
     return { total: 0, avgProgress: 0, insight: "Add milestones to each quarter to see roadmap health." };
   }
-  const avgProgress = Math.round(all.reduce((s, m) => s + Number(m.progress || 0), 0) / all.length);
+  const avgProgress = Math.round(all.reduce((s, m) => s + num(m.progress), 0) / all.length);
   const perQuarter = quarters.map((q) => ({
     id: q.id,
     label: q.label,
-    avg: ms(q).length ? Math.round(ms(q).reduce((s, m) => s + Number(m.progress || 0), 0) / ms(q).length) : null,
+    avg: ms(q).length ? Math.round(ms(q).reduce((s, m) => s + num(m.progress), 0) / ms(q).length) : null,
     count: ms(q).length,
   }));
   const weakest = perQuarter.filter((q) => q.avg !== null).sort((a, b) => a.avg - b.avg)[0];

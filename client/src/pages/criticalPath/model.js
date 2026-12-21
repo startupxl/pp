@@ -1,3 +1,5 @@
+import { num } from "../../lib/num";
+
 // Critical path rules, unchanged from the original page (risk labels in plain words).
 // Real Critical Path Method (CPM) calculation: forward pass (ES/EF), backward
 // pass (LS/LF), and slack. Handles dependency cycles gracefully by falling
@@ -20,7 +22,7 @@ export function computeCPM(input) {
       if (deps.every((d) => resolved.has(d))) {
         const es = deps.length ? Math.max(...deps.map((d) => EF[d])) : 0;
         ES[t.id] = es;
-        EF[t.id] = es + Number(t.duration || 0);
+        EF[t.id] = es + num(t.duration);
         resolved.add(t.id);
         changed = true;
       }
@@ -29,7 +31,7 @@ export function computeCPM(input) {
   tasks.forEach((t) => {
     if (!resolved.has(t.id)) {
       ES[t.id] = 0;
-      EF[t.id] = Number(t.duration || 0);
+      EF[t.id] = num(t.duration);
     }
   });
 
@@ -59,7 +61,7 @@ export function computeCPM(input) {
       if (succs.every((s) => resolved2.has(s))) {
         const lf = succs.length ? Math.min(...succs.map((s) => LS[s])) : projectDuration;
         LF[t.id] = lf;
-        LS[t.id] = lf - Number(t.duration || 0);
+        LS[t.id] = lf - num(t.duration);
         resolved2.add(t.id);
         changed = true;
       }
@@ -68,7 +70,7 @@ export function computeCPM(input) {
   tasks.forEach((t) => {
     if (!resolved2.has(t.id)) {
       LF[t.id] = projectDuration;
-      LS[t.id] = projectDuration - Number(t.duration || 0);
+      LS[t.id] = projectDuration - num(t.duration);
     }
   });
 

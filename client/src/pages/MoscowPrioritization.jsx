@@ -4,7 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
-import { useKeepFocus } from "../hooks/useKeepFocus";
+import { useFocusLater } from "../hooks/useFocusLater";
 import { card, btn, btnSm, field } from "../components/ui";
 import { AnswerCard, LineField, NumberField, RemoveButton, SelectField, Stat } from "../components/blocks";
 import { pct } from "../lib/format";
@@ -32,7 +32,7 @@ function Item({ item, onChange, onMove, onRemove }) {
         <LineField label={`Category, item ${n}`} value={String(item.category ?? "")} placeholder="Category" onChange={(category) => onChange({ category })} className="w-full text-ink-2" />
         <NumberField label={`Hours, item ${n}`} suffix="hours" min="0" value={item.hours} onChange={(hours) => onChange({ hours })} />
       </div>
-      <SelectField id={`moscow-priority-${item.index}`} label={`Priority, item ${n}`} value={item.column} options={OPTIONS} onChange={onMove} />
+      <SelectField label={`Priority, item ${n}`} value={item.column} options={OPTIONS} onChange={onMove} />
     </li>
   );
 }
@@ -67,7 +67,7 @@ function AddItem({ column, onAdd }) {
 export default function MoscowPrioritization() {
   const { id } = useParams();
   const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
-  const keepFocus = useKeepFocus();
+  const focusLater = useFocusLater();
 
   if (loading || notFound || !data) return <FramePlaceholder tool="moscow_prioritization" loading={loading} error={error} onRetry={reload} />;
 
@@ -93,7 +93,7 @@ export default function MoscowPrioritization() {
       item={item}
       onChange={(patch) => setAt(item.index, patch)}
       onMove={(column) => {
-        keepFocus(`moscow-priority-${item.index}`);
+        focusLater(`Priority, item ${item.index + 1}`);
         setAt(item.index, { column });
       }}
       onRemove={() => removeAt(item.index)}
