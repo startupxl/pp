@@ -1,178 +1,137 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { useKeepFocus } from "../hooks/useKeepFocus";
+import { card, btn, btnSm, field } from "../components/ui";
+import { AnswerCard, LineField, NumberField, RemoveButton, SelectField } from "../components/blocks";
+import { money } from "../lib/format";
+import { clamp, num } from "../lib/num";
+import { STAGES, analyzePipeline, isStage, withDefaults } from "./salesPipeline/model";
 
-const STAGES = [
-  { id: "discovery", label: "Discovery" },
-  { id: "qualified", label: "Qualified" },
-  { id: "proposal", label: "Proposal" },
-  { id: "negotiation", label: "Negotiation" },
-  { id: "closed", label: "Closed" },
+const COACH_ACTIONS = [
+  { type: "add_deal", label: "Add this deal", payload: '{"name": "the deal", "value": 0, "stage": "discovery|qualified|proposal|negotiation|closed", "winProb": 0-100}' },
 ];
 
-function defaultData() {
-  return {
-    deals: [
-      { id: "d1", name: "Stellar Labs Integration", stage: "discovery", value: 24500, winProb: 20 },
-      { id: "d2", name: "Lumina Global Rollout", stage: "qualified", value: 68000, winProb: 45 },
-      { id: "d3", name: "Vanguard Systems", stage: "proposal", value: 112000, winProb: 70 },
-      { id: "d4", name: "NexGen Logistics", stage: "negotiation", value: 250000, winProb: 90 },
-      { id: "d5", name: "BlueWave Agency", stage: "closed", value: 85000, winProb: 100 },
-    ],
-  };
+const OPTIONS = STAGES.map((s) => ({ value: s.id, label: s.label }));
+const list = (v) => (Array.isArray(v) ? v : []);
+
+function Deal({ deal, onChange, onMove, onRemove }) {
+  const n = deal.index + 1;
+  return (
+    <li className="flex flex-col gap-2 rounded-[12px] border border-line bg-bg p-2.5">
+      <div className="flex items-start gap-1">
+        <LineField label={`Deal ${n}`} value={String(deal.name ?? "")} placeholder="Name the deal" onChange={(name) => onChange({ name })} className="flex-1 font-semibold" />
+        <RemoveButton label={`Remove deal ${n}`} onClick={onRemove} />
+      </div>
+      <div className="grid grid-cols-2 gap-2 xl:grid-cols-1">
+        <div>
+          <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Value</p>
+          <NumberField label={`Value, deal ${n}`} prefix="$" min="0" value={deal.value} onChange={(value) => onChange({ value })} />
+        </div>
+        <div>
+          <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Chance to close</p>
+          <NumberField label={`Chance to close, deal ${n}`} suffix="%" min="0" max="100" value={deal.winProb} onChange={(v) => onChange({ winProb: clamp(v, 0, 100) })} />
+        </div>
+      </div>
+      <SelectField id={`deal-stage-${deal.index}`} label={`Stage, deal ${n}`} value={deal.stage} options={OPTIONS} onChange={onMove} />
+    </li>
+  );
 }
 
-// Deterministic heuristic — no external LLM call.
-function analyzePipeline(data) {
-  const deals = data.deals || [];
-  const byStage = STAGES.map((s) => {
-    const stageDeals = deals.filter((d) => d.stage === s.id);
-    const value = stageDeals.reduce((sum, d) => sum + Number(d.value), 0);
-    return { ...s, deals: stageDeals, value, count: stageDeals.length };
-  });
-  const weightedForecast = deals.reduce((sum, d) => sum + Number(d.value) * (Number(d.winProb) / 100), 0);
-  const totalPipeline = deals.filter((d) => d.stage !== "closed").reduce((sum, d) => sum + Number(d.value), 0);
-  const closedWon = deals.filter((d) => d.stage === "closed").reduce((sum, d) => sum + Number(d.value), 0);
-  return { byStage, weightedForecast, totalPipeline, closedWon };
+function AddDeal({ onAdd }) {
+  const [d, setD] = useState({ name: "", value: "" });
+  return (
+    <form
+      aria-label="Add a deal"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!d.name.trim()) return;
+        onAdd({ name: d.name.trim(), stage: "discovery", value: num(d.value), winProb: 20 });
+        setD({ name: "", value: "" });
+      }}
+      className={`${card} grid gap-2 p-3 sm:grid-cols-[minmax(0,1fr)_160px_auto]`}
+    >
+      <input aria-label="New deal" placeholder="New deal, e.g. Harbor Health" value={d.name} onChange={(e) => setD((v) => ({ ...v, name: e.target.value }))} className={field} />
+      <NumberField label="New deal, value" prefix="$" placeholder="Value" min="0" value={d.value} keepString onChange={(value) => setD((v) => ({ ...v, value }))} />
+      <button type="submit" className={`${btn} ${btnSm}`}>
+        <Icon name="add" className="text-[16px]" /> Add deal
+      </button>
+    </form>
+  );
 }
 
 export default function SalesPipeline() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const [draft, setDraft] = useState({ name: "", value: "", winProb: 20 });
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const keepFocus = useKeepFocus();
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="sales_pipeline" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzePipeline(data);
+  const setAt = (i, patch) => update((d) => ({ ...d, deals: list(d.deals).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const removeAt = (i) => update((d) => ({ ...d, deals: list(d.deals).filter((_, j) => j !== i) }));
+  const add = (deal) => update((d) => ({ ...d, deals: [...list(d.deals), { id: `d${Date.now()}`, ...deal }] }));
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_deal") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name || !isStage(p.stage)) return false;
+    add({ name, stage: p.stage, value: num(p.value), winProb: clamp(p.winProb ?? 20, 0, 100) });
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading sales pipeline…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzePipeline(data);
-
-  function moveDeal(did, dir) {
-    const deal = data.deals.find((d) => d.id === did);
-    const idx = STAGES.findIndex((s) => s.id === deal.stage);
-    const nextIdx = Math.min(STAGES.length - 1, Math.max(0, idx + dir));
-    updateData({ deals: data.deals.map((d) => (d.id === did ? { ...d, stage: STAGES[nextIdx].id } : d)) });
-  }
-
-  function addDeal() {
-    if (!draft.name.trim()) return;
-    updateData({ deals: [...data.deals, { id: `d${Date.now()}`, name: draft.name, stage: "discovery", value: Number(draft.value) || 0, winProb: Number(draft.winProb) }] });
-    setDraft({ name: "", value: "", winProb: 20 });
-  }
-
-  function removeDeal(did) {
-    updateData({ deals: data.deals.filter((d) => d.id !== did) });
-  }
+  const renderDeal = (deal) => (
+    <Deal
+      key={deal.index}
+      deal={deal}
+      onChange={(patch) => setAt(deal.index, patch)}
+      onMove={(stage) => {
+        keepFocus(`deal-stage-${deal.index}`);
+        setAt(deal.index, { stage });
+      }}
+      onRemove={() => removeAt(deal.index)}
+    />
+  );
 
   return (
-    <Layout>
-      <div className="max-w-[1600px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Sales Pipeline Kanban</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
+    <FrameworkFrame tool="sales_pipeline" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Weighted forecast"
+          value={money(a.weightedForecast)}
+          sub={a.total ? `Open pipeline ${money(a.totalPipeline)}. Closed ${money(a.closedWon)}.` : "Add your first deal below."}
+        >
+          {a.total > 0 && <p className="text-xs text-line-2">Each deal's value times its chance to close, added up.</p>}
+        </AnswerCard>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-          <div className="bg-white rounded-2xl p-5 border border-outline-variant shadow-sm">
-            <div className="text-xs uppercase text-on-surface-variant mb-1">Open Pipeline</div>
-            <div className="text-2xl font-bold text-primary">${analysis.totalPipeline.toLocaleString()}</div>
-          </div>
-          <div className="bg-secondary-container/10 rounded-2xl p-5 border border-secondary/20 shadow-sm">
-            <div className="text-xs uppercase text-secondary mb-1">Weighted Forecast</div>
-            <div className="text-2xl font-bold text-secondary">${Math.round(analysis.weightedForecast).toLocaleString()}</div>
-          </div>
-          <div className="bg-white rounded-2xl p-5 border border-outline-variant shadow-sm">
-            <div className="text-xs uppercase text-on-surface-variant mb-1">Closed Won</div>
-            <div className="text-2xl font-bold text-primary">${analysis.closedWon.toLocaleString()}</div>
-          </div>
-        </div>
+        <AddDeal onAdd={add} />
 
-        <div className="flex gap-4 overflow-x-auto pb-4">
-          {analysis.byStage.map((stage, si) => (
-            <div key={stage.id} className="min-w-[260px] max-w-[260px] flex flex-col gap-3">
-              <div className="flex items-center justify-between px-1">
-                <h3 className="text-sm font-bold text-primary">{stage.label}</h3>
-                <span className="text-xs text-on-surface-variant">${stage.value.toLocaleString()}</span>
+        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {a.byStage.map((s) => (
+            <section key={s.id} aria-label={s.label} className={`${card} bg-bg-soft p-2.5`}>
+              <div className="mb-2 px-0.5">
+                <h2 className="text-[15px] font-bold text-ink">{s.label}</h2>
+                <p className="text-xs text-ink-2">
+                  {s.deals.length} {s.deals.length === 1 ? "deal" : "deals"}, <span className="mono">{money(s.value)}</span>
+                </p>
               </div>
-              <div className="space-y-3">
-                {stage.deals.map((d) => (
-                  <div key={d.id} className="group bg-white border border-outline-variant rounded-2xl p-4 shadow-sm">
-                    <div className="flex justify-between items-start mb-2">
-                      <h4 className="text-sm font-medium text-primary flex-1">{d.name}</h4>
-                      <button onClick={() => removeDeal(d.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"><Icon name="close" className="text-[14px]" /></button>
-                    </div>
-                    <div className="flex justify-between text-xs mb-3">
-                      <span className="text-on-surface-variant">Value</span>
-                      <span className="font-medium text-primary">${Number(d.value).toLocaleString()}</span>
-                    </div>
-                    <div className="flex justify-between text-xs mb-3">
-                      <span className="text-on-surface-variant">Win Prob.</span>
-                      <span className="font-medium text-secondary">{d.winProb}%</span>
-                    </div>
-                    <div className="flex justify-between pt-2 border-t border-outline-variant/20">
-                      <button disabled={si === 0} onClick={() => moveDeal(d.id, -1)} className="text-on-surface-variant hover:text-primary disabled:opacity-20"><Icon name="chevron_left" /></button>
-                      <button disabled={si === STAGES.length - 1} onClick={() => moveDeal(d.id, 1)} className="text-on-surface-variant hover:text-primary disabled:opacity-20"><Icon name="chevron_right" /></button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-              {si === 0 && (
-                <div className="bg-white border border-dashed border-outline-variant rounded-2xl p-3 space-y-2">
-                  <input value={draft.name} onChange={(e) => setDraft((v) => ({ ...v, name: e.target.value }))} placeholder="Deal name" className="w-full text-xs border border-outline-variant rounded px-2 py-1 outline-none focus:border-secondary" />
-                  <input value={draft.value} onChange={(e) => setDraft((v) => ({ ...v, value: e.target.value }))} placeholder="Value $" type="number" className="w-full text-xs border border-outline-variant rounded px-2 py-1 outline-none focus:border-secondary" />
-                  <button onClick={addDeal} className="w-full py-1 bg-primary text-white rounded text-xs">Add Deal</button>
-                </div>
-              )}
-            </div>
+              {s.deals.length > 0 ? <ul className="flex flex-col gap-2">{s.deals.map(renderDeal)}</ul> : <p className="px-0.5 text-[13px] text-ink-3">Nothing here yet.</p>}
+            </section>
           ))}
         </div>
+
+        {a.other.length > 0 && (
+          <section aria-label="Other stage" className={`${card} bg-bg-soft p-3`}>
+            <h2 className="text-[15px] font-bold text-ink">Other stage</h2>
+            <p className="mb-2 text-[13px] text-ink-3">These have a stage that isn't one of the five. Choose one to move them.</p>
+            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">{a.other.map(renderDeal)}</ul>
+          </section>
+        )}
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

@@ -382,9 +382,9 @@ export const FRAMEWORK_GUIDES = {
   },
   "lead_management": {
     "name": "Lead Management Workspace",
-    "whatItIs": "Track inbound leads by source and status, spot your best-converting channel, and manage next actions.",
+    "whatItIs": "Track leads by source and status, see where most of them come from, and keep a next step for each one.",
     "whenToUse": "You need to track or forecast revenue-generating activity.",
-    "howTo": "Update it as deals move. The forecast recalculates live from whatever stage and probability you set."
+    "howTo": "Add each lead with where it came from and a next step. Change the status as things warm up or cool down."
   },
   "pricing_packaging": {
     "name": "Pricing & Packaging Workshop",
