@@ -14,3 +14,5 @@ export { default as LineField } from "./LineField";
 export { default as StringList } from "./StringList";
 export { default as CheckItems } from "./CheckItems";
 export { default as Bar } from "./Bar";
+export { default as SelectField } from "./SelectField";
+export { default as RemoveButton } from "./RemoveButton";

@@ -1,184 +1,131 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm, field } from "../components/ui";
+import { AnswerCard, Bar, EmptyHint, LineField, NumberField, RemoveButton } from "../components/blocks";
+import { clamp } from "../lib/num";
+import { has } from "../lib/text";
+import { analyzeIce, withDefaults } from "./iceScoring/model";
 
-function defaultData() {
-  return {
-    initiatives: [
-      { id: "i1", name: "Refactor API Infrastructure", detail: "Core backend stability and performance", impact: 8, confidence: 9, ease: 5 },
-      { id: "i2", name: "New Landing Page Hero", detail: "Optimize conversion rates for Q4", impact: 9, confidence: 7, ease: 8 },
-      { id: "i3", name: "LinkedIn Content Automation", detail: "Scale social media presence via API", impact: 6, confidence: 6, ease: 9 },
-      { id: "i4", name: "Enterprise Security Audit", detail: "Required for SOC2 compliance path", impact: 10, confidence: 10, ease: 2 },
-    ],
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_initiative", label: "Add this idea", payload: '{"name": "the idea", "impact": 1-10, "confidence": 1-10, "ease": 1-10}' },
+];
 
-// Deterministic heuristic — no external LLM call.
-function analyzeIce(data) {
-  const scored = (data.initiatives || []).map((i) => ({
-    ...i,
-    score: Number(i.impact) * Number(i.confidence) * Number(i.ease),
-  }));
-  const sorted = [...scored].sort((a, b) => b.score - a.score);
-  const avgScore = scored.length ? scored.reduce((s, i) => s + i.score, 0) / scored.length : 0;
-  const maxScore = sorted[0]?.score || 1;
-  return { scored, sorted, avgScore, maxScore };
+const SCORES = [
+  { key: "impact", label: "Impact" },
+  { key: "confidence", label: "Confidence" },
+  { key: "ease", label: "Ease" },
+];
+
+const list = (v) => (Array.isArray(v) ? v : []);
+const nameOf = (i) => (has(i.name) ? String(i.name).trim() : `Initiative ${i.index + 1}`);
+
+function AddInitiative({ onAdd }) {
+  const [name, setName] = useState("");
+  return (
+    <form
+      aria-label="Add an initiative"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!name.trim()) return;
+        onAdd(name.trim());
+        setName("");
+      }}
+      className="mt-4 flex gap-2"
+    >
+      <input aria-label="New initiative" placeholder="e.g. Offer an annual plan" value={name} onChange={(e) => setName(e.target.value)} className={`${field} flex-1`} />
+      <button type="submit" className={`${btn} ${btnSm}`}>
+        <Icon name="add" className="text-[16px]" /> Add initiative
+      </button>
+    </form>
+  );
 }
 
 export default function IceScoring() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="ice_scoring" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
-  }
+  const a = analyzeIce(data);
+  const top = a.sorted[0];
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
+  const setAt = (i, patch) => update((d) => ({ ...d, initiatives: list(d.initiatives).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));
+  const removeAt = (i) => update((d) => ({ ...d, initiatives: list(d.initiatives).filter((_, j) => j !== i) }));
+  const add = (item) => update((d) => ({ ...d, initiatives: [...list(d.initiatives), { id: `i${Date.now()}`, detail: "", impact: 5, confidence: 5, ease: 5, ...item }] }));
 
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading ICE scoring workshop…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeIce(data);
-
-  function updateInitiative(iid, patch) {
-    updateData({ initiatives: data.initiatives.map((i) => (i.id === iid ? { ...i, ...patch } : i)) });
-  }
-
-  function addInitiative() {
-    updateData({ initiatives: [...data.initiatives, { id: `i${Date.now()}`, name: "New initiative", detail: "", impact: 5, confidence: 5, ease: 5 }] });
-  }
-
-  function removeInitiative(iid) {
-    updateData({ initiatives: data.initiatives.filter((i) => i.id !== iid) });
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_initiative") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    add({ name, impact: clamp(p.impact ?? 5, 1, 10), confidence: clamp(p.confidence ?? 5, 1, 10), ease: clamp(p.ease ?? 5, 1, 10) });
+    return true;
   }
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-2 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">ICE Scoring Workshop</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
-        </div>
-        <p className="text-on-surface-variant max-w-2xl mb-8">Score initiatives on Impact, Confidence, and Ease to find the most impactful path forward.</p>
+    <FrameworkFrame tool="ice_scoring" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <AnswerCard
+          label="Do this first"
+          value={top ? nameOf(top) : undefined}
+          valueClassName="text-[24px]"
+          sub={top ? `ICE score ${top.score.toLocaleString("en-US")} of 1,000. Average ${a.avgScore.toFixed(1)}.` : "Add an idea to score it."}
+        />
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-          <div className="bg-white border border-outline-variant rounded-xl p-6 shadow-sm">
-            <p className="text-xs uppercase text-on-surface-variant mb-2">Total Initiatives</p>
-            <span className="text-3xl font-bold text-primary">{analysis.scored.length}</span>
-          </div>
-          <div className="bg-white border border-outline-variant rounded-xl p-6 shadow-sm">
-            <p className="text-xs uppercase text-on-surface-variant mb-2">Avg. ICE Score</p>
-            <span className="text-3xl font-bold text-primary">{analysis.avgScore.toFixed(1)}</span>
-          </div>
-          <div className="bg-white border border-outline-variant rounded-xl p-6 shadow-sm">
-            <p className="text-xs uppercase text-on-surface-variant mb-2">Highest Potential</p>
-            <span className="text-3xl font-bold text-secondary">{analysis.sorted[0]?.score ?? "—"}</span>
-            <p className="text-xs text-on-surface-variant mt-1">{analysis.sorted[0]?.name}</p>
-          </div>
-        </div>
-
-        <div className="bg-white border border-outline-variant rounded-2xl overflow-hidden shadow-sm mb-8">
-          <div className="px-8 py-6 border-b border-outline-variant flex justify-between items-center">
-            <div>
-              <h3 className="font-bold text-primary">Prioritization Framework</h3>
-              <p className="text-sm text-on-surface-variant">Score your initiatives to find the most impactful path forward.</p>
-            </div>
-            <button onClick={addInitiative} className="px-4 py-2 bg-primary text-white rounded-lg text-sm font-semibold flex items-center gap-2"><Icon name="add" className="text-[18px]" /> Add Initiative</button>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left">
-              <thead>
-                <tr className="bg-surface-container-low/50 text-xs uppercase text-on-surface-variant">
-                  <th className="px-8 py-4">Initiative</th>
-                  <th className="px-4 py-4 text-center">Impact</th>
-                  <th className="px-4 py-4 text-center">Confidence</th>
-                  <th className="px-4 py-4 text-center">Ease</th>
-                  <th className="px-8 py-4 text-right">ICE Score</th>
-                  <th className="px-4 py-4"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-outline-variant">
-                {analysis.scored.map((i) => (
-                  <tr key={i.id} className="group hover:bg-surface-container-low transition-colors">
-                    <td className="px-8 py-5">
-                      <input value={i.name} onChange={(e) => updateInitiative(i.id, { name: e.target.value })} className="font-medium text-primary bg-transparent outline-none w-full" />
-                      <input value={i.detail} onChange={(e) => updateInitiative(i.id, { detail: e.target.value })} placeholder="Detail" className="text-xs text-on-surface-variant bg-transparent outline-none w-full" />
-                    </td>
-                    {["impact", "confidence", "ease"].map((k) => (
-                      <td key={k} className="px-4 py-5 text-center">
-                        <input type="number" min="1" max="10" value={i[k]} onChange={(e) => updateInitiative(i.id, { [k]: Number(e.target.value) })} className="w-16 text-center py-1 rounded bg-surface-container-low outline-none focus:ring-2 focus:ring-secondary/30" />
-                      </td>
+        <section className={`${card} p-4`} aria-labelledby="ice-ideas">
+          <h2 id="ice-ideas" className="text-[15px] font-bold text-ink">Your ideas</h2>
+          <p className="mb-3 text-[13px] text-ink-3">Score each from 1 (low) to 10 (high). The ICE score is the three multiplied together.</p>
+          {a.scored.length === 0 ? (
+            <EmptyHint example="Offer an annual plan">Add your first idea below.</EmptyHint>
+          ) : (
+            <ul aria-label="Initiatives" className="flex flex-col gap-2">
+              {a.scored.map((item, i) => (
+                <li key={i} className="grid grid-cols-[minmax(0,1fr)_32px] items-start gap-2 rounded-[12px] border border-line p-3 md:grid-cols-[minmax(0,1fr)_auto_64px_32px] md:items-center md:gap-4">
+                  <div className="flex min-w-0 flex-col gap-1.5">
+                    <LineField label={`Initiative ${i + 1}`} value={String(item.name ?? "")} placeholder="Name the idea" onChange={(name) => setAt(i, { name })} className="w-full font-semibold" />
+                    <LineField label={`Detail, initiative ${i + 1}`} value={String(item.detail ?? "")} placeholder="Why it matters" onChange={(detail) => setAt(i, { detail })} className="w-full text-ink-2" />
+                  </div>
+                  <div className="col-span-2 row-start-2 grid grid-cols-3 gap-2 md:col-span-1 md:col-start-2 md:row-start-1">
+                    {SCORES.map((s) => (
+                      <div key={s.key} className="md:w-[84px]">
+                        <p aria-hidden="true" className="mb-1 text-xs text-ink-3">{s.label}</p>
+                        <NumberField label={`${s.label}, initiative ${i + 1}`} min="1" max="10" value={item[s.key]} onChange={(v) => setAt(i, { [s.key]: clamp(v, 1, 10) })} />
+                      </div>
                     ))}
-                    <td className="px-8 py-5 text-right font-bold text-secondary text-lg">{i.score}</td>
-                    <td className="px-4 py-5">
-                      <button onClick={() => removeInitiative(i.id)} className="opacity-0 group-hover:opacity-100 text-on-surface-variant hover:text-error"><Icon name="close" className="text-[16px]" /></button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  </div>
+                  <p className="col-span-2 row-start-3 text-sm text-ink-2 md:col-span-1 md:col-start-3 md:row-start-1 md:text-right">
+                    <span className="text-xs text-ink-3 md:block">Score </span>
+                    <span className="mono text-lg font-bold text-ink">{item.score.toLocaleString("en-US")}</span>
+                  </p>
+                  <RemoveButton label={`Remove initiative ${i + 1}`} onClick={() => removeAt(i)} className="col-start-2 row-start-1 md:col-start-4" />
+                </li>
+              ))}
+            </ul>
+          )}
+          <AddInitiative onAdd={(name) => add({ name })} />
+        </section>
 
-        <div className="bg-white border border-outline-variant rounded-2xl p-8 shadow-sm">
-          <h3 className="font-bold text-primary mb-1">Top Ranked Initiatives</h3>
-          <p className="text-sm text-on-surface-variant mb-6">Visual distribution of ICE scores.</p>
-          <div className="space-y-4">
-            {analysis.sorted.map((i) => (
-              <div key={i.id}>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-primary font-medium">{i.name}</span>
-                  <span className="font-bold text-secondary">{i.score}</span>
-                </div>
-                <div className="w-full h-2.5 bg-surface-container rounded-full overflow-hidden">
-                  <div className="h-full bg-secondary rounded-full transition-all duration-500" style={{ width: `${(i.score / analysis.maxScore) * 100}%` }} />
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        {a.sorted.length > 0 && (
+          <section className={`${card} p-4`} aria-labelledby="ice-ranked">
+            <h2 id="ice-ranked" className="mb-3 text-[15px] font-bold text-ink">Ranked</h2>
+            <ol aria-label="Ranked ideas" className="flex flex-col gap-3">
+              {a.sorted.map((item) => (
+                <li key={item.index}>
+                  <div className="mb-1 flex justify-between gap-3 text-sm">
+                    <span className="min-w-0 break-words text-ink">{nameOf(item)}</span>
+                    <span className="mono font-semibold text-ink">{item.score.toLocaleString("en-US")}</span>
+                  </div>
+                  <Bar value={item.score} max={a.maxScore} />
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

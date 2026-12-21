@@ -11,3 +11,5 @@ export const chip =
 export const chipOn = "border-accent bg-accent-tint font-semibold text-accent hover:border-accent";
 export const card = "rounded-[16px] border border-line bg-bg";
 export const page = "mx-auto w-full max-w-[1120px] px-4 py-6 md:px-10 md:py-8";
+export const field =
+  "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:outline-none";

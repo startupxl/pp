@@ -223,7 +223,7 @@ test("LineField sizes itself to its text where the browser can't", () => {
   }
 });
 
-import { StringList, CheckItems, Bar } from "./index";
+import { StringList, CheckItems, Bar, SelectField } from "./index";
 
 test("StringList edits plain strings by position", () => {
   const onChange = vi.fn();
@@ -328,4 +328,15 @@ test("ItemList blank prop sets the new row's values", () => {
   render(<ItemList label="Leads" items={[]} onChange={onChange} fields={[{ key: "name", label: "Name", type: "text" }, { key: "status", label: "Status", type: "select", options }]} blank={{ status: "Warm" }} addLabel="Add lead" />);
   fireEvent.click(screen.getByRole("button", { name: "Add lead" }));
   expect(onChange).toHaveBeenCalledWith([{ name: "", status: "Warm" }]);
+});
+
+test("SelectField shows a stored value outside its options, a blank as Choose, and reports the pick", () => {
+  const onChange = vi.fn();
+  const options = [{ value: "a", label: "Option A" }];
+  const { rerender } = render(<SelectField label="Stage" value="won" options={options} onChange={onChange} />);
+  expect(screen.getByLabelText("Stage")).toHaveValue("won");
+  fireEvent.change(screen.getByLabelText("Stage"), { target: { value: "a" } });
+  expect(onChange).toHaveBeenCalledWith("a");
+  rerender(<SelectField label="Stage" value={undefined} options={options} onChange={onChange} />);
+  expect(screen.getByRole("option", { name: "Choose" }).selected).toBe(true);
 });

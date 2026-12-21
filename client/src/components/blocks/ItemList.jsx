@@ -1,6 +1,7 @@
 import Icon from "../Icon";
 import NumberField from "./NumberField";
 import EmptyHint from "./EmptyHint";
+import SelectField from "./SelectField";
 
 const input =
   "w-full min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-1.5 text-sm text-ink placeholder:text-ink-3 focus:border-accent focus:shadow-[0_0_0_3px_var(--color-accent-tint)] focus:outline-none";
@@ -25,20 +26,7 @@ function Field({ field, value, onChange, itemName }) {
     );
   }
   if (field.type === "number") return <NumberField label={label} value={value} onChange={onChange} prefix={field.prefix} suffix={field.suffix} />;
-  if (field.type === "select") {
-    // Show what's stored, even a value outside the options; a blank shows "Choose", not the first option.
-    const stored = String(value ?? "");
-    const known = field.options.some((o) => String(o.value) === stored);
-    return (
-      <select aria-label={label} value={stored} onChange={(e) => onChange(e.target.value)} className={input}>
-        {!stored && !known && <option value="">Choose</option>}
-        {field.options.map((o) => (
-          <option key={o.value} value={o.value}>{o.label}</option>
-        ))}
-        {stored && !known && <option value={stored}>{stored}</option>}
-      </select>
-    );
-  }
+  if (field.type === "select") return <SelectField label={label} value={value} options={field.options} onChange={onChange} />;
   if (field.type === "textarea") {
     return <textarea aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder} rows={2} className={`${input} resize-y`} />;
   }
