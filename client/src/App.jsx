@@ -1,7 +1,8 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Navigate, Routes, Route } from "react-router-dom";
 import Home from "./pages/Home";
 import SignIn from "./pages/SignIn";
+import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
 import PageBoundary from "./components/PageBoundary";
 import { page } from "./lib/page";
@@ -108,6 +109,8 @@ function App() {
           )}
           <Route path="/signin" element={<SignIn />} />
           <Route path="/signup" element={<SignUp />} />
+          <Route path="/login" element={<Navigate to="/signin" replace />} />
+          <Route path="*" element={<NotFound />} />
           <Route
             path="/"
             element={

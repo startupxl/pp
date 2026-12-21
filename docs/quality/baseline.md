@@ -71,3 +71,4 @@
 | G5 | `/robots.txt` returned the app's page, and signed-in pages had no `noindex` | Real `robots.txt` and `X-Robots-Tag`. `/llms.txt` is a 404 on purpose: it belongs on the marketing site |
 | G8 | Numbers stored as text showed "NaN". First listed as seven pages; it was ten | `lib/num.js` in each; `textNumbers.test.jsx` checks every framework page |
 | L1 | The Lean Canvas credit named a licence we couldn't confirm | Credit now names both sources; reasons in `docs/compliance/ip-review.md` |
+| Q3 | `/login`, which the website links to, and any mistyped address showed a blank page | `/login` opens sign in; other addresses say there's no such page: `App.test.jsx` |
