@@ -420,7 +420,7 @@ export const FRAMEWORK_GUIDES = {
     "name": "Product Analytics Dashboard",
     "whatItIs": "Monitor your North Star metric, daily engagement, retention cohorts, and feature adoption in one view.",
     "whenToUse": "You are deciding what to build next or how to measure whether it is working.",
-    "howTo": "Connect it to your real metrics or targets so the recommendations reflect your actual numbers."
+    "howTo": "Copy the numbers in from your analytics tool, all for the same period, and update them each week or month."
   },
   "innovation_sandbox": {
     "name": "Innovation Sandbox",

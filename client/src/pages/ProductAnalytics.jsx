@@ -1,198 +1,204 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { useParams } from "react-router-dom";
-import Layout from "../components/Layout";
+import FrameworkFrame from "../components/frame/FrameworkFrame";
+import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
-import { api } from "../api";
+import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { card, btn, btnSm } from "../components/ui";
+import { AnswerCard, Bar, EmptyHint, ItemList, LineField, NumberField, RemoveButton, Stat } from "../components/blocks";
+import { pct } from "../lib/format";
+import { num } from "../lib/num";
+import { has } from "../lib/text";
+import { analyzeAnalytics, cellShade, clampPct, setRetention, withDefaults } from "./productAnalytics/model";
 
-function defaultData() {
-  return {
-    northStar: { label: "Meaningful Connections Established", current: 2842, target: 4000 },
-    dailyActive: [
-      { day: "Mon", pct: 40 },
-      { day: "Tue", pct: 55 },
-      { day: "Wed", pct: 42 },
-      { day: "Thu", pct: 72 },
-      { day: "Fri", pct: 65 },
-      { day: "Sat", pct: 20 },
-      { day: "Sun", pct: 15 },
-    ],
-    cohorts: [
-      { id: "co1", label: "Oct 02", size: 1240, retention: [100, 42, 38, 31, 28, 24] },
-      { id: "co2", label: "Oct 09", size: 1412, retention: [100, 45, 41, 35, 30] },
-      { id: "co3", label: "Oct 16", size: 988, retention: [100, 40, 36, 32] },
-    ],
-    features: [
-      { id: "f1", name: "AI Strategy Generator", adoption: 82 },
-      { id: "f2", name: "Execution Roadmap", adoption: 64 },
-      { id: "f3", name: "Team Insights Portal", adoption: 41 },
-      { id: "f4", name: "Custom Workspaces", adoption: 29 },
-    ],
-  };
-}
+const COACH_ACTIONS = [
+  { type: "add_feature", label: "Track this feature", payload: '{"name": "the feature", "adoption": 0-100}' },
+];
 
-// Deterministic heuristic — no external LLM call.
-function analyzeAnalytics(data) {
-  const ns = data.northStar || {};
-  const northStarPct = ns.target > 0 ? Math.min(100, (Number(ns.current) / Number(ns.target)) * 100) : 0;
-  const avgDau = data.dailyActive?.length ? data.dailyActive.reduce((s, d) => s + Number(d.pct), 0) / data.dailyActive.length : 0;
-  const wk1Retentions = (data.cohorts || []).map((c) => c.retention[1]).filter((v) => v !== undefined);
-  const avgWk1Retention = wk1Retentions.length ? wk1Retentions.reduce((s, v) => s + v, 0) / wk1Retentions.length : 0;
-  const topFeature = (data.features || []).reduce((max, f) => (max === null || f.adoption > max.adoption ? f : max), null);
-  const laggingFeature = (data.features || []).reduce((min, f) => (min === null || f.adoption < min.adoption ? f : min), null);
-  return { northStarPct, avgDau, avgWk1Retention, topFeature, laggingFeature };
-}
+const FEATURE_FIELDS = [
+  { key: "name", label: "Name", type: "text" },
+  { key: "adoption", label: "Adoption", type: "number" },
+];
 
-function cohortColor(pct) {
-  const alpha = Math.max(0.15, pct / 100);
-  return { backgroundColor: `rgba(0,105,112,${alpha})`, color: alpha > 0.5 ? "#fff" : "#041627" };
-}
+const list = (v) => (Array.isArray(v) ? v : []);
+const nameOf = (f) => (has(f.name) ? String(f.name).trim() : "Unnamed feature");
+const count = (v) => num(v).toLocaleString("en-US");
 
 export default function ProductAnalytics() {
   const { id } = useParams();
-  const [doc, setDoc] = useState(null);
-  const [title, setTitle] = useState("");
-  const [saveState, setSaveState] = useState("Saved");
-  const saveTimer = useRef(null);
+  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  // Columns shown even when no cohort has a number in them yet.
+  const [minWeeks, setMinWeeks] = useState(1);
 
-  useEffect(() => {
-    api.getDocument(id).then((d) => {
-      setDoc({ ...d, data: { ...defaultData(), ...(d.data || {}) } });
-      setTitle(d.title);
-    });
-  }, [id]);
+  if (loading || notFound || !data) return <FramePlaceholder tool="product_analytics" loading={loading} />;
 
-  function scheduleSave(patch) {
-    setSaveState("Saving...");
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(async () => {
-      await api.updateDocument(id, patch);
-      setSaveState("Saved");
-    }, 500);
+  const a = analyzeAnalytics(data);
+  const ns = data.northStar || {};
+  const days = list(data.dailyActive);
+  const cohorts = list(data.cohorts);
+  const weeks = Array.from({ length: Math.max(a.weekCount, minWeeks) }, (_, w) => w);
+
+  const setStar = (patch) => update((d) => ({ ...d, northStar: { ...d.northStar, ...patch } }));
+  const setDay = (i, value) => update((d) => ({ ...d, dailyActive: list(d.dailyActive).map((x, j) => (j === i ? { ...x, pct: value } : x)) }));
+  const setCohort = (i, change) => update((d) => ({ ...d, cohorts: list(d.cohorts).map((c, j) => (j === i ? { ...c, ...change(c) } : c)) }));
+  const removeCohort = (i) => update((d) => ({ ...d, cohorts: list(d.cohorts).filter((_, j) => j !== i) }));
+  const addCohort = () => update((d) => ({ ...d, cohorts: [...list(d.cohorts), { id: `co${Date.now()}`, label: "", size: 0, retention: [100] }] }));
+  const setCell = (i, week, v) => {
+    setMinWeeks(weeks.length); // clearing the last cell mustn't remove the column being typed in
+    setCohort(i, (c) => ({ retention: setRetention(c?.retention, week, v === "" ? "" : clampPct(v)) }));
+  };
+
+  function applySuggestion(s) {
+    if (s.action?.type !== "add_feature") return false;
+    const p = s.action.payload || {};
+    const name = String(p.name ?? "").trim();
+    if (!name) return false;
+    update((d) => ({ ...d, features: [...list(d.features), { id: `f${Date.now()}`, name, adoption: clampPct(p.adoption) }] }));
+    return true;
   }
 
-  function updateData(patch) {
-    setDoc((d) => {
-      const data = { ...d.data, ...patch };
-      scheduleSave({ data });
-      return { ...d, data };
-    });
-  }
-
-  function onTitleBlur() {
-    if (doc && title !== doc.title) scheduleSave({ title });
-  }
-
-  if (!doc) {
-    return (
-      <Layout>
-        <div className="p-10 text-on-surface-variant">Loading product analytics…</div>
-      </Layout>
-    );
-  }
-
-  const data = doc.data;
-  const analysis = analyzeAnalytics(data);
+  const hasTarget = num(ns.target) > 0;
+  const metric = has(ns.label) ? ` ${String(ns.label).trim()}.` : "";
 
   return (
-    <Layout>
-      <div className="max-w-[1500px] mx-auto px-8 py-8">
-        <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
-          <div>
-            <div className="text-xs font-semibold uppercase text-secondary mb-1">Product Analytics Dashboard</div>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              onBlur={onTitleBlur}
-              className="text-2xl font-bold tracking-tight bg-transparent outline-none border-b border-transparent focus:border-outline-variant"
-            />
-          </div>
-          <span className="text-sm text-on-surface-variant">{saveState}</span>
+    <FrameworkFrame tool="product_analytics" title={title} saveState={saveState} onRename={rename} onRetry={retry} coachActions={COACH_ACTIONS} onApplySuggestion={applySuggestion} data={data}>
+      <div className="flex flex-col gap-4 p-4 md:p-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
+          <AnswerCard
+            label="North star"
+            value={hasTarget ? `${count(ns.current)} of ${count(ns.target)}` : count(ns.current)}
+            sub={hasTarget ? `${pct(a.northStarPct)} of the way there.${metric}` : "Set a target to see how close you are."}
+            className="sm:col-span-2 lg:col-span-1"
+          >
+            {hasTarget && <Bar value={a.northStarPct} tone="glow" className="mt-3" />}
+          </AnswerCard>
+          <Stat label="Average daily active" value={pct(a.avgDau)} sub="across the week" />
+          <Stat label="Week 1 retention" value={pct(a.avgWk1Retention)} sub="average across cohorts" />
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-6">
-          <div className="lg:col-span-4 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="text-xs uppercase text-secondary mb-2">North Star Metric</div>
-            <div className="text-4xl font-bold text-primary mb-1">{Number(data.northStar.current).toLocaleString()}</div>
-            <p className="text-sm text-on-surface-variant mb-4">{data.northStar.label}</p>
-            <div className="w-full h-2 bg-surface-container-high rounded-full overflow-hidden mb-2">
-              <div className="h-full bg-secondary" style={{ width: `${analysis.northStarPct}%` }} />
+        <div className="grid items-start gap-4 md:grid-cols-2">
+          <section className={`${card} p-4`} aria-labelledby="pa-star">
+            <h2 id="pa-star" className="text-[15px] font-bold text-ink">Your north star</h2>
+            <p className="mb-3 text-[13px] text-ink-3">The one number that shows customers are getting value.</p>
+            <LineField label="North star metric" value={String(ns.label ?? "")} placeholder="e.g. Invoices sent by customers" onChange={(label) => setStar({ label })} className="w-full" />
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div>
+                <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Current</p>
+                <NumberField label="Current" min="0" value={ns.current} onChange={(current) => setStar({ current })} />
+              </div>
+              <div>
+                <p aria-hidden="true" className="mb-1 text-xs text-ink-3">Target</p>
+                <NumberField label="Target" min="0" value={ns.target} onChange={(target) => setStar({ target })} />
+              </div>
             </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-on-surface-variant">Target: {Number(data.northStar.target).toLocaleString()}</span>
-              <span className="text-secondary font-bold">{analysis.northStarPct.toFixed(0)}% reached</span>
-            </div>
-          </div>
+          </section>
 
-          <div className="lg:col-span-8 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <div className="flex justify-between items-center mb-6">
-              <h3 className="font-bold text-primary">Weekly Active Usage</h3>
-              <span className="text-secondary font-bold text-lg">{analysis.avgDau.toFixed(1)}% avg</span>
-            </div>
-            <div className="flex items-end gap-2 h-32">
-              {data.dailyActive.map((d) => (
-                <div key={d.day} className="flex-1 flex flex-col items-center gap-2">
-                  <div className="w-full bg-secondary-container/20 rounded-t-lg relative" style={{ height: "100%" }}>
-                    <div className="absolute bottom-0 w-full bg-secondary rounded-t-lg" style={{ height: `${d.pct}%` }} />
-                  </div>
-                  <span className="text-[10px] text-on-surface-variant font-medium">{d.day}</span>
-                </div>
-              ))}
-            </div>
-          </div>
+          <section className={`${card} p-4`} aria-labelledby="pa-days">
+            <h2 id="pa-days" className="text-[15px] font-bold text-ink">Daily active</h2>
+            <p className="mb-3 text-[13px] text-ink-3">Share of your users who were active each day.</p>
+            {days.length === 0 ? (
+              <EmptyHint>No days recorded.</EmptyHint>
+            ) : (
+              <ul aria-label="Daily active by day" className="flex flex-col gap-1.5">
+                {days.map((d, i) => {
+                  const day = has(d?.day) ? String(d.day) : `Day ${i + 1}`;
+                  return (
+                    <li key={i} className="grid grid-cols-[40px_minmax(0,1fr)_88px] items-center gap-3 text-[13px]">
+                      <span className="text-ink-2">{day}</span>
+                      <Bar value={num(d?.pct)} />
+                      <NumberField label={`Daily active, ${day}`} suffix="%" min="0" max="100" value={d?.pct} onChange={(v) => setDay(i, clampPct(v))} />
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="font-bold text-primary mb-2">Retention Cohorts</h3>
-            <p className="text-xs text-on-surface-variant mb-4">Avg Week 1 retention: {analysis.avgWk1Retention.toFixed(0)}%</p>
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="text-on-surface-variant">
-                  <th className="pb-2">Cohort</th>
-                  <th className="pb-2">Size</th>
-                  {[0, 1, 2, 3, 4, 5].map((w) => <th key={w} className="pb-2 text-center">Wk {w}</th>)}
-                </tr>
-              </thead>
-              <tbody>
-                {data.cohorts.map((c) => (
-                  <tr key={c.id}>
-                    <td className="py-1 font-semibold text-primary">{c.label}</td>
-                    <td className="py-1 text-on-surface-variant">{c.size}</td>
-                    {[0, 1, 2, 3, 4, 5].map((w) => (
-                      <td key={w} className="py-1 px-1">
-                        {c.retention[w] !== undefined && (
-                          <div className="h-7 rounded flex items-center justify-center font-bold" style={cohortColor(c.retention[w])}>{c.retention[w]}%</div>
-                        )}
-                      </td>
+        <section className={`${card} p-4`} aria-labelledby="pa-cohorts">
+          <h2 id="pa-cohorts" className="text-[15px] font-bold text-ink">Retention by cohort</h2>
+          <p className="mb-3 text-[13px] text-ink-3">Of the people who joined together, how many were still active each week, in %. Week 0 is the week they joined.</p>
+          {cohorts.length === 0 ? (
+            <EmptyHint example="people who joined the week of 2 October">Add your first cohort.</EmptyHint>
+          ) : (
+            <div className="relative overflow-x-auto">
+              <table className="border-separate border-spacing-1 text-sm">
+                <thead>
+                  <tr className="text-left text-xs text-ink-3">
+                    <th scope="col" className="min-w-[120px] font-normal">Joined</th>
+                    <th scope="col" className="min-w-[92px] font-normal">People</th>
+                    {weeks.map((w) => (
+                      <th key={w} scope="col" className="min-w-[76px] font-normal">Week {w}</th>
                     ))}
+                    <th scope="col" className="w-8 font-normal"><span className="sr-only">Remove</span></th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="lg:col-span-5 bg-white rounded-2xl p-6 border border-outline-variant shadow-sm">
-            <h3 className="font-bold text-primary mb-6">Feature Adoption</h3>
-            <div className="space-y-5">
-              {data.features.map((f) => (
-                <div key={f.id}>
-                  <div className="flex justify-between text-sm mb-2">
-                    <span className="text-primary">{f.name}</span>
-                    <span className="text-on-surface-variant">{f.adoption}%</span>
-                  </div>
-                  <div className="h-2 w-full bg-surface-container-high rounded-full overflow-hidden">
-                    <div className="h-full bg-secondary" style={{ width: `${f.adoption}%` }} />
-                  </div>
-                </div>
-              ))}
+                </thead>
+                <tbody>
+                  {cohorts.map((c, i) => {
+                    const n = i + 1;
+                    const retention = list(c?.retention);
+                    return (
+                      <tr key={i}>
+                        <th scope="row" className="text-left font-normal">
+                          <LineField label={`Cohort ${n}`} value={String(c?.label ?? "")} placeholder="e.g. Oct 02" onChange={(label) => setCohort(i, () => ({ label }))} className="block w-full" />
+                        </th>
+                        <td>
+                          <NumberField label={`Size, cohort ${n}`} min="0" value={c?.size} onChange={(size) => setCohort(i, () => ({ size }))} />
+                        </td>
+                        {weeks.map((w) => (
+                          <td key={w} className={`rounded-[12px] p-1 ${cellShade(retention[w])}`}>
+                            <NumberField label={`Cohort ${n}, week ${w}`} min="0" max="100" allowBlank value={retention[w]} onChange={(v) => setCell(i, w, v)} />
+                          </td>
+                        ))}
+                        <td>
+                          <RemoveButton label={`Remove cohort ${n}`} onClick={() => removeCohort(i)} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
-            {analysis.laggingFeature && (
-              <p className="text-xs text-on-surface-variant mt-4">
-                <strong className="text-primary">{analysis.laggingFeature.name}</strong> has the lowest adoption ({analysis.laggingFeature.adoption}%) — consider onboarding nudges.
-              </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" onClick={addCohort} className={`${btn} ${btnSm}`}>
+              <Icon name="add" className="text-[16px]" /> Add cohort
+            </button>
+            {cohorts.length > 0 && (
+              <button type="button" onClick={() => setMinWeeks(weeks.length + 1)} className={`${btn} ${btnSm}`}>
+                <Icon name="add" className="text-[16px]" /> Add week
+              </button>
             )}
           </div>
-        </div>
+        </section>
+
+        <section className={`${card} p-4`} aria-labelledby="pa-features">
+          <h2 id="pa-features" className="text-[15px] font-bold text-ink">Feature adoption</h2>
+          <p className="mb-3 text-[13px] text-ink-3">
+            {a.topFeature && a.topFeature !== a.laggingFeature
+              ? `Most used: ${nameOf(a.topFeature)} (${pct(num(a.topFeature.adoption))}). Least used: ${nameOf(a.laggingFeature)} (${pct(num(a.laggingFeature.adoption))}).`
+              : "Share of your users who use each feature."}
+          </p>
+          <ItemList
+            label="Features"
+            itemLabel="feature"
+            items={list(data.features)}
+            onChange={(features) => update((d) => ({ ...d, features }))}
+            fields={FEATURE_FIELDS}
+            idPrefix="f"
+            addLabel="Add feature"
+            empty="No features yet."
+            emptyExample="Payment reminders, used by 64%"
+            renderItem={(f, i, setItem) => (
+              <div className="grid w-full grid-cols-[minmax(0,1fr)_92px] items-center gap-x-3 gap-y-2 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_92px]">
+                <LineField label={`Name, feature ${i + 1}`} value={String(f?.name ?? "")} placeholder="Name the feature" onChange={(name) => setItem({ name })} className="w-full" />
+                <Bar value={num(f?.adoption)} className="order-last col-span-2 md:order-none md:col-span-1" />
+                <NumberField label={`Adoption, feature ${i + 1}`} suffix="%" min="0" max="100" value={f?.adoption} onChange={(v) => setItem({ adoption: clampPct(v) })} />
+              </div>
+            )}
+          />
+        </section>
       </div>
-    </Layout>
+    </FrameworkFrame>
   );
 }

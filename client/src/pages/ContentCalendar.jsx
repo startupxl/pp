@@ -14,13 +14,13 @@ const COACH_ACTIONS = [
 const options = (items) => items.map((x) => ({ value: x.id, label: x.label }));
 const OBJECTIVE_FIELDS = [
   { key: "title", label: "Title", type: "text", placeholder: "Objective" },
-  { key: "description", label: "What it means", type: "text", placeholder: "What it means", width: "min-w-0 flex-[2] basis-56" },
+  { key: "description", label: "What it means", type: "textarea", placeholder: "What it means", width: "min-w-0 flex-[2] basis-56" },
 ];
 const PIECE_FIELDS = [
   { key: "title", label: "Title", type: "text", placeholder: "Title", width: "min-w-0 flex-[2] basis-56" },
   { key: "channel", label: "Channel", type: "select", options: options(CHANNELS), width: "w-28 flex-none" },
-  { key: "date", label: "Date", type: "date", width: "w-40 flex-none" },
   { key: "status", label: "Status", type: "select", options: options(STATUSES), width: "w-32 flex-none" },
+  { key: "date", label: "Date", type: "date", width: "w-40 flex-none" },
 ];
 
 const list = (v) => (Array.isArray(v) ? v : []);

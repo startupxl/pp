@@ -15,7 +15,7 @@ const COACH_ACTIONS = [
 
 const PILLAR_FIELDS = [
   { key: "name", label: "Name", type: "text", placeholder: "Topic" },
-  { key: "description", label: "What it covers", type: "text", placeholder: "What it covers", width: "min-w-0 flex-[2] basis-56" },
+  { key: "description", label: "What it covers", type: "textarea", placeholder: "What it covers", width: "min-w-0 flex-[2] basis-56" },
 ];
 const REPLIES = [
   { value: "low", label: "Low", hint: "Reply when asked a direct question" },
