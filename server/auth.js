@@ -4,6 +4,7 @@
 // standard claims (issuer/audience/expiry) directly. This keeps the backend
 // dependency-light and avoids managing a service account secret on Hostinger.
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { limitPerMinute } from "./limits.js";
 
 const PROJECT_ID = process.env.FIREBASE_PROJECT_ID || "principlepitch";
 const ISSUER = `https://securetoken.google.com/${PROJECT_ID}`;
@@ -26,6 +27,9 @@ export async function verifyFirebaseToken(idToken) {
   return payload;
 }
 
+// Autosave sends at most two requests a second, so this only stops runaway scripts.
+const limit = limitPerMinute("all", 300);
+
 /**
  * Express middleware: requires a valid `Authorization: Bearer <idToken>`
  * header, attaches `req.user = { uid, email, name }` on success.
@@ -44,9 +48,10 @@ export function requireAuth() {
         email: payload.email,
         name: payload.name || payload.email,
       };
-      next();
     } catch (err) {
-      res.status(401).json({ error: "Invalid or expired session, please sign in again" });
+      return res.status(401).json({ error: "Invalid or expired session, please sign in again" });
     }
+    res.set("Cache-Control", "no-store"); // someone's own data
+    limit(req, res, next);
   };
 }

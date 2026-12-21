@@ -17,7 +17,6 @@
     "test": "node --test server/test/*.test.js && npm test --prefix client"
   },
   "dependencies": {
-    "cors": "^2.8.5",
     "dotenv": "^17.4.2",
     "express": "^4.22.3",
     "jose": "^6.2.4",

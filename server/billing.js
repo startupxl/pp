@@ -9,9 +9,12 @@ import * as store from "./store.js";
 import { planLimitsFor, hasPaidAccess } from "./plans.js";
 import * as paypal from "./paypal.js";
 import { PayPalConfigError } from "./paypal.js";
-import { applyWebhookEvent } from "./billingEvents.js";
+import { applyWebhookEvent, confirmSubscription } from "./billingEvents.js";
+import { limitPerMinute } from "./limits.js";
 
 const router = express.Router();
+
+const limit = limitPerMinute("billing", 10);
 
 const PLAN_ID_BY_KEY = {
   pro: () => process.env.PAYPAL_PLAN_ID_PRO,
@@ -51,7 +54,7 @@ router.get("/status", requireAuth(), async (req, res, next) => {
   }
 });
 
-router.post("/subscribe", requireAuth(), async (req, res, next) => {
+router.post("/subscribe", requireAuth(), limit, async (req, res, next) => {
   try {
     const { plan } = req.body;
     const planIdGetter = PLAN_ID_BY_KEY[plan];
@@ -95,29 +98,19 @@ router.post("/subscribe", requireAuth(), async (req, res, next) => {
   }
 });
 
-router.post("/confirm", requireAuth(), async (req, res, next) => {
+router.post("/confirm", requireAuth(), limit, async (req, res, next) => {
   try {
     const { subscriptionId } = req.body;
     if (!subscriptionId) return res.status(400).json({ error: "subscriptionId is required" });
 
-    const details = await paypal.getSubscription(subscriptionId);
-    if (details.custom_id && details.custom_id !== req.user.uid) {
-      return res.status(403).json({ error: "This subscription belongs to a different account." });
-    }
-
-    const active = details.status === "ACTIVE";
-    const sub = await store.upsertSubscription(req.user.uid, {
-      status: active ? "active" : details.status?.toLowerCase() || "pending",
-      paypalSubscriptionId: subscriptionId,
-      currentPeriodEnd: details.billing_info?.next_billing_time || null,
-    });
-    res.json({ plan: sub.plan, status: sub.status });
+    const { status, body } = await confirmSubscription({ userId: req.user.uid, subscriptionId: String(subscriptionId) }, { store, paypal });
+    res.status(status).json(body);
   } catch (err) {
     next(err);
   }
 });
 
-router.post("/cancel", requireAuth(), async (req, res, next) => {
+router.post("/cancel", requireAuth(), limit, async (req, res, next) => {
   try {
     const subscription = await store.getSubscription(req.user.uid);
     if (!subscription?.paypalSubscriptionId) {

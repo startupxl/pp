@@ -30,6 +30,7 @@ export async function chatComplete(messages, { maxTokens = 600, temperature = 0.
   try {
     res = await fetch(OPENAI_URL, {
       method: "POST",
+      signal: AbortSignal.timeout(60_000),
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,

@@ -1,0 +1,12 @@
+# App pages send "noindex", so they're left open here for crawlers to see it.
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Disallow: /api/
+
+# Crawlers that only collect training data
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: CCBot
+User-agent: Bytespider
+User-agent: Google-Extended
+Disallow: /

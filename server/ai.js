@@ -12,10 +12,15 @@ import { chatComplete, AIConfigError, AIUpstreamError } from "./openai.js";
 import { frameworks } from "./seed.js";
 import { getFrameworkGuide } from "./frameworkGuideText.js";
 import * as store from "./store.js";
+import { limitPerMinute } from "./limits.js";
 import { planLimitsFor, currentPeriod } from "./plans.js";
 import { SCOPE_RULE, buildCoachMessages, parseCoachReply } from "./coach.js";
 
 const router = express.Router();
+const limit = limitPerMinute("ai", 20);
+
+/** Text from the request, cut to a length worth paying to send. */
+const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
 function frameworkByTool(tool) {
   return frameworks.find((f) => f.tool === tool) || null;
@@ -25,12 +30,14 @@ function frameworkByTool(tool) {
 // Returns true if the error was an AI-specific error and a response was
 // already sent; false means the caller should still pass it to next(err).
 function handleAIError(err, res) {
+  // The provider's own message can name keys and accounts, so it's logged, not shown.
+  if (err instanceof AIConfigError || err instanceof AIUpstreamError) console.error("AI request failed:", err.message);
   if (err instanceof AIConfigError) {
-    res.status(503).json({ error: err.message });
+    res.status(503).json({ error: "The AI coach isn't available right now." });
     return true;
   }
   if (err instanceof AIUpstreamError) {
-    res.status(502).json({ error: err.message });
+    res.status(502).json({ error: "The AI coach didn't answer. Try again in a minute." });
     return true;
   }
   return false;
@@ -67,10 +74,13 @@ router.get(
 router.post(
   "/draft",
   requireAuth(),
+  limit,
   requireAIQuota(1),
   async (req, res, next) => {
     try {
-      const { tool, fieldLabel, context } = req.body;
+      const { tool } = req.body;
+      const fieldLabel = text(req.body.fieldLabel, 200);
+      const context = text(req.body.context, 8000);
       const framework = frameworkByTool(tool);
       if (!framework) return res.status(400).json({ error: "Unknown tool" });
 
@@ -84,8 +94,8 @@ router.post(
         .filter(Boolean)
         .join("\n");
 
-      const userMsg = context?.trim()
-        ? `Context so far:\n${context.trim()}\n\nDraft the "${fieldLabel || "field"}" content.`
+      const userMsg = context
+        ? `Context so far:\n${context}\n\nDraft the "${fieldLabel || "field"}" content.`
         : `No context was provided yet. Write a plausible, clearly-a-starting-point draft for "${fieldLabel || "this field"}" that the user can edit.`;
 
       const result = await chatComplete(
@@ -108,6 +118,7 @@ router.post(
 router.post(
   "/coach",
   requireAuth(),
+  limit,
   requireAIQuota(1),
   async (req, res, next) => {
     try {
@@ -115,7 +126,7 @@ router.post(
       const framework = frameworkByTool(tool);
       if (!framework) return res.status(400).json({ error: "Unknown tool" });
       const checking = mode === "check";
-      if (!checking && !message?.trim()) return res.status(400).json({ error: "message is required" });
+      if (!checking && !text(message, 1)) return res.status(400).json({ error: "message is required" });
 
       const messages = buildCoachMessages({
         framework,
@@ -154,10 +165,12 @@ router.post(
 router.post(
   "/narrative",
   requireAuth(),
+  limit,
   requireAIQuota(1),
   async (req, res, next) => {
     try {
-      const { tool, documentData, title } = req.body;
+      const { tool, documentData } = req.body;
+      const title = text(req.body.title, 200);
       const framework = frameworkByTool(tool);
       if (!framework) return res.status(400).json({ error: "Unknown tool" });
 
@@ -190,11 +203,12 @@ router.post(
 router.post(
   "/recommend",
   requireAuth(),
+  limit,
   requireAIQuota(1),
   async (req, res, next) => {
     try {
-      const { situation } = req.body;
-      if (!situation?.trim()) return res.status(400).json({ error: "situation is required" });
+      const situation = text(req.body.situation, 4000);
+      if (!situation) return res.status(400).json({ error: "situation is required" });
 
       const catalog = frameworks
         .filter((f) => f.tool)
@@ -212,7 +226,7 @@ router.post(
       const result = await chatComplete(
         [
           { role: "system", content: system },
-          { role: "user", content: situation.trim() },
+          { role: "user", content: situation },
         ],
         { maxTokens: 400, temperature: 0.3 }
       );

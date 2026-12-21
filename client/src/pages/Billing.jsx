@@ -76,7 +76,7 @@ export default function Billing() {
         })
         .catch((err) => setMessage(err.message || "Could not confirm the subscription."));
     } else if (searchParams.get("cancelled")) {
-      setMessage("Checkout was cancelled — no changes were made.");
+      setMessage("Checkout was cancelled. Nothing was charged.");
       setSearchParams({}, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps

@@ -11,6 +11,7 @@ export const SCOPE_RULE =
   "and forecasting is deterministic; you are an optional writing/thinking aid only.";
 
 const MAX_DATA_CHARS = 12000;
+const MAX_MESSAGE_CHARS = 4000;
 
 function documentBlock(title, data) {
   if (data == null) return "";
@@ -61,9 +62,11 @@ export function buildCoachMessages({ framework, guide, title, data, message, his
     ? history
         .slice(-8)
         .filter((m) => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string")
+        .map((m) => ({ role: m.role, content: m.content.slice(0, MAX_MESSAGE_CHARS) }))
     : [];
 
-  const userText = mode === "check" ? (message?.trim() || "Check my work.") : String(message || "").trim();
+  const asked = String(message || "").trim().slice(0, MAX_MESSAGE_CHARS);
+  const userText = mode === "check" ? asked || "Check my work." : asked;
   return [{ role: "system", content: system }, ...priorTurns, { role: "user", content: userText }];
 }
 

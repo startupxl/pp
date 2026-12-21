@@ -32,6 +32,7 @@ async function getAccessToken() {
   ).toString("base64");
   const res = await fetch(`${API_BASE}/v1/oauth2/token`, {
     method: "POST",
+    signal: AbortSignal.timeout(20_000),
     headers: {
       Authorization: `Basic ${basic}`,
       "Content-Type": "application/x-www-form-urlencoded",
@@ -50,6 +51,7 @@ async function getAccessToken() {
 async function ppFetch(path, options = {}) {
   const token = await getAccessToken();
   const res = await fetch(`${API_BASE}${path}`, {
+    signal: AbortSignal.timeout(20_000),
     ...options,
     headers: {
       "Content-Type": "application/json",

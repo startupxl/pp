@@ -1,6 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import cors from "cors";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
@@ -11,15 +10,19 @@ import { requireAuth } from "./auth.js";
 import aiRouter from "./ai.js";
 import billingRouter from "./billing.js";
 import accountRouter from "./account.js";
+import { webHeaders } from "./webHeaders.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CLIENT_DIST = path.join(__dirname, "..", "client", "dist");
+const CLIENT_DIST = process.env.CLIENT_DIST || path.join(__dirname, "..", "client", "dist");
 
 const app = express();
-app.use(cors());
-app.use(express.json());
+app.disable("x-powered-by");
+app.use(webHeaders);
+app.use(express.json({ limit: "1mb" })); // a long document is well past the 100 kB default
 
 const PORT = process.env.PORT || 4000;
+// The only pages worth finding in a search engine; the rest need an account.
+const PUBLIC_PAGES = ["/signin", "/signup"];
 
 // Small helper so route handlers can stay readable without try/catch everywhere.
 function asyncRoute(fn) {
@@ -209,15 +212,31 @@ app.use("/api/billing", billingRouter);
 // ---------- Account (terms acceptance, account deletion) ----------
 app.use("/api/account", accountRouter);
 
+app.use("/api", (req, res) => res.status(404).json({ error: "Not found" }));
+
+// How to report a security problem (RFC 9116). The date moves on by itself.
+app.get("/.well-known/security.txt", (req, res) => {
+  const expires = new Date(Date.now() + 180 * 864e5).toISOString().slice(0, 10);
+  res.type("text/plain").send(
+    `Contact: mailto:hello@principlepitch.com\nExpires: ${expires}T00:00:00Z\nPreferred-Languages: en\nCanonical: https://app.principlepitch.com/.well-known/security.txt\n`
+  );
+});
+
 // ---------- Serve the built React app (production) ----------
 // In local dev, Vite runs its own server on :5173 and proxies /api here, so this
 // block only matters once `client/dist` exists (i.e. after `npm run build`).
 if (fs.existsSync(CLIENT_DIST)) {
-  app.use(express.static(CLIENT_DIST));
+  // Files in /assets have their content's hash in the name, so they never change.
+  app.use("/assets", express.static(path.join(CLIENT_DIST, "assets"), { immutable: true, maxAge: "1y", index: false }));
+  app.use(express.static(CLIENT_DIST, { index: false }));
   // SPA fallback: any non-API route serves index.html so React Router can
   // handle client-side routes like /workshop/3 or /dashboard/3 on refresh.
-  app.get(/^\/(?!api).*/, (req, res) => {
-    res.sendFile(path.join(CLIENT_DIST, "index.html"));
+  // A missing file (it has an extension, or starts with a dot) is a real 404.
+  app.get(/.*/, (req, res) => {
+    if (/\/\.|\.[a-z0-9]+$/i.test(req.path)) return res.status(404).type("text/plain").send("Not found");
+    if (!PUBLIC_PAGES.includes(req.path)) res.set("X-Robots-Tag", "noindex");
+    res.set("Cache-Control", "no-cache");
+    res.sendFile(path.join(CLIENT_DIST, "index.html"), { cacheControl: false });
   });
 } else {
   app.get("/", (req, res) => {
@@ -231,6 +250,9 @@ if (fs.existsSync(CLIENT_DIST)) {
 
 // Basic error handler so a failed DB query returns JSON, not a stack trace.
 app.use((err, req, res, next) => {
+  // The body couldn't be read: the request's fault, not ours.
+  if (err.type === "entity.too.large") return res.status(413).json({ error: "This is too large to save. Split it into two documents." });
+  if (err.expose && err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: "That request couldn't be read." });
   console.error(err);
   res.status(500).json({ error: "Internal server error" });
 });

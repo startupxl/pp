@@ -33,6 +33,14 @@ export function hasPaidAccess(subscription, now = new Date()) {
   return false;
 }
 
+/** The plan a PayPal plan id stands for, or null when it isn't one we sell. */
+export function planForPaypalPlan(paypalPlanId) {
+  if (!paypalPlanId) return null;
+  if (paypalPlanId === process.env.PAYPAL_PLAN_ID_PRO) return "pro";
+  if (paypalPlanId === process.env.PAYPAL_PLAN_ID_TEAM) return "team";
+  return null;
+}
+
 // A subscription row with no plan (or no row at all) defaults to free.
 export function planLimitsFor(subscription, now = new Date()) {
   const plan = hasPaidAccess(subscription, now) ? subscription.plan : "free";
