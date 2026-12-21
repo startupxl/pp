@@ -431,4 +431,10 @@ export const GOOD_LOOKS_LIKE = {
     "Retention is tracked by the week people joined.",
     "Low-use features have a reason you've checked with real users.",
   ],
+  offer_fit: [
+    "It's about one group of people, not everyone who might buy.",
+    "Needs are in the customer's words and don't mention your product.",
+    "Every need rated 4 or 5 has an answer, or a decision to leave it.",
+    "Proof is something customers did, such as a trial or a payment, not a compliment.",
+  ],
 };

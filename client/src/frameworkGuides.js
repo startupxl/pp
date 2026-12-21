@@ -320,6 +320,12 @@ export const FRAMEWORK_GUIDES = {
     "whenToUse": "You need to make a high-stakes directional call and want to stress-test your reasoning before committing.",
     "howTo": "Fill in each section with your own data. The insight panel updates its guidance as you go, computed from what you enter, never from an external AI call."
   },
+  "offer_fit": {
+    "name": "Offer Fit",
+    "whatItIs": "A side-by-side check of what one group of customers needs and what your offer does about it, with the proof you have for each.",
+    "whenToUse": "You're writing a pitch or a landing page, planning a new offer, or people say they like it but don't buy.",
+    "howTo": "Pick one group of customers. List their needs in their words, rate how much each matters, then write what your offer does about it. Leave the gaps blank: they're what you came to find."
+  },
   "ice_scoring": {
     "name": "ICE Scoring Workshop",
     "whatItIs": "Score initiatives on Impact, Confidence, and Ease to compute an ICE score and rank your roadmap by potential.",

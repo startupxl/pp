@@ -38,8 +38,8 @@ beforeEach(() => {
 
 test("shows every framework with the count", async () => {
   renderAt();
-  expect(await screen.findByText("74 frameworks. Pick by what you need to get done.")).toBeInTheDocument();
-  expect(cards()).toHaveLength(74);
+  expect(await screen.findByText(`${frameworks.length} frameworks. Pick by what you need to get done.`)).toBeInTheDocument();
+  expect(cards()).toHaveLength(frameworks.length);
 });
 
 test("search ranks the best match first", async () => {

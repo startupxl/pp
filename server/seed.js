@@ -944,6 +944,19 @@ export const frameworks = [
     isNew: true,
     tool: "investor_relations",
   },
+  {
+    id: 75,
+    name: "Offer Fit",
+    category: "Research",
+    complexity: "Beginner",
+    readTime: "10 min read",
+    tag: "Customer Needs",
+    description:
+      "Check what you offer against what customers need, find the biggest need you don't answer yet, and see how much of it you can prove.",
+    workshop: true,
+    isNew: true,
+    tool: "offer_fit",
+  },
 ];
 
 export const goals = [

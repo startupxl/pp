@@ -1,7 +1,10 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "vitest";
 import { frameworks } from "../../../server/seed.js";
 import { GOALS, FRAMEWORK_META, GLYPH_KINDS, metaFor, whenToUse } from "./frameworkMeta.js";
 import { GOOD_LOOKS_LIKE } from "./goodLooksLike.js";
+import { FRAMEWORK_GUIDES } from "../frameworkGuides.js";
+import { TOOL_ROUTES } from "../startTool.js";
 
 const goalKeys = GOALS.map((g) => g.key);
 
@@ -109,4 +112,26 @@ test("every Wave 5 framework has 3–5 'what good looks like' points", () => {
     expect(points.length, t).toBeLessThanOrEqual(5);
     for (const p of points) expect(p.length, `${t}: ${p}`).toBeLessThan(140);
   }
+});
+
+const WAVE6 = "offer_fit".split(" ");
+
+test("every Wave 6 framework is in the catalogue with a route, a guide and 3–5 'what good looks like' points", () => {
+  for (const t of WAVE6) {
+    expect(frameworks.filter((f) => f.tool === t), t).toHaveLength(1);
+    expect(TOOL_ROUTES[t], t).toBeTruthy();
+    expect(FRAMEWORK_GUIDES[t], t).toMatchObject({ name: expect.any(String), whatItIs: expect.any(String), whenToUse: expect.any(String), howTo: expect.any(String) });
+    const points = GOOD_LOOKS_LIKE[t] || [];
+    expect(points.length, t).toBeGreaterThanOrEqual(3);
+    expect(points.length, t).toBeLessThanOrEqual(5);
+    for (const p of points) expect(p.length, `${t}: ${p}`).toBeLessThan(140);
+  }
+});
+
+test("framework ids are unique", () => {
+  expect(new Set(frameworks.map((f) => f.id)).size).toBe(frameworks.length);
+});
+
+test("the billing page states the real number of frameworks", () => {
+  expect(readFileSync("src/pages/Billing.jsx", "utf8")).toContain(`all ${frameworks.length} frameworks`);
 });

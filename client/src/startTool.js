@@ -349,6 +349,10 @@ export const TOOL_CONFIG = {
     route: "risk-assessment",
     buildData: () => ({ risks: [] }),
   },
+  offer_fit: {
+    route: "offer-fit",
+    buildData: () => ({ customer: "", needs: [], extras: [] }),
+  },
   ice_scoring: {
     route: "ice-scoring",
     buildData: () => ({ initiatives: [] }),

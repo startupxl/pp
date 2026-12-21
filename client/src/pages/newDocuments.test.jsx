@@ -14,6 +14,7 @@ import LeadManagement from "./LeadManagement";
 import ContentCalendar from "./ContentCalendar";
 import SocialMediaStrategy from "./SocialMediaStrategy";
 import ProductAnalytics from "./ProductAnalytics";
+import OfferFit from "./OfferFit";
 
 test.each([
   ["ice_scoring", IceScoring, "Add your first idea below."],
@@ -23,6 +24,7 @@ test.each([
   ["content_calendar", ContentCalendar, "Nothing planned yet."],
   ["social_media_strategy", SocialMediaStrategy, "Add the first place you'll post."],
   ["product_analytics", ProductAnalytics, "Add your first cohort."],
+  ["offer_fit", OfferFit, "Add the first thing your customer needs."],
 ])("a new %s document opens empty, says what to add and saves nothing", async (type, Page, hint) => {
   const { route, buildData } = TOOL_CONFIG[type];
   renderFrameworkPage(Page, { route, type, fixture: buildData() });

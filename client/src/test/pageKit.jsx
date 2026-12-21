@@ -149,3 +149,7 @@ export async function applyCoach(action, label) {
   await userEvent.click(await screen.findByRole("button", { name: label }));
   await act(() => new Promise((r) => setTimeout(r, 650)));
 }
+
+/** True when NaN sits anywhere in a value. (JSON.stringify turns NaN into null, so it hides it.) */
+export const hasNaN = (v) =>
+  typeof v === "number" ? Number.isNaN(v) : Boolean(v) && typeof v === "object" && Object.values(v).some(hasNaN);

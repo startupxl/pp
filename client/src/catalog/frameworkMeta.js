@@ -82,6 +82,7 @@ const T = {
   // Customers and market
   empathy_map: ["customers", "canvas", "customer feelings thinks says does empathy"],
   jtbd_workshop: ["customers", "list", "jobs to be done why customers buy hire switch"],
+  offer_fit: ["customers", "table", "offer fit needs value proposition message product problems why customers buy proof"],
   customer_journey: ["customers", "timeline", "journey touchpoints experience steps customer"],
   user_persona: ["customers", "canvas", "persona target audience ideal customer user"],
   market_sizing: ["customers", "funnel", "market size tam sam som how big opportunity"],
