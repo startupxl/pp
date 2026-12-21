@@ -25,7 +25,9 @@ export function analyzeOfferFit(data) {
   const top = needs.filter((n) => n.matters >= TOP);
   const counted = top.length ? top : needs;
   const answers = needs.filter((n) => n.answered);
-  const gap = needs.filter((n) => !n.answered).reduce((best, n) => (!best || (n.matters ?? 0) > (best.matters ?? 0) ? n : best), null);
+  const unanswered = needs.filter((n) => !n.answered);
+  // Only a rated need can be called the biggest.
+  const gap = unanswered.filter((n) => n.matters !== null).reduce((best, n) => (!best || n.matters > best.matters ? n : best), null);
   return {
     needs,
     rated: needs.filter((n) => n.matters !== null).length,
@@ -33,6 +35,7 @@ export function analyzeOfferFit(data) {
     answered: counted.filter((n) => n.answered).length,
     total: counted.length,
     gap: gap && { need: String(gap.need).trim(), index: gap.index, matters: gap.matters },
+    unanswered: unanswered.length,
     answers: answers.length,
     proven: answers.filter((n) => PROVEN.includes(n.proof)).length,
     extras: notes(data?.extras).filter(has),

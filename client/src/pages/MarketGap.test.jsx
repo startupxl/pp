@@ -48,40 +48,40 @@ test("the factors counted as standing apart say so", async () => {
 
 test("picking a move fills in a planned score", async () => {
   await open(full);
-  set("Move, factor 1", "drop");
+  set("Your move, factor 1", "drop");
   await wait();
   expect(lastSavedData().factors[0].plan).toBe(0);
   expect(screen.getByLabelText("Planned score, factor 1")).toHaveValue(0);
-  set("Move, factor 1", "keep");
+  set("Your move, factor 1", "keep");
   await wait();
   expect(lastSavedData().factors[0].plan).toBe("");
 });
 
 test("the move always agrees with the two scores", async () => {
   await open(full);
-  expect(screen.getByLabelText("Move, factor 2")).toHaveDisplayValue("Cut back");
-  set("Your score today, factor 2", "3");
-  expect(screen.getByLabelText("Move, factor 2")).toHaveDisplayValue("Keep");
+  expect(screen.getByLabelText("Your move, factor 2")).toHaveDisplayValue("Cut back");
+  set("You today, factor 2", "3");
+  expect(screen.getByLabelText("Your move, factor 2")).toHaveDisplayValue("Keep");
   set("Planned score, factor 2", "9");
-  expect(screen.getByLabelText("Move, factor 2")).toHaveDisplayValue("Raise");
+  expect(screen.getByLabelText("Your move, factor 2")).toHaveDisplayValue("Raise");
 });
 
 test("only moves that make sense are offered", async () => {
   await open(full);
   const options = (label) => [...screen.getByLabelText(label).options].map((o) => o.textContent);
-  expect(options("Move, factor 4")).toEqual(["Keep", "Add"]);
-  expect(options("Move, factor 1")).toEqual(["Drop", "Cut back", "Keep", "Raise"]);
+  expect(options("Your move, factor 4")).toEqual(["Keep", "Add"]);
+  expect(options("Your move, factor 1")).toEqual(["Drop", "Cut back", "Keep", "Raise"]);
 });
 
 test("without your own score there's no move to pick", async () => {
   await open(one("", ""));
-  expect(screen.queryByLabelText("Move, factor 1")).toBeNull();
+  expect(screen.queryByLabelText("Your move, factor 1")).toBeNull();
   expect(screen.getByText("Score yourself to pick a move.")).toBeInTheDocument();
 });
 
 test("scores stay from 0 to 10, and a cleared one goes back to not scored", async () => {
   await open(full);
-  set("Your score today, factor 1", "14");
+  set("You today, factor 1", "14");
   set("Big meal-kit brand, factor 1", "");
   await wait();
   expect(lastSavedData().factors[0]).toMatchObject({ you: 10, rivals: [9, "", 3] });
@@ -123,7 +123,7 @@ test("says so when nothing pays for the additions, or nothing is added", async (
 test("the chart waits for two scored factors", async () => {
   await open(one(5, 9));
   expect(screen.queryByRole("img", { name: /Scores from 0 to 10/ })).toBeNull();
-  expect(screen.getByText("Score two or more factors to see the chart.")).toBeInTheDocument();
+  expect(screen.getByText("Score yourself and a rival on two or more factors to see the chart.")).toBeInTheDocument();
 });
 
 test("adding a factor starts it unscored", async () => {
@@ -163,5 +163,19 @@ test.each([
   await open(full, "pro");
   await applyCoach(action, label);
   expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
+  expectNoSaveOnOpen();
+});
+
+test("only claims to stand apart from the rivals you've scored", async () => {
+  await open({ rivals: ["A", "B"], factors: [{ name: "X", you: 8, rivals: [2, ""] }, { name: "Y", you: 9, rivals: [3, ""] }] });
+  expect(region("Factors where your plan stands apart")).toHaveTextContent("Apart means 3 points or more from every rival you've scored.");
+  expect(screen.getByRole("img", { name: /You stand apart from every rival you've scored on 2 today/ })).toBeInTheDocument();
+});
+
+test("a coach move that's already chosen leaves your planned score alone", async () => {
+  await open(one(4, 9), "pro");
+  await applyCoach({ type: "suggest_move", payload: { factor: "Price", move: "raise" } }, "Use this move");
+  await wait();
+  expect(screen.getByLabelText("Planned score, factor 1")).toHaveValue(9);
   expectNoSaveOnOpen();
 });

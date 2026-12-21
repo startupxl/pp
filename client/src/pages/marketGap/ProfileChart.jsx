@@ -86,7 +86,7 @@ export default function ProfileChart({ factors, rivals }) {
           height={H}
           viewBox={`0 0 ${width} ${H}`}
           role="img"
-          aria-label={`Scores from 0 to 10 on ${factors.length} factors. You stand apart from every rival on ${today} today and ${plan} in your plan.`}
+          aria-label={`Scores from 0 to 10 on ${factors.length} factors. You stand apart from every rival you've scored on ${today} today and ${plan} in your plan.`}
           className="block max-w-full"
           fill="none"
           onMouseLeave={() => setPicked(null)}

@@ -32,13 +32,14 @@ test("a missing score breaks the line and draws no point", () => {
   const c = draw({ rivals: ["A"], factors: [{ name: "X", you: 5, rivals: [4] }, { name: "Y", you: 6, rivals: [""] }, { name: "Z", you: 7, rivals: [3] }] });
   const rival = c.querySelector('[data-line="rival-0"]').getAttribute("d");
   expect(rival.match(/M/g)).toHaveLength(2);
+  expect(rival.match(/[ML]/g)).toHaveLength(2); // two scores, two points: the missing one isn't drawn at 0
   expect(c.querySelectorAll('[data-mark="rival-0"]')).toHaveLength(2);
   for (const l of lines(c)) expect(l.getAttribute("d")).not.toMatch(/NaN|undefined|null/);
 });
 
 test("says in words what the chart shows", () => {
   draw(full);
-  expect(screen.getByRole("img")).toHaveAccessibleName("Scores from 0 to 10 on 8 factors. You stand apart from every rival on 1 today and 4 in your plan.");
+  expect(screen.getByRole("img")).toHaveAccessibleName("Scores from 0 to 10 on 8 factors. You stand apart from every rival you've scored on 1 today and 4 in your plan.");
 });
 
 test("pointing at a factor reads out its scores", () => {

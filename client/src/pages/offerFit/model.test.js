@@ -16,7 +16,9 @@ test("with nothing rated 4 or 5 it counts every need", () => {
 
 test("the biggest gap is the highest rated, first in the list on a tie", () => {
   expect(analyzeOfferFit({ needs: [N("A", 3), N("B", 5), N("C", 5)] }).gap.need).toBe("B");
-  expect(analyzeOfferFit({ needs: [N("A", 3, "yes")] }).gap).toBeNull();
+  expect(analyzeOfferFit({ needs: [N("A", 3, "yes")] })).toMatchObject({ gap: null, unanswered: 0 });
+  expect(analyzeOfferFit({ needs: [N("A", ""), N("B", 1)] }).gap.need).toBe("B");
+  expect(analyzeOfferFit({ needs: [N("A", ""), N("B", "")] })).toMatchObject({ gap: null, unanswered: 2 });
 });
 
 test("being told isn't proof, and proof without an answer doesn't count", () => {

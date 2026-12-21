@@ -8,7 +8,7 @@ import { btn, btnSm, card, field } from "../components/ui";
 import { AnswerCard, EmptyHint, LineField, NumberField, RemoveButton, SelectField, Stat } from "../components/blocks";
 import { coachNumber, coachText } from "../lib/coach";
 import { clamp } from "../lib/num";
-import { analyzeMarketGap, MAX_RIVALS, MOVES, movesFor, planFor, removeRival, withDefaults } from "./marketGap/model";
+import { analyzeMarketGap, MAX_RIVALS, MOVES, moveFor, movesFor, planFor, removeRival, withDefaults } from "./marketGap/model";
 import ProfileChart from "./marketGap/ProfileChart";
 
 const COACH_ACTIONS = [
@@ -97,7 +97,8 @@ export default function MarketGap() {
       const name = coachText(p.factor);
       const i = name ? factors.findIndex((f) => same(f?.name, name)) : -1;
       if (i < 0 || !movesFor(factors[i].you).includes(p.move)) return false;
-      setAt(i, { plan: planFor(p.move, factors[i].you) });
+      // Already that move: keep the planned score the person chose.
+      if (moveFor(factors[i].you, factors[i].plan) !== p.move) setAt(i, { plan: planFor(p.move, factors[i].you) });
       return true;
     }
     return false;
@@ -112,7 +113,7 @@ export default function MarketGap() {
             value={a.scored ? `${a.apartPlan} of ${a.scored}` : "—"}
             sub={
               a.scored
-                ? `Today it's ${a.apartToday}. Apart means 3 points or more from every rival.${a.unscored ? ` ${a.unscored} not scored yet.` : ""}`
+                ? `Today it's ${a.apartToday}. Apart means 3 points or more from every rival you've scored.${a.unscored ? ` ${a.unscored} not scored yet.` : ""}`
                 : "Score yourself and a rival to see where you stand apart."
             }
             className="sm:col-span-2 xl:col-span-1"
@@ -130,7 +131,7 @@ export default function MarketGap() {
 
         <section className={`${card} min-w-0 p-4`} aria-labelledby="mg-chart">
           <h2 id="mg-chart" className="mb-3 text-[15px] font-bold text-ink">You against your rivals</h2>
-          {a.scored >= 2 ? <ProfileChart factors={a.factors} rivals={rivalNames} /> : <p className="text-sm text-ink-3">Score two or more factors to see the chart.</p>}
+          {a.scored >= 2 ? <ProfileChart factors={a.factors} rivals={rivalNames} /> : <p className="text-sm text-ink-3">Score yourself and a rival on two or more factors to see the chart.</p>}
         </section>
 
         <section className={`${card} p-4`} aria-labelledby="mg-rivals">
@@ -173,7 +174,7 @@ export default function MarketGap() {
                     </div>
                     <div className="mt-2.5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                       <Labelled label="You today">
-                        <NumberField label={`Your score today, factor ${i + 1}`} min="0" max="10" allowBlank value={f?.you} onChange={(v) => setAt(i, { you: inRange(v) })} />
+                        <NumberField label={`You today, factor ${i + 1}`} min="0" max="10" allowBlank value={f?.you} onChange={(v) => setAt(i, { you: inRange(v) })} />
                       </Labelled>
                       {rivalNames.map((name, r) => (
                         <Labelled key={r} label={name}>
@@ -187,7 +188,7 @@ export default function MarketGap() {
                       ) : (
                         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                           <Labelled label="Your move">
-                            <SelectField label={`Move, factor ${i + 1}`} value={move} options={movesFor(f.you).map((value) => ({ value, label: MOVES[value] }))} onChange={(m) => setAt(i, { plan: planFor(m, f.you) })} />
+                            <SelectField label={`Your move, factor ${i + 1}`} value={move} options={movesFor(f.you).map((value) => ({ value, label: MOVES[value] }))} onChange={(m) => setAt(i, { plan: planFor(m, f.you) })} />
                           </Labelled>
                           <Labelled label="Planned score">
                             <NumberField label={`Planned score, factor ${i + 1}`} min="0" max="10" allowBlank value={f.plan} placeholder={String(a.factors[i].you)} onChange={(v) => setAt(i, { plan: inRange(v) })} />

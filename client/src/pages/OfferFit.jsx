@@ -108,9 +108,9 @@ export default function OfferFit() {
           />
           <Stat
             label="Biggest need you don't answer"
-            value={a.gap ? a.gap.need : a.total ? "None. You answer them all." : "—"}
+            value={a.gap ? a.gap.need : a.unanswered ? "Rate your needs to find it." : a.total ? "None. You answer them all." : "—"}
             valueClassName={smallValue}
-            sub={a.gap?.matters ? `Matters ${a.gap.matters} of 5` : undefined}
+            sub={a.gap ? `Matters ${a.gap.matters} of 5` : undefined}
           />
           <Stat label="Answers with proof" value={a.answers ? `${a.proven} of ${a.answers}` : "—"} sub="They tried it or paid for it. Being told doesn't count." />
         </div>
@@ -150,7 +150,7 @@ export default function OfferFit() {
                         <LineField label={`What your offer does about it, need ${i + 1}`} value={str(n?.answer)} placeholder="Leave blank if nothing yet" onChange={(answer) => setAt(i, { answer })} className="w-full" />
                       </Labelled>
                       <Labelled label="Proof it works for them">
-                        <SelectField label={`Proof, need ${i + 1}`} value={str(n?.proof) || "none"} options={PROOF_OPTIONS} onChange={(proof) => setAt(i, { proof })} />
+                        <SelectField label={`Proof it works for them, need ${i + 1}`} value={str(n?.proof) || "none"} options={PROOF_OPTIONS} onChange={(proof) => setAt(i, { proof })} />
                       </Labelled>
                     </div>
                   </li>

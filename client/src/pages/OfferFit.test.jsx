@@ -46,7 +46,7 @@ test("with nothing rated 4 or 5 it counts every need", async () => {
 test("rating a need and choosing its proof save", async () => {
   await open({ needs: [{ id: "a", need: "A", answer: "yes", proof: "none" }] });
   fireEvent.click(within(screen.getByRole("radiogroup", { name: "Matters, need 1" })).getByRole("radio", { name: "5 of 5" }));
-  fireEvent.change(screen.getByLabelText("Proof, need 1"), { target: { value: "paid" } });
+  fireEvent.change(screen.getByLabelText("Proof it works for them, need 1"), { target: { value: "paid" } });
   await wait();
   expect(lastSavedData().needs[0]).toEqual({ id: "a", need: "A", answer: "yes", matters: 5, proof: "paid" });
   expect(region("Answers with proof")).toHaveTextContent("1 of 1");
@@ -54,7 +54,7 @@ test("rating a need and choosing its proof save", async () => {
 
 test("an unknown proof shows as stored and doesn't count", async () => {
   await open({ needs: [{ need: "A", matters: 5, answer: "yes", proof: "survey" }] });
-  expect(screen.getByLabelText("Proof, need 1")).toHaveDisplayValue("survey");
+  expect(screen.getByLabelText("Proof it works for them, need 1")).toHaveDisplayValue("survey");
   expect(region("Answers with proof")).toHaveTextContent("0 of 1");
 });
 
@@ -110,4 +110,11 @@ test.each([
   await applyCoach(action, label);
   expect(screen.getByText(/couldn't be added automatically/)).toBeInTheDocument();
   expectNoSaveOnOpen();
+});
+
+test("doesn't call a need the biggest until it's rated", async () => {
+  await open({ needs: [{ need: "A", matters: 5, answer: "yes" }, { need: "B" }] });
+  expect(region("Biggest need you don't answer")).toHaveTextContent("Rate your needs to find it.");
+  fireEvent.change(screen.getByLabelText("What your offer does about it, need 2"), { target: { value: "yes" } });
+  expect(region("Biggest need you don't answer")).toHaveTextContent("None. You answer them all.");
 });
