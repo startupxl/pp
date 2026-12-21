@@ -2,10 +2,10 @@ import { useParams } from "react-router-dom";
 import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card } from "../components/ui";
 import { AnswerCard, ItemList, NumberField, Stat } from "../components/blocks";
 import { money } from "../lib/format";
-import { num } from "../lib/num";
 import { analyzePl, scenarioKey, withDefaults, SCENARIOS } from "./plForecast/model";
 
 const COACH_ACTIONS = [
@@ -54,9 +54,9 @@ function ForecastChart({ months, max }) {
 
 export default function PlForecasting() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="pl_forecasting" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="pl_forecasting" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzePl(data);
   const current = scenarioKey(data);
@@ -67,9 +67,10 @@ export default function PlForecasting() {
     if (s.action?.type !== "add_line") return false;
     const p = s.action.payload || {};
     const key = typeof p.kind === "string" && Object.hasOwn(KIND_KEY, p.kind) ? KIND_KEY[p.kind] : null;
-    const label = String(p.label ?? "").trim();
-    if (!key || !label) return false;
-    update((d) => ({ ...d, [key]: [...list(d[key]), { id: `${key[0]}${Date.now()}`, label, amount: num(p.amount) }] }));
+    const label = coachText(p.label);
+    const amount = coachNumber(p.amount, 0);
+    if (!key || !label || amount === null) return false;
+    update((d) => ({ ...d, [key]: [...list(d[key]), { id: `${key[0]}${Date.now()}`, label, amount }] }));
     return true;
   }
 

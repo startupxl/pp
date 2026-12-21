@@ -2,6 +2,7 @@
 // they can be checked and screenshotted locally. Not included in production builds.
 //   /dev/gallery/home/full   /dev/gallery/burn_rate/sparse?plan=pro
 //   /dev/gallery/ice_scoring/new shows a document just created from the Library
+//   /dev/gallery/burn_rate/error can't load; /dev/gallery/burn_rate/text has its numbers stored as text ("25k")
 import { useMemo } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { api } from "../api";
@@ -90,8 +91,12 @@ import * as swotFixture from "../fixtures/swot";
 const PAGES = { home: Home, library: Library, work: MyWork, product_analytics: ProductAnalytics, social_media_strategy: SocialMediaStrategy, content_calendar: ContentCalendar, lead_management: LeadManagement, sales_pipeline: SalesPipeline, moscow_prioritization: MoscowPrioritization, ice_scoring: IceScoring, recruitment_funnel: RecruitmentFunnel, hiring_scorecard: HiringScorecard, onboarding_roadmap: OnboardingRoadmap, compliance_hub: ComplianceHub, team_capacity_heatmap: TeamCapacityHeatmap, customer_health_scorecard: CustomerHealthScorecard, user_persona: UserPersona, customer_journey: CustomerJourney, jtbd_workshop: JtbdWorkshop, empathy_map: EmpathyMap, investor_relations: InvestorRelations, equity_management: EquityManagement, pl_forecasting: PlForecasting, cash_flow_projection: CashFlowProjection, tell_show_tell: TellShowTell, communication_audit: CommunicationAudit, logic_tree: LogicTree, mece: Mece, bluf_workshop: BlufWorkshop, pyramid: Pyramid, cynefin_framework: CynefinFramework, five_whys: FiveWhys, hero_journey: HeroJourney, scqa: Scqa, prep_framework: PrepFramework, star_framework: StarFramework, issue_tree: IssueTree, burn_rate: BurnRate, lean_canvas: LeanCanvas, performance_review: PerformanceReview, three_sixty_feedback: ThreeSixtyFeedback, capacity_planning: CapacityPlanning, project_workspace: ProjectWorkspace, critical_path: CriticalPath, sprint_planning: SprintPlanning, retrospective: Retrospective, skill_matrix: SkillMatrix, raci: Raci, project_charter: ProjectCharter, product_roadmap: ProductRoadmap, okr: Okr, eisenhower_matrix: EisenhowerMatrix, innovation_sandbox: InnovationSandbox, systems_thinking: SystemsThinking, decision_sir: SirWorkshop, mckinsey_7s: Mckinsey7s, balanced_scorecard: BalancedScorecard, gtm_strategy: GtmStrategy, first_principles: FirstPrinciples, hypothesis: Hypothesis, initiative_workshop: InitiativeWorkshop, strategic_cascade: StrategicCascade, pricing_packaging: PricingPackaging, competitive_benchmarking: CompetitiveBenchmarking, market_sizing: MarketSizing, unit_economics: UnitEconomics, porter: Porter, porter_five_forces: PorterFiveForces, three_horizons: ThreeHorizons, ge_mckinsey: GeMcKinsey, risk_assessment: RiskAssessment, stakeholder_mapping: StakeholderMapping, core_competency: CoreCompetency, vrio: Vrio, swot: Workshop, swot_results: Dashboard };
 const TITLES = Object.fromEntries(SAMPLE_WORK.map((w) => [w.type, w.title]));
 
+const asText = (v) =>
+  typeof v === "number" ? `${v}k` : Array.isArray(v) ? v.map(asText) : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, asText(x)])) : v;
+
 function installMockApi(screen, variant, plan) {
-  const data = structuredClone((variant === "new" ? TOOL_CONFIG[screen]?.buildData?.() : FIXTURES[screen]?.[variant]) ?? {});
+  const stored = structuredClone((variant === "new" ? TOOL_CONFIG[screen]?.buildData?.() : FIXTURES[screen]?.[variant === "text" ? "full" : variant]) ?? {});
+  const data = variant === "text" ? asText(stored) : stored;
   const ai = plan !== "free";
   Object.assign(api, {
     getFrameworks: async () => ({ frameworks }),
@@ -103,7 +108,10 @@ function installMockApi(screen, variant, plan) {
     generateAnalysis: async (id, contextText) => ({ session: { ...swotFixture.full, contextText }, analysis: swotFixture.analysis }),
     commitSession: async () => swotFixture.committed,
     getBillingStatus: async () => ({ plan, aiIncluded: ai }),
-    getDocument: async () => ({ id: 1, type: screen, title: TITLES[screen] || FIXTURES[screen]?.title || "Sample", data }),
+    getDocument: async () => {
+      if (variant === "error") throw new TypeError("Failed to fetch");
+      return { id: 1, type: screen, title: TITLES[screen] || FIXTURES[screen]?.title || "Sample", data };
+    },
     updateDocument: async (id, patch) => ({ id, type: screen, ...patch }),
     aiCoach: async () => ({
       reply: "Two things to look at.",

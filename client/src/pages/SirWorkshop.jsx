@@ -29,10 +29,10 @@ function Part({ id, n, title, hint, active, children }) {
 
 export default function SirWorkshop() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: normalizeSir });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: normalizeSir });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="decision_sir" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="decision_sir" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeSir(data);
   const set = (key, v) => update((d) => ({ ...d, [key]: v }));

@@ -3,10 +3,10 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card } from "../components/ui";
 import { AnswerCard, EmptyHint, ItemList, LineField, NumberField, Stat } from "../components/blocks";
 import { money } from "../lib/format";
-import { num, numOrNull } from "../lib/num";
 import { analyzeHealth, healthTier, withDefaults } from "./customerHealth/model";
 
 const COACH_ACTIONS = [
@@ -87,9 +87,9 @@ function Accounts({ accounts, onSet, onRemove }) {
 
 export default function CustomerHealthScorecard() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="customer_health_scorecard" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="customer_health_scorecard" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeHealth(data);
   const accounts = list(data.accounts);
@@ -110,10 +110,11 @@ export default function CustomerHealthScorecard() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_account") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
-    if (!name) return false;
-    const score = numOrNull(p.score);
-    addAccount({ name, score: score === null ? "" : Math.min(100, Math.max(0, score)), arr: num(p.arr), nextStep: String(p.nextStep ?? "").trim() });
+    const name = coachText(p.name);
+    const score = coachNumber(p.score, "");
+    const arr = coachNumber(p.arr, 0);
+    if (!name || score === null || arr === null) return false;
+    addAccount({ name, score: score === "" ? "" : Math.min(100, Math.max(0, score)), arr, nextStep: coachText(p.nextStep) });
     return true;
   }
 

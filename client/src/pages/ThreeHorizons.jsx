@@ -14,10 +14,10 @@ const EXAMPLE = { h1: "“Redesign the mortgage app”", h2: "“Card for freela
 
 export default function ThreeHorizons() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [name, setName] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="three_horizons" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="three_horizons" loading={loading} error={error} onRetry={reload} />;
 
   const list = Array.isArray(data.initiatives) ? data.initiatives : [];
   const m = mix(list);

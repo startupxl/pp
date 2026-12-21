@@ -48,10 +48,10 @@ function AddForm({ label, placeholder, onAdd }) {
 
 export default function PerformanceReview() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="performance_review" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="performance_review" loading={loading} error={error} onRetry={reload} />;
 
   const comps = arr(data.competencies);
   const okrs = arr(data.okrs);

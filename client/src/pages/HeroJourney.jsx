@@ -17,10 +17,10 @@ const defaults = (stored) => ({
 
 export default function HeroJourney() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="hero_journey" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="hero_journey" loading={loading} error={error} onRetry={reload} />;
 
   const stages = data.stages;
   const a = analyzeJourney(data);

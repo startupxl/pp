@@ -27,9 +27,9 @@ function Field({ label, hint, children }) {
 
 export default function UnitEconomics() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="unit_economics" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="unit_economics" loading={loading} error={error} onRetry={reload} />;
 
   const e = computeEconomics(data);
   const set = (key) => (v) => update((d) => ({ ...d, [key]: v }));

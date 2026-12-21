@@ -121,6 +121,19 @@ describe("useFrameworkDoc", () => {
     expect(result.current.notFound).toBe(true);
   });
 
+  test("a failed load keeps its error, isn't notFound, and reload() opens the document without saving", async () => {
+    api.getDocument.mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    const { result } = await loaded();
+    expect(result.current.notFound).toBe(false);
+    expect(result.current.error).toBeInstanceOf(TypeError);
+    expect(result.current.data).toBeNull();
+    act(() => result.current.reload());
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.data?.cashBalance).toBe(1000));
+    expect(result.current.error).toBeNull();
+    expect(api.updateDocument).not.toHaveBeenCalled();
+  });
+
   test("session source uses getSession and updateSession", async () => {
     api.getSession.mockResolvedValue({ id: 3, title: "SWOT", userId: "u", stage: "context", contextText: "abc", committed: false, createdAt: "x", updatedAt: "y" });
     api.updateSession.mockImplementation(async (id, patch) => ({ id: 3, title: "SWOT", ...patch }));

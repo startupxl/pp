@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, NumberField, LineField, EmptyHint } from "../components/blocks";
 import { pct } from "../lib/format";
@@ -58,9 +59,9 @@ function AddHolder({ onAdd }) {
 
 export default function EquityManagement() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="equity_management" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="equity_management" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeEquity(data);
   const holders = list(data.shareholders);
@@ -73,9 +74,11 @@ export default function EquityManagement() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_shareholder") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
-    if (!name) return false;
-    addHolder({ name, type: SHARE_CLASSES.includes(p.type) ? p.type : "Common", shares: num(p.shares) });
+    const name = coachText(p.name);
+    const type = coachText(p.type) || "Common";
+    const shares = coachNumber(p.shares, 0);
+    if (!name || !SHARE_CLASSES.includes(type) || shares === null) return false;
+    addHolder({ name, type, shares });
     return true;
   }
 

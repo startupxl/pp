@@ -20,10 +20,10 @@ const blankResource = (name, description) => ({ id: `res${Date.now()}`, name, de
 
 export default function Vrio() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [draft, setDraft] = useState({ name: "", description: "" });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="vrio" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="vrio" loading={loading} error={error} onRetry={reload} />;
 
   const resources = Array.isArray(data.resources) ? data.resources : [];
   const s = summarize(resources);

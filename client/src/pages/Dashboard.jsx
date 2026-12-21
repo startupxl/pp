@@ -17,9 +17,9 @@ const sentence = (s) => {
 export default function Dashboard() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { loading, notFound, doc, data, title, saveState, rename, retry } = useFrameworkDoc({ source: "session", id, defaults: () => ({}) });
+  const { loading, notFound, error, reload, doc, data, title, saveState, rename, retry } = useFrameworkDoc({ source: "session", id, defaults: () => ({}) });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="swot" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="swot" loading={loading} error={error} onRetry={reload} />;
 
   const analysis = doc?.analysis || null;
   const insights = Array.isArray(analysis?.insights) ? analysis.insights : [];

@@ -43,11 +43,11 @@ function Note({ note, onChange, onVote, onAction, onRemove }) {
 
 export default function Retrospective() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [drafts, setDrafts] = useState({ start: "", stop: "", continue: "" });
   const [action, setAction] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="retrospective" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="retrospective" loading={loading} error={error} onRetry={reload} />;
 
   const columns = data.columns && typeof data.columns === "object" ? data.columns : {};
   const actions = arr(data.actionItems);

@@ -51,13 +51,13 @@ const withRoot = (data) => ({ ...data, nodes: Array.isArray(data?.nodes) && data
 
 export default function IssueTree() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withRoot });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withRoot });
   const [selectedId, setSelectedId] = useState(null);
   const [pickedStep, setPickedStep] = useState(null);
 
   const setNodes = useCallback((nodes) => update((d) => ({ ...d, nodes })), [update]);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="issue_tree" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="issue_tree" loading={loading} error={error} onRetry={reload} />;
 
   const nodes = data.nodes;
   const steps = treeSteps(nodes);

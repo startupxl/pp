@@ -4,6 +4,8 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
+import { isDate } from "../lib/date";
 import { AnswerCard, EmptyHint, NumberField, ProgressField } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { PX_PER_DAY, averageProgress, computeTimeline, diffDays, finishDate, formatDate } from "./projectWorkspace/model";
@@ -76,10 +78,10 @@ function Gantt({ timeline, today }) {
 
 export default function ProjectWorkspace() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [draft, setDraft] = useState(blank);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="project_workspace" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="project_workspace" loading={loading} error={error} onRetry={reload} />;
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -99,8 +101,11 @@ export default function ProjectWorkspace() {
   }
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_task" || !String(p.name || "").trim() || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.start || ""))) return false;
-    addTask({ name: String(p.name).trim(), start: p.start, duration: Number(p.duration) > 0 ? Number(p.duration) : 1, milestone: false });
+    if (s.action?.type !== "add_task" || !isDate(p.start)) return false;
+    const name = coachText(p.name);
+    const duration = coachNumber(p.duration, 1);
+    if (!name || duration === null) return false;
+    addTask({ name, start: p.start, duration: duration > 0 ? duration : 1, milestone: false });
     return true;
   }
 

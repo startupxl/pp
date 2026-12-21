@@ -26,11 +26,12 @@ let plan = { loading: false, plan: "free", aiIncluded: false };
 export const mockUsePlan = () => plan;
 export const mockUseAuth = () => ({ user: { email: "test@example.com" }, logout: vi.fn() });
 
-/** Renders a framework page at /<route>/1 with the fixture as the stored document's data. */
-export function renderFrameworkPage(Page, { route, type, fixture, title = "Test document", planName = "free" }) {
+/** Renders a framework page at /<route>/1 with the fixture as the stored document's data. `failLoads`: errors the first loads fail with. */
+export function renderFrameworkPage(Page, { route, type, fixture, title = "Test document", planName = "free", failLoads = [] }) {
   for (const fn of Object.values(mockApi)) fn.mockReset();
   plan = { loading: false, plan: planName, aiIncluded: planName !== "free" };
   mockApi.getDocument.mockResolvedValue({ id: 1, type, title, data: structuredClone(fixture) });
+  for (const error of failLoads) mockApi.getDocument.mockRejectedValueOnce(error);
   mockApi.updateDocument.mockImplementation(async (id, patch) => ({ id, type, title, data: fixture, ...patch }));
   mockApi.listDocuments.mockResolvedValue({ documents: [] });
   mockApi.getSessions.mockResolvedValue({ sessions: [] });

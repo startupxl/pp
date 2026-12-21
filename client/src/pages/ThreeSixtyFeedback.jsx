@@ -44,12 +44,12 @@ function AddRow({ label, placeholder, onAdd, children }) {
 
 export default function ThreeSixtyFeedback() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [picked, setPicked] = useState(null);
   const [priority, setPriority] = useState("Medium");
   const [source, setSource] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="three_sixty_feedback" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="three_sixty_feedback" loading={loading} error={error} onRetry={reload} />;
 
   const comps = arr(data.competencies);
   const johari = data.johari && typeof data.johari === "object" ? data.johari : {};

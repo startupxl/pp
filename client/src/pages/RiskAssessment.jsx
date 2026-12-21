@@ -3,6 +3,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { AnswerCard, EmptyHint, Stat } from "../components/blocks";
 import { card } from "../components/ui";
 import { analyzeRisk, sampleRisks, severityFor } from "./riskAssessment/model";
@@ -16,9 +17,9 @@ const clamp5 = (v) => Math.max(1, Math.min(5, Math.round(Number(v) || 3)));
 
 export default function RiskAssessment() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="risk_assessment" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="risk_assessment" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeRisk(data);
   const list = data.risks;
@@ -28,8 +29,12 @@ export default function RiskAssessment() {
 
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_risk" || !String(p.description || "").trim()) return false;
-    addRisk({ description: String(p.description).trim(), detail: String(p.detail || ""), likelihood: clamp5(p.likelihood), impact: clamp5(p.impact), category: String(p.category || "") });
+    if (s.action?.type !== "add_risk") return false;
+    const description = coachText(p.description);
+    const likelihood = coachNumber(p.likelihood, 3);
+    const impact = coachNumber(p.impact, 3);
+    if (!description || likelihood === null || impact === null) return false;
+    addRisk({ description, detail: coachText(p.detail), likelihood: clamp5(likelihood), impact: clamp5(impact), category: coachText(p.category) });
     return true;
   }
 

@@ -14,10 +14,10 @@ const pct = (v) => (v === null ? "—" : `${v.toFixed(v < 10 ? 1 : 0)}%`);
 
 export default function GtmStrategy() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [icp, setIcp] = useState({ name: "", industry: "", size: "" });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="gtm_strategy" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="gtm_strategy" loading={loading} error={error} onRetry={reload} />;
 
   const stages = Array.isArray(data.funnelStages) ? data.funnelStages : [];
   const checklist = Array.isArray(data.checklist) ? data.checklist : [];

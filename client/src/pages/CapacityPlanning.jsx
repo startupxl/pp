@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { AnswerCard, EmptyHint, NumberField } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { analyzeCapacity, projectPct, tierFor } from "./capacityPlanning/model";
@@ -23,11 +24,11 @@ function Bar({ pct, tone }) {
 
 export default function CapacityPlanning() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [member, setMember] = useState({ name: "", role: "", capacityHours: 40, allocatedHours: 0 });
   const [project, setProject] = useState({ name: "", totalHours: "", allocatedHours: "" });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="capacity_planning" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="capacity_planning" loading={loading} error={error} onRetry={reload} />;
 
   const members = arr(data.members);
   const projects = arr(data.projects);
@@ -49,8 +50,11 @@ export default function CapacityPlanning() {
   }
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_member" || !String(p.name || "").trim()) return false;
-    addMember({ name: String(p.name).trim(), role: String(p.role || "").trim(), capacityHours: Number(p.capacityHours) > 0 ? Number(p.capacityHours) : 40, allocatedHours: 0 });
+    if (s.action?.type !== "add_member") return false;
+    const name = coachText(p.name);
+    const capacityHours = coachNumber(p.capacityHours, 40);
+    if (!name || capacityHours === null) return false;
+    addMember({ name, role: coachText(p.role), capacityHours: capacityHours > 0 ? capacityHours : 40, allocatedHours: 0 });
     return true;
   }
 

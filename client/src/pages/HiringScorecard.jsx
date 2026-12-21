@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, EmptyHint, ItemList, LineField, NumberField, RatingField } from "../components/blocks";
 import { has } from "../lib/text";
@@ -50,10 +51,10 @@ function AddCriterion({ onAdd }) {
 
 export default function HiringScorecard() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="hiring_scorecard" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="hiring_scorecard" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeHiring(data);
   const criteria = list(data.criteria);
@@ -76,9 +77,10 @@ export default function HiringScorecard() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_criterion") return false;
     const p = s.action.payload || {};
-    const label = String(p.label ?? "").trim();
-    if (!label) return false;
-    addCriterion({ label, weight: num(p.weight) });
+    const label = coachText(p.label);
+    const weight = coachNumber(p.weight, 0);
+    if (!label || weight === null) return false;
+    addCriterion({ label, weight });
     return true;
   }
 

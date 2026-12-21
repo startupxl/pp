@@ -66,10 +66,10 @@ function AddItem({ column, onAdd }) {
 
 export default function MoscowPrioritization() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
   const keepFocus = useKeepFocus();
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="moscow_prioritization" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="moscow_prioritization" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeMoscow(data);
   const setAt = (i, patch) => update((d) => ({ ...d, tasks: list(d.tasks).map((t, j) => (j === i ? { ...t, ...patch } : t)) }));

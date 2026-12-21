@@ -6,6 +6,7 @@ import Icon from "../components/Icon";
 import { AnswerCard, ProgressField, NumberField, EmptyHint } from "../components/blocks";
 import { btn, btnSm, card } from "../components/ui";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { SCORE_META, analyzeAudit, scoreOf, withDefaults } from "./communicationAudit/model";
 
 const COACH_ACTIONS = [
@@ -65,9 +66,9 @@ function AddRewrite({ onAdd }) {
 
 export default function CommunicationAudit() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="communication_audit" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="communication_audit" loading={loading} error={error} onRetry={reload} />;
 
   const { scores, redundantTerms, rewrites } = data;
   const analysis = analyzeAudit(data);
@@ -80,14 +81,15 @@ export default function CommunicationAudit() {
   function applySuggestion(s) {
     const p = s.action?.payload || {};
     if (s.action?.type === "add_term") {
-      const term = String(p.term || "").trim();
-      if (!term) return false;
-      addTerm(term, Math.max(1, Math.round(Number(p.count)) || 1));
+      const term = coachText(p.term);
+      const count = coachNumber(p.count, 1);
+      if (!term || count === null) return false;
+      addTerm(term, Math.max(1, Math.round(count)));
       return true;
     }
     if (s.action?.type === "add_rewrite") {
-      const original = String(p.original || "").trim();
-      const rewrite = String(p.rewrite || "").trim();
+      const original = coachText(p.original);
+      const rewrite = coachText(p.rewrite);
       if (!original || !rewrite) return false;
       addRewrite(original, rewrite);
       return true;

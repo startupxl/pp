@@ -66,10 +66,10 @@ function AddDeal({ onAdd }) {
 
 export default function SalesPipeline() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
   const keepFocus = useKeepFocus();
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="sales_pipeline" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="sales_pipeline" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzePipeline(data);
   const setAt = (i, patch) => update((d) => ({ ...d, deals: list(d.deals).map((x, j) => (j === i ? { ...x, ...patch } : x)) }));

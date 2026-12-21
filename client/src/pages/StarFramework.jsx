@@ -15,10 +15,10 @@ const defaults = (stored) => ({ situation: "", task: "", action: "", result: "",
 
 export default function StarFramework() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="star_framework" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="star_framework" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeStar(data);
   const steps = STEPS.map((s) => ({ key: s.key, label: s.label, done: has(data[s.key]) }));

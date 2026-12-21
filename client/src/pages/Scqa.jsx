@@ -15,10 +15,10 @@ const defaults = (stored) => ({ situation: "", complication: "", question: "", a
 
 export default function Scqa() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="scqa" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="scqa" loading={loading} error={error} onRetry={reload} />;
 
   const story = storyText(data);
   const written = partsWritten(data);

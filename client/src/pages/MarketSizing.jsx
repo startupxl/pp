@@ -16,9 +16,9 @@ const MARKETS = [
 
 export default function MarketSizing() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="market_sizing" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="market_sizing" loading={loading} error={error} onRetry={reload} />;
 
   const s = computeSizing(data);
   const warning = sizeWarning(data);

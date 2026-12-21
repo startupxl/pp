@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { NumberField, PlotGrid } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { ORDER, QUADRANTS, group, quadrantFor, sampleStakeholders } from "./stakeholderMapping/model";
@@ -16,10 +17,10 @@ const defaults = (stored) => ({ ...stored, stakeholders: Array.isArray(stored.st
 
 export default function StakeholderMapping() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [draft, setDraft] = useState({ name: "", role: "" });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="stakeholder_mapping" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="stakeholder_mapping" loading={loading} error={error} onRetry={reload} />;
 
   const list = data.stakeholders;
   const g = group(list);
@@ -37,9 +38,13 @@ export default function StakeholderMapping() {
 
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_stakeholder" || !String(p.name || "").trim()) return false;
-    const n = (v) => (Number.isFinite(Number(v)) ? Math.max(0, Math.min(100, Number(v))) : 50);
-    addOne(String(p.name).trim(), String(p.role || "").trim(), n(p.power), n(p.interest));
+    if (s.action?.type !== "add_stakeholder") return false;
+    const name = coachText(p.name);
+    const power = coachNumber(p.power, 50);
+    const interest = coachNumber(p.interest, 50);
+    if (!name || power === null || interest === null) return false;
+    const limit = (v) => Math.max(0, Math.min(100, v));
+    addOne(name, coachText(p.role), limit(power), limit(interest));
     return true;
   }
 

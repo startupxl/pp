@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { AnswerCard, EmptyHint, NumberField, Stat } from "../components/blocks";
 import { btnPrimary, card } from "../components/ui";
 import { computeCPM, removeTask, riskFor } from "./criticalPath/model";
@@ -15,10 +16,10 @@ const blank = { name: "", duration: 1, dependencies: [] };
 
 export default function CriticalPath() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [draft, setDraft] = useState(blank);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="critical_path" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="critical_path" loading={loading} error={error} onRetry={reload} />;
 
   const tasks = arr(data.tasks);
   const cpm = computeCPM(tasks.map((t, index) => ({ ...t, index })));
@@ -36,8 +37,11 @@ export default function CriticalPath() {
   }
   function applySuggestion(s) {
     const p = s.action?.payload || {};
-    if (s.action?.type !== "add_task" || !String(p.name || "").trim()) return false;
-    addTask({ name: String(p.name).trim(), duration: Number(p.duration) > 0 ? Number(p.duration) : 1, dependencies: [] });
+    if (s.action?.type !== "add_task") return false;
+    const name = coachText(p.name);
+    const duration = coachNumber(p.duration, 1);
+    if (!name || duration === null) return false;
+    addTask({ name, duration: duration > 0 ? duration : 1, dependencies: [] });
     return true;
   }
 

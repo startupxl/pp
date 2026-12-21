@@ -14,11 +14,11 @@ const KEYS = new Set(CHOICES.map((c) => c.key));
 
 export default function StrategicCascade() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [picked, setPicked] = useState(null);
   const [tag, setTag] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="strategic_cascade" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="strategic_cascade" loading={loading} error={error} onRetry={reload} />;
 
   const steps = data.steps && typeof data.steps === "object" ? data.steps : {};
   const setStep = (key, patch) => update((d) => ({ ...d, steps: { ...(d.steps || {}), [key]: { ...(d.steps?.[key] || {}), ...patch } } }));

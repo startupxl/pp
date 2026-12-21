@@ -44,10 +44,10 @@ function TextField({ label, value, onChange, placeholder, multiline }) {
 
 export default function UserPersona() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="user_persona" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="user_persona" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzePersona(data);
   const missing = missingParts(data);

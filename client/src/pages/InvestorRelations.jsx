@@ -30,9 +30,9 @@ const list = (v) => (Array.isArray(v) ? v : []);
 
 export default function InvestorRelations() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="investor_relations" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="investor_relations" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeInvestorRelations(data);
   const capTable = list(data.capTable);

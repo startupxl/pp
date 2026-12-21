@@ -5,6 +5,7 @@ import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { notes } from "../lib/text";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, EmptyHint, LineField, NumberField, StringList } from "../components/blocks";
 import { num } from "../lib/num";
@@ -83,10 +84,10 @@ function AddOpportunity({ onAdd }) {
 
 export default function JtbdWorkshop() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="jtbd_workshop" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="jtbd_workshop" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeJtbd(data);
   const stories = list(data.jobStories);
@@ -111,9 +112,11 @@ export default function JtbdWorkshop() {
       return true;
     }
     if (s.action?.type === "add_opportunity") {
-      const name = text(p.name);
-      if (!name) return false;
-      append("opportunities", "o", { name, importance: clamp10(p.importance), satisfaction: clamp10(p.satisfaction) });
+      const name = coachText(p.name);
+      const importance = coachNumber(p.importance, 0);
+      const satisfaction = coachNumber(p.satisfaction, 0);
+      if (!name || importance === null || satisfaction === null) return false;
+      append("opportunities", "o", { name, importance: clamp10(importance), satisfaction: clamp10(satisfaction) });
       return true;
     }
     return false;

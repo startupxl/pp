@@ -27,11 +27,11 @@ const count = (v) => num(v).toLocaleString("en-US");
 
 export default function ProductAnalytics() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
   // Columns shown even when no cohort has a number in them yet.
   const [minWeeks, setMinWeeks] = useState(1);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="product_analytics" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="product_analytics" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeAnalytics(data);
   const ns = data.northStar || {};

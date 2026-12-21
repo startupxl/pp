@@ -3,9 +3,9 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card } from "../components/ui";
 import { AnswerCard, EmptyHint, LineField, NumberField } from "../components/blocks";
-import { num } from "../lib/num";
 import { analyzeCapacity, cellTier, withDefaults } from "./teamCapacity/model";
 
 const COACH_ACTIONS = [
@@ -28,9 +28,9 @@ function RemoveButton({ label, onClick, small }) {
 
 export default function TeamCapacityHeatmap() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="team_capacity_heatmap" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="team_capacity_heatmap" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeCapacity(data);
   const weeks = list(data.weeks);
@@ -75,9 +75,10 @@ export default function TeamCapacityHeatmap() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_department") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
-    if (!name) return false;
-    addDept(name, num(p.capacityHours) || 40);
+    const name = coachText(p.name);
+    const hours = coachNumber(p.capacityHours, 40);
+    if (!name || hours === null) return false;
+    addDept(name, hours || 40);
     return true;
   }
 

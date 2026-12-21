@@ -15,7 +15,7 @@
 
 | Screen / action | Empty | Loading | Error | Success | Disabled | Offline | Skeleton |
 |---|---|---|---|---|---|---|---|
-| The 7 pages: opening | Done: a just-created document rendered at 1440, 1280 and 375 (`/dev/gallery/<tool>/new`), and `newDocuments.test.jsx` checks each says what to add | Done: "Opening your …" | **Gap G1** | N/A | N/A | **Gap G1** | Gap G2 |
+| The 7 pages: opening | Done: a just-created document rendered at 1440, 1280 and 375 (`/dev/gallery/<tool>/new`), and `newDocuments.test.jsx` checks each says what to add | Done: "Opening your …" | Done: "This document didn't load" with Try again, on every framework page; a 404 keeps its own message (`FramePlaceholder.test.jsx`, `loadError.test.jsx`, `/dev/gallery/<tool>/error` at 1280 and 375) | N/A | N/A | Partly: opening offline shows the same message and Try again, no offline notice (G3) | Gap G2 |
 | The 7 pages: saving | N/A | Done: "Saving" in the top bar | Done: Retry keeps the edits (`useFrameworkDoc.test.jsx`, `FrameworkFrame.test.jsx`) | Done: "Saved" | N/A | Partly: a failed save shows Retry, no offline notice (G3) | N/A |
 
 ## Craft (C1–C12)
@@ -23,7 +23,7 @@
 | # | Area | Status | Evidence | Note |
 |---|---|---|---|---|
 | C2 | Undo over confirm | Gap G4 | – | Removing a row is immediate, with no Undo. Same on every framework page |
-| C3 | Forms and input | Done | page tests for blanks, odd stored values, limits | Unknown stages, priorities, sources, statuses and dates are shown as stored and never dropped. Exception: text stored in a number field is kept but shows as an empty box (G6) |
+| C3 | Forms and input | Done | page tests for blanks, odd stored values, limits | Unknown stages, priorities, sources, statuses and dates are shown as stored and never dropped. Text stored in a number field shows as "Saved as: 25k" in the box. A coach number the app can't read is refused, not saved as 0 (`coachNumbers.test.jsx`) |
 | C4 | Accessibility | Done | Lighthouse accessibility 100: Home, Library, Sales Pipeline, Lead Management, Content Calendar (desktop), ICE Scoring, MoSCoW, Social Media Strategy, Product Analytics (phone); every control has a unique name | No screen reader run by a person |
 | C5 | Performance | Not audited | – | Build warns that one chunk is over 500 kB (was there before this wave) |
 | C6 | Resilience | Done | `useFrameworkDoc.test.jsx` | Waiting edits are sent when the page closes; failed ones kept for Retry |
@@ -37,10 +37,16 @@
 
 | ID | Gap | Suggested fix |
 |---|---|---|
-| G1 | A document that fails to load because of the network says it "may have been deleted, or it belongs to another account" | Show a connection message with Retry unless the server answered 404 (`FramePlaceholder.jsx`; `useFrameworkDoc` already returns `error`) |
 | G2 | Loading shows a line of text, not a skeleton | Skeleton of the answer card and two panels |
 | G3 | No notice when the browser goes offline | Banner from the `online` / `offline` events |
 | G4 | No Undo after removing a row | Snackbar with Undo in `useFrameworkDoc` |
 | G5 | `/robots.txt` and `/llms.txt` on the app return the app's HTML page, and signed-in pages have no `noindex` | Serve a real `robots.txt` that disallows app routes, and send `X-Robots-Tag: noindex` |
-| G6 | Text stored where a number belongs ("25k") shows as an empty box, though the data is kept | Show "Saved as: 25k" under the box in `NumberField.jsx` |
-| G7 | On seven older pages a coach number it can't read ("$25,000") is saved as 0: Cash Flow, Customer Health, Equity, Hiring Scorecard, P&L, Recruitment Funnel, Team Capacity | Use `coachNumber` from `lib/coach.js`, as the Wave 5 pages do |
+| G8 | If a count, percentage or duration is stored as text, seven pages show "NaN": Critical Path, Project Workspace, Sprint Planning, OKR, Performance Review, Skill Matrix, Product Roadmap. Seen only with test data (`/dev/gallery/<tool>/text`); the pages themselves save numbers | Read stored values with `num` from `lib/num.js` in each page's sums |
+
+## Closed gaps
+
+| ID | Gap | Fixed by |
+|---|---|---|
+| G1 | A network failure said the document "may have been deleted" | Own message and Try again unless the server answered 404: `FramePlaceholder.jsx`, `reload` in `useFrameworkDoc.js`, all 73 framework pages |
+| G6 | Text stored in a number field showed as an empty box | "Saved as: 25k" in `NumberField.jsx` |
+| G7 | A coach number the app can't read ("$25,000", "60%") was saved as 0 or a made-up default. First listed as seven pages; it was sixteen | `coachNumber` / `coachText` on all sixteen; Equity also refuses a share class it doesn't know |

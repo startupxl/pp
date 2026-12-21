@@ -47,9 +47,9 @@ function AddInitiative({ onAdd }) {
 
 export default function IceScoring() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="ice_scoring" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="ice_scoring" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeIce(data);
   const top = a.sorted[0];

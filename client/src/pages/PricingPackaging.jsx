@@ -25,10 +25,10 @@ function Has({ on, label, onClick }) {
 
 export default function PricingPackaging() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [tierName, setTierName] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="pricing_packaging" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="pricing_packaging" loading={loading} error={error} onRetry={reload} />;
 
   const tiers = Array.isArray(data.tiers) ? data.tiers : [];
   const competitors = Array.isArray(data.competitors) ? data.competitors : [];

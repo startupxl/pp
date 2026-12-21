@@ -50,11 +50,11 @@ function Milestone({ m, prev, next, onChange, onMove, onRemove }) {
 
 export default function ProductRoadmap() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const focusLater = useFocusLater();
   const [drafts, setDrafts] = useState({});
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="product_roadmap" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="product_roadmap" loading={loading} error={error} onRetry={reload} />;
 
   const quarters = data.quarters;
   const a = analyzeRoadmap(quarters);

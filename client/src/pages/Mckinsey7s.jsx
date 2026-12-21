@@ -19,10 +19,10 @@ const pos = (i) => {
 
 export default function Mckinsey7s() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [active, setActive] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="mckinsey_7s" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="mckinsey_7s" loading={loading} error={error} onRetry={reload} />;
 
   const list = elementsFor(data);
   const a = analyze7s(data);

@@ -18,11 +18,11 @@ const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-3 py-2 text-
 
 export default function CompetitiveBenchmarking() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [rival, setRival] = useState("");
   const [feat, setFeat] = useState({ name: "", ourNote: "", tier: "parity" });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="competitive_benchmarking" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="competitive_benchmarking" loading={loading} error={error} onRetry={reload} />;
 
   const axes = Array.isArray(data.axes) ? data.axes : [];
   const competitors = Array.isArray(data.competitors) ? data.competitors : [];

@@ -36,11 +36,11 @@ function TaskRow({ task, onChange, onRemove, onMoved }) {
 
 export default function EisenhowerMatrix() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [draft, setDraft] = useState({ text: "", urgent: false, important: false });
   const focusLater = useFocusLater();
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="eisenhower_matrix" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="eisenhower_matrix" loading={loading} error={error} onRetry={reload} />;
 
   const list = data.tasks;
   const a = analyzeEisenhower(data);

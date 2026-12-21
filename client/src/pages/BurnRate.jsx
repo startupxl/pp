@@ -75,9 +75,9 @@ function CostList({ kind, title, items, onChange }) {
 
 export default function BurnRate() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="burn_rate" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="burn_rate" loading={loading} error={error} onRetry={reload} />;
 
   const p = project(data);
   const runOut = runOutLabel(p.runwayMonths);

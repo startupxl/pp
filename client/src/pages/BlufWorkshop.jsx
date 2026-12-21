@@ -32,9 +32,9 @@ function CopyButton({ text }) {
 
 export default function BlufWorkshop() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="bluf_workshop" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="bluf_workshop" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeBluf(data);
   const set = (key, value) => update((d) => ({ ...d, [key]: value }));

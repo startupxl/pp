@@ -28,6 +28,7 @@ const SOURCES = {
  * - Opening a document never saves. `defaults` fill missing fields in memory only.
  * - `update(next)` takes new data or `(prev) => next`; the save always sends the latest data.
  * - `rename(title)` saves at once. `retry()` resends whatever failed.
+ * - `reload()` tries a failed load again (`error` says why it failed; `notFound` only for a 404).
  * - A save still waiting when the page closes is sent straight away.
  */
 export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
@@ -36,6 +37,7 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
   const [data, setData] = useState(null);
   const [title, setTitle] = useState("");
   const [saveState, setSaveState] = useState("saved");
+  const [attempt, setAttempt] = useState(0); // goes up on reload()
 
   const dataRef = useRef(null);
   const titleRef = useRef("");
@@ -75,7 +77,7 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
     return () => {
       cancelled = true;
     };
-  }, [src, id]);
+  }, [src, id, attempt]);
 
   const flush = useCallback(async () => {
     clearTimeout(timerRef.current);
@@ -127,6 +129,7 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
   );
 
   const retry = useCallback(() => flush(), [flush]);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
 
   // Send a waiting save when the page closes.
   useEffect(
@@ -147,5 +150,6 @@ export function useFrameworkDoc({ source = "document", id, defaults } = {}) {
     update,
     rename,
     retry,
+    reload,
   };
 }

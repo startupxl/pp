@@ -43,10 +43,10 @@ const EMPTY = {
 
 export default function ProjectCharter() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [picked, setPicked] = useState(null);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="project_charter" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="project_charter" loading={loading} error={error} onRetry={reload} />;
 
   const completion = computeCompletion(data);
   const steps = SECTIONS.map((s) => ({ key: s.key, label: s.label, done: sectionDone(data, s.key) }));

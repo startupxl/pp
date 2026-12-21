@@ -16,11 +16,11 @@ const defaults = (stored) => ({ ...stored, skills: arr(stored.skills).length ? s
 
 export default function SkillMatrix() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [member, setMember] = useState({ name: "", role: "" });
   const [skill, setSkill] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="skill_matrix" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="skill_matrix" loading={loading} error={error} onRetry={reload} />;
 
   const skills = data.skills;
   const members = arr(data.members);

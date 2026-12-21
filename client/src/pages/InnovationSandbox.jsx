@@ -31,10 +31,10 @@ function Column({ name, count, hint, children }) {
 
 export default function InnovationSandbox() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const [draft, setDraft] = useState({ title: "", category: "" });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="innovation_sandbox" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="innovation_sandbox" loading={loading} error={error} onRetry={reload} />;
 
   const hyps = list(data.hypotheses);
   const promoted = list(data.promoted);

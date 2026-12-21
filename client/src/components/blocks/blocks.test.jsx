@@ -351,3 +351,23 @@ test("ItemList date field is a date picker, but shows a stored date it can't rea
   fireEvent.change(screen.getByLabelText("Date, piece 1"), { target: { value: "2026-01-09" } });
   expect(onChange.mock.calls[0][0][0]).toEqual({ date: "2026-01-09" });
 });
+
+test("NumberField shows stored text it can't put in the box, until the person types a number", () => {
+  const onChange = vi.fn();
+  const { rerender } = render(<NumberField label="Value" value="25k" onChange={onChange} />);
+  const box = screen.getByLabelText("Value");
+  expect(screen.getByText("Saved as: 25k")).toBeInTheDocument();
+  expect(box).toHaveAccessibleDescription("Saved as: 25k");
+  expect(onChange).not.toHaveBeenCalled();
+  box.focus();
+  fireEvent.change(box, { target: { value: "2" } });
+  rerender(<NumberField label="Value" value="2" onChange={onChange} />);
+  expect(screen.queryByText(/Saved as/)).toBeNull();
+  expect(screen.getByLabelText("Value")).toBe(box);
+  expect(box).toHaveFocus();
+});
+
+test("NumberField adds no note for numbers, number text, or nothing", () => {
+  render([5, "5", "4.5", "", null, undefined].map((v, i) => <NumberField key={i} label={`N${i}`} value={v} onChange={() => {}} />));
+  expect(screen.queryByText(/Saved as/)).toBeNull();
+});

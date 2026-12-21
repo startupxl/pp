@@ -13,11 +13,11 @@ const field = "min-w-0 rounded-[10px] border border-line-2 bg-bg px-2.5 py-2 tex
 
 export default function SystemsThinking() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [picked, setPicked] = useState(null);
   const [link, setLink] = useState({ from: "", to: "", loop: "reinforcing" });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="systems_thinking" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="systems_thinking" loading={loading} error={error} onRetry={reload} />;
 
   const nodes = Array.isArray(data.nodes) ? data.nodes : [];
   const edges = Array.isArray(data.edges) ? data.edges : [];

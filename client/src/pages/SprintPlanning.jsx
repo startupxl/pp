@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { useFocusLater } from "../hooks/useFocusLater";
 import { AnswerCard, EmptyHint, NumberField } from "../components/blocks";
 import { btnGhost, btnPrimary, btnSm, card } from "../components/ui";
@@ -53,11 +54,11 @@ function TaskCard({ task, from, onMove, onRemove }) {
 
 export default function SprintPlanning() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [draft, setDraft] = useState(blank);
   const focusLater = useFocusLater();
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="sprint_planning" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="sprint_planning" loading={loading} error={error} onRetry={reload} />;
 
   const s = sprintStats(data);
   const lists = { backlog: arr(data.backlog), sprint: arr(data.sprint) };
@@ -71,8 +72,11 @@ export default function SprintPlanning() {
   }
   function applySuggestion(sug) {
     const p = sug.action?.payload || {};
-    if (sug.action?.type !== "add_task" || !String(p.title || "").trim()) return false;
-    addToBacklog({ key: "TASK", title: String(p.title).trim(), points: Number(p.points) > 0 ? Number(p.points) : 1, assignee: "", priority: ["high", "low", "none"].includes(p.priority) ? p.priority : "none" });
+    if (sug.action?.type !== "add_task") return false;
+    const title = coachText(p.title);
+    const points = coachNumber(p.points, 1);
+    if (!title || points === null) return false;
+    addToBacklog({ key: "TASK", title, points: points > 0 ? points : 1, assignee: "", priority: ["high", "low", "none"].includes(p.priority) ? p.priority : "none" });
     return true;
   }
 

@@ -14,11 +14,11 @@ const blank = (name, description) => ({ id: `cap${Date.now()}`, name, descriptio
 
 export default function CoreCompetency() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [draft, setDraft] = useState({ name: "", description: "" });
   const [tag, setTag] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="core_competency" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="core_competency" loading={loading} error={error} onRetry={reload} />;
 
   const list = Array.isArray(data.competencies) ? data.competencies : [];
   const tags = Array.isArray(data.tags) ? data.tags : [];

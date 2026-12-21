@@ -37,11 +37,11 @@ function treeSteps(nodes, integrity) {
 
 export default function LogicTree() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withRoot });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withRoot });
   const [pickedStep, setPickedStep] = useState(null);
   const setNodes = useCallback((nodes) => update((d) => ({ ...d, nodes })), [update]);
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="logic_tree" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="logic_tree" loading={loading} error={error} onRetry={reload} />;
 
   const nodes = data.nodes;
   const mode = data.mode === "decision" ? "decision" : "symptom";

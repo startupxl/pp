@@ -20,11 +20,11 @@ const LEGEND = [
 
 export default function Raci() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id });
   const [person, setPerson] = useState({ name: "", role: "" });
   const [taskName, setTaskName] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="raci" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="raci" loading={loading} error={error} onRetry={reload} />;
 
   const people = arr(data.people);
   const tasks = arr(data.tasks);

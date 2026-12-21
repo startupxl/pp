@@ -23,13 +23,13 @@ export function swotSteps(session, analysis) {
 export default function Workshop() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { loading, notFound, doc, data, title, saveState, update, rename, retry } = useFrameworkDoc({ source: "session", id, defaults });
+  const { loading, notFound, error, reload, doc, data, title, saveState, update, rename, retry } = useFrameworkDoc({ source: "session", id, defaults });
   const [live, setLive] = useState(null); // session as the last generate/commit returned it
   const [result, setResult] = useState(undefined);
   const [busy, setBusy] = useState(null);
   const [failed, setFailed] = useState("");
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="swot" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="swot" loading={loading} error={error} onRetry={reload} />;
 
   const session = { ...doc, ...live, contextText: data.contextText };
   const analysis = result !== undefined ? result : doc?.analysis || null;

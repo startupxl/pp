@@ -70,10 +70,10 @@ function AddSituation({ onAdd }) {
 
 export default function CynefinFramework() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
   const focusLater = useFocusLater();
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="cynefin_framework" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="cynefin_framework" loading={loading} error={error} onRetry={reload} />;
 
   const situations = data.situations;
   const a = analyzeCynefin(data);

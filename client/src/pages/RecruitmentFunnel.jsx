@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, EmptyHint, ItemList, LineField, NumberField } from "../components/blocks";
 import { pct } from "../lib/format";
@@ -47,9 +48,9 @@ function AddStage({ onAdd }) {
 
 export default function RecruitmentFunnel() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="recruitment_funnel" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="recruitment_funnel" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeFunnel(data);
   const stages = list(data.stages);
@@ -63,9 +64,10 @@ export default function RecruitmentFunnel() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_source") return false;
     const p = s.action.payload || {};
-    const name = String(p.name ?? "").trim();
-    if (!name) return false;
-    update((d) => ({ ...d, sources: [...list(d.sources), { id: `s${Date.now()}`, name, count: num(p.count) }] }));
+    const name = coachText(p.name);
+    const count = coachNumber(p.count, 0);
+    if (!name || count === null) return false;
+    update((d) => ({ ...d, sources: [...list(d.sources), { id: `s${Date.now()}`, name, count }] }));
     return true;
   }
 

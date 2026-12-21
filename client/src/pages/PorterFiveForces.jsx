@@ -52,9 +52,9 @@ function ForceCard({ force, onChange, centre }) {
 
 export default function PorterFiveForces() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="porter_five_forces" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="porter_five_forces" loading={loading} error={error} onRetry={reload} />;
 
   const forces = data.forces;
   const a = analyzeForces(data);

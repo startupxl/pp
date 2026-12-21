@@ -99,12 +99,12 @@ function Lines({ heading, label, items, onChange, placeholder }) {
 
 export default function TellShowTell() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } =
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } =
     useFrameworkDoc({ id, defaults: withDefaults });
   const [picked, setPicked] = useState(null);
 
   if (loading || notFound || !data)
-    return <FramePlaceholder tool="tell_show_tell" loading={loading} />;
+    return <FramePlaceholder tool="tell_show_tell" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeTST(data);
   const checklist = data.checklist;

@@ -4,6 +4,7 @@ import FrameworkFrame from "../components/frame/FrameworkFrame";
 import { FramePlaceholder } from "../components/frame/FramePlaceholder";
 import Icon from "../components/Icon";
 import { useFrameworkDoc } from "../hooks/useFrameworkDoc";
+import { coachNumber, coachText } from "../lib/coach";
 import { card, btn, btnSm } from "../components/ui";
 import { AnswerCard, NumberField, Stat, LineField, EmptyHint } from "../components/blocks";
 import { money } from "../lib/format";
@@ -93,9 +94,9 @@ function Months({ rows, onSet, onRemove }) {
 
 export default function CashFlowProjection() {
   const { id } = useParams();
-  const { loading, notFound, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
+  const { loading, notFound, error, reload, data, title, saveState, update, rename, retry } = useFrameworkDoc({ id, defaults: withDefaults });
 
-  if (loading || notFound || !data) return <FramePlaceholder tool="cash_flow_projection" loading={loading} />;
+  if (loading || notFound || !data) return <FramePlaceholder tool="cash_flow_projection" loading={loading} error={error} onRetry={reload} />;
 
   const a = analyzeCashFlow(data);
   const stored = list(data.months);
@@ -108,9 +109,11 @@ export default function CashFlowProjection() {
   function applySuggestion(s) {
     if (s.action?.type !== "add_month") return false;
     const p = s.action.payload || {};
-    const label = String(p.label ?? "").trim();
-    if (!label) return false;
-    addMonth({ label, inflow: num(p.inflow), outflow: num(p.outflow) });
+    const label = coachText(p.label);
+    const inflow = coachNumber(p.inflow, 0);
+    const outflow = coachNumber(p.outflow, 0);
+    if (!label || inflow === null || outflow === null) return false;
+    addMonth({ label, inflow, outflow });
     return true;
   }
 
