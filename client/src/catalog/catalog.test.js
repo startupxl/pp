@@ -114,7 +114,7 @@ test("every Wave 5 framework has 3–5 'what good looks like' points", () => {
   }
 });
 
-const WAVE6 = "offer_fit".split(" ");
+const WAVE6 = "offer_fit market_gap".split(" ");
 
 test("every Wave 6 framework is in the catalogue with a route, a guide and 3–5 'what good looks like' points", () => {
   for (const t of WAVE6) {

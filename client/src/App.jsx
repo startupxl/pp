@@ -57,6 +57,7 @@ import GtmStrategy from "./pages/GtmStrategy";
 import RiskAssessment from "./pages/RiskAssessment";
 import IceScoring from "./pages/IceScoring";
 import OfferFit from "./pages/OfferFit";
+import MarketGap from "./pages/MarketGap";
 import MoscowPrioritization from "./pages/MoscowPrioritization";
 import StakeholderMapping from "./pages/StakeholderMapping";
 import BalancedScorecard from "./pages/BalancedScorecard";
@@ -539,6 +540,14 @@ function App() {
           element={
             <ProtectedRoute>
               <RiskAssessment />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/market-gap/:id"
+          element={
+            <ProtectedRoute>
+              <MarketGap />
             </ProtectedRoute>
           }
         />

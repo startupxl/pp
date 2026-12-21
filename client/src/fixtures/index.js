@@ -6,6 +6,7 @@ import * as sales_pipeline from "./sales_pipeline.js";
 import * as moscow_prioritization from "./moscow_prioritization.js";
 import * as ice_scoring from "./ice_scoring.js";
 import * as offer_fit from "./offer_fit.js";
+import * as market_gap from "./market_gap.js";
 import * as recruitment_funnel from "./recruitment_funnel.js";
 import * as hiring_scorecard from "./hiring_scorecard.js";
 import * as onboarding_roadmap from "./onboarding_roadmap.js";
@@ -71,7 +72,7 @@ import * as stakeholder_mapping from "./stakeholder_mapping.js";
 import * as core_competency from "./core_competency.js";
 import * as vrio from "./vrio.js";
 
-export const FIXTURES = { offer_fit, product_analytics, social_media_strategy, content_calendar, lead_management, sales_pipeline, moscow_prioritization, ice_scoring, recruitment_funnel, hiring_scorecard, onboarding_roadmap, compliance_hub, team_capacity_heatmap, customer_health_scorecard, user_persona, customer_journey, jtbd_workshop, empathy_map, investor_relations, equity_management, pl_forecasting, cash_flow_projection, tell_show_tell, communication_audit, logic_tree, mece, bluf_workshop, pyramid, cynefin_framework, five_whys, hero_journey, scqa, prep_framework, star_framework, issue_tree, burn_rate, lean_canvas, performance_review, three_sixty_feedback, capacity_planning, project_workspace, critical_path, sprint_planning, retrospective, skill_matrix, raci, project_charter, product_roadmap, okr, eisenhower_matrix, innovation_sandbox, systems_thinking, decision_sir, mckinsey_7s, balanced_scorecard, gtm_strategy, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
+export const FIXTURES = { market_gap, offer_fit, product_analytics, social_media_strategy, content_calendar, lead_management, sales_pipeline, moscow_prioritization, ice_scoring, recruitment_funnel, hiring_scorecard, onboarding_roadmap, compliance_hub, team_capacity_heatmap, customer_health_scorecard, user_persona, customer_journey, jtbd_workshop, empathy_map, investor_relations, equity_management, pl_forecasting, cash_flow_projection, tell_show_tell, communication_audit, logic_tree, mece, bluf_workshop, pyramid, cynefin_framework, five_whys, hero_journey, scqa, prep_framework, star_framework, issue_tree, burn_rate, lean_canvas, performance_review, three_sixty_feedback, capacity_planning, project_workspace, critical_path, sprint_planning, retrospective, skill_matrix, raci, project_charter, product_roadmap, okr, eisenhower_matrix, innovation_sandbox, systems_thinking, decision_sir, mckinsey_7s, balanced_scorecard, gtm_strategy, first_principles, hypothesis, initiative_workshop, strategic_cascade, pricing_packaging, competitive_benchmarking, market_sizing, unit_economics, porter, porter_five_forces, three_horizons, ge_mckinsey, risk_assessment, stakeholder_mapping, core_competency, vrio };
 
 export const SAMPLE_WORK = [
   { id: 1, type: "issue_tree", title: "Why are trial sign-ups down 18% since July?", updatedAt: new Date(Date.now() - 2 * 3600e3).toISOString() },

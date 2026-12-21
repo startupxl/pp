@@ -957,6 +957,19 @@ export const frameworks = [
     isNew: true,
     tool: "offer_fit",
   },
+  {
+    id: 76,
+    name: "Market Gap",
+    category: "Strategy",
+    complexity: "Intermediate",
+    readTime: "12 min read",
+    tag: "Positioning",
+    description:
+      "Compare yourself with rivals on what buyers choose on, then plan what to drop, cut back, raise or add so you stand apart.",
+    workshop: true,
+    isNew: true,
+    tool: "market_gap",
+  },
 ];
 
 export const goals = [

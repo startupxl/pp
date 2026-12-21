@@ -47,6 +47,7 @@ const T = {
   vrio: ["compete", "table", "advantage resources rare imitate sustainable"],
   lean_canvas: ["compete", "canvas", "business model startup idea canvas validate new venture"],
   competitive_benchmarking: ["compete", "table", "competitors compare benchmark rivals features"],
+  market_gap: ["compete", "chart", "market gap different differentiate stand apart rivals crowded positioning uncontested compete alternatives"],
   gtm_strategy: ["compete", "list", "launch go to market channels positioning gtm"],
   innovation_sandbox: ["compete", "canvas", "ideas innovation experiment new product bets"],
   mckinsey_7s: ["compete", "radar", "organisation alignment structure culture change"],

@@ -135,7 +135,7 @@ export default function Billing() {
       <div className={page}>
         <h1 className="text-[28px] font-bold tracking-[-0.02em] text-ink">Plan and billing</h1>
         <p className="mt-1 max-w-[640px] text-[15px] text-ink-2">
-          Every plan has all 75 frameworks. The AI coach and AI-assist actions come with Pro and Team, and the allowance
+          Every plan has all 76 frameworks. The AI coach and AI-assist actions come with Pro and Team, and the allowance
           resets each calendar month.
         </p>
 

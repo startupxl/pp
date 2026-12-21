@@ -349,6 +349,10 @@ export const TOOL_CONFIG = {
     route: "risk-assessment",
     buildData: () => ({ risks: [] }),
   },
+  market_gap: {
+    route: "market-gap",
+    buildData: () => ({ rivals: [], factors: [] }),
+  },
   offer_fit: {
     route: "offer-fit",
     buildData: () => ({ customer: "", needs: [], extras: [] }),

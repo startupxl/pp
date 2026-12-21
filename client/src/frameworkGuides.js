@@ -320,6 +320,12 @@ export const FRAMEWORK_GUIDES = {
     "whenToUse": "You need to make a high-stakes directional call and want to stress-test your reasoning before committing.",
     "howTo": "Fill in each section with your own data. The insight panel updates its guidance as you go, computed from what you enter, never from an external AI call."
   },
+  "market_gap": {
+    "name": "Market Gap",
+    "whatItIs": "A picture of how you and your rivals score on the things buyers choose on, and a plan for what to change so you stop looking like everyone else.",
+    "whenToUse": "Buyers compare you mostly on price, every rival promises the same things, or you're deciding what a new product should leave out.",
+    "howTo": "List up to three rivals and the things buyers choose on, and score everyone from 0 to 10. Then pick a move for each: drop, cut back, keep, raise or add. Cut something for everything you add, so the plan can pay for itself."
+  },
   "offer_fit": {
     "name": "Offer Fit",
     "whatItIs": "A side-by-side check of what one group of customers needs and what your offer does about it, with the proof you have for each.",

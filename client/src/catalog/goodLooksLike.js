@@ -437,4 +437,10 @@ export const GOOD_LOOKS_LIKE = {
     "Every need rated 4 or 5 has an answer, or a decision to leave it.",
     "Proof is something customers did, such as a trial or a payment, not a compliment.",
   ],
+  market_gap: [
+    "Factors are things buyers really compare, checked with a few of them.",
+    "Rivals include what people do instead, such as a spreadsheet or nothing at all.",
+    "Something gets dropped or cut back for everything you raise or add.",
+    "You can say what makes the plan different in one sentence.",
+  ],
 };
