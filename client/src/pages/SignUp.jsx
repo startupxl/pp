@@ -3,15 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../AuthContext";
 import { TermsNotice } from "../components/LegalLinks";
 import AuthCard, { Divider, FormError, GoogleButton, field, label, primary } from "../components/auth/AuthCard";
-
-function friendlyAuthError(err) {
-  const code = err?.code || "";
-  if (code.includes("email-already-in-use")) return "There's already an account with this email. Sign in instead.";
-  if (code.includes("weak-password")) return "Use a password of at least 6 characters.";
-  if (code.includes("invalid-email")) return "That email address doesn't look right. Check it and try again.";
-  if (code.includes("popup-closed-by-user")) return "Google sign-in was closed before it finished. Try again.";
-  return err?.message || "Something went wrong. Try again.";
-}
+import { authError } from "../components/auth/authError";
 
 export default function SignUp() {
   const { signup, loginWithGoogle } = useAuth();
@@ -31,7 +23,7 @@ export default function SignUp() {
       await fn();
       navigate("/", { replace: true });
     } catch (err) {
-      setError(friendlyAuthError(err));
+      setError(authError(err));
     } finally {
       setBusy(false);
     }

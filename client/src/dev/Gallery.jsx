@@ -111,6 +111,7 @@ function installMockApi(screen, variant, plan) {
     commitSession: async () => swotFixture.committed,
     getBillingStatus: async () => ({ plan, aiIncluded: ai }),
     getDocument: async () => {
+      if (variant === "loading") return new Promise(() => {});
       if (variant === "error") throw new TypeError("Failed to fetch");
       return { id: 1, type: screen, title: TITLES[screen] || FIXTURES[screen]?.title || "Sample", data };
     },

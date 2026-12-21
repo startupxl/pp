@@ -29,6 +29,6 @@ test("fonts and icons are bundled, never loaded from Google", () => {
   expect(css).not.toContain("fonts.googleapis.com");
   expect(main).toContain("@fontsource-variable/inter");
   // Icons load in the base layer so Tailwind size and display classes win over the icon font's defaults.
-  expect(css).toContain('@import "material-symbols/outlined.css" layer(base);');
-  expect(main).not.toContain("material-symbols/outlined.css");
+  expect(css).toContain('url("./assets/icons.woff2")');
+  expect(css).toMatch(/@layer base \{\s*\.material-symbols-outlined \{/);
 });

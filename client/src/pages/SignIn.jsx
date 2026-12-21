@@ -5,16 +5,7 @@ import { auth } from "../firebase";
 import { useAuth } from "../AuthContext";
 import { TermsNotice } from "../components/LegalLinks";
 import AuthCard, { Divider, FormError, GoogleButton, field, label, primary } from "../components/auth/AuthCard";
-
-function friendlyAuthError(err) {
-  const code = err?.code || "";
-  if (code.includes("user-not-found") || code.includes("wrong-password") || code.includes("invalid-credential")) {
-    return "That email and password don't match. Try again or reset your password.";
-  }
-  if (code.includes("too-many-requests")) return "Too many attempts. Wait a few minutes, then try again.";
-  if (code.includes("popup-closed-by-user")) return "Google sign-in was closed before it finished. Try again.";
-  return err?.message || "Something went wrong. Try again.";
-}
+import { authError } from "../components/auth/authError";
 
 export default function SignIn() {
   const { login, loginWithGoogle } = useAuth();
@@ -35,7 +26,7 @@ export default function SignIn() {
       await fn();
       navigate(from, { replace: true });
     } catch (err) {
-      setError(friendlyAuthError(err));
+      setError(authError(err));
     } finally {
       setBusy(false);
     }
