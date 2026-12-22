@@ -19,46 +19,50 @@ const GOOD_FOR = 10 * 60_000;
 const BAD_FOR = 30_000;
 const MODE = "Check that it belongs to the same PayPal app and mode (PAYPAL_ENV) as the client id.";
 
+/** `setting` and `reason` are safe to show anyone; `message` is for the server log. */
+const problem = (setting, reason, message) => ({ setting, reason, message });
+
 /** Asks PayPal for one thing. Only a clear "no" is a problem; PayPal being down isn't our setup being wrong. */
-async function ask(fn, unknown, inspect) {
+async function ask(setting, fn, inspect) {
   try {
     return inspect(await fn());
   } catch (err) {
-    if (err.status === 401) return "PayPal refused PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET. Check that both are for the mode in PAYPAL_ENV.";
-    return [400, 404].includes(err.status) ? unknown : null;
+    if (err.status === 401) return problem("PAYPAL_CLIENT_SECRET", "refused", "PayPal refused PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET. Check that both come from the same PayPal app and the mode in PAYPAL_ENV.");
+    return [400, 404].includes(err.status) ? problem(setting, "not found", `PayPal doesn't know the ${setting} value. ${MODE}`) : null;
   }
 }
 
 async function findProblems(paypal, env) {
   const missing = SETTINGS.filter((name) => !env[name]);
-  if (missing.length) return [`Not set: ${missing.join(", ")}`];
+  if (missing.length) return missing.map((name) => problem(name, "missing", `${name} isn't set.`));
 
   const plan = (name) =>
-    ask(() => paypal.getPlan(env[name]), `PayPal doesn't know the plan in ${name}. ${MODE}`, (p) =>
-      p?.status === "ACTIVE" ? null : `The plan in ${name} isn't switched on in PayPal.`
+    ask(name, () => paypal.getPlan(env[name]), (p) =>
+      p?.status === "ACTIVE" ? null : problem(name, "not active", `The plan in ${name} isn't switched on in PayPal.`)
     );
   const found = await Promise.all([
-    ask(() => paypal.getWebhook(env.PAYPAL_WEBHOOK_ID), `PayPal doesn't know the webhook in PAYPAL_WEBHOOK_ID. ${MODE}`, (hook) => {
-      if (!hook?.url?.endsWith("/api/billing/webhook")) return `The webhook in PAYPAL_WEBHOOK_ID sends to ${hook?.url}, not to /api/billing/webhook on this app.`;
+    ask("PAYPAL_WEBHOOK_ID", () => paypal.getWebhook(env.PAYPAL_WEBHOOK_ID), (hook) => {
+      if (!hook?.url?.endsWith("/api/billing/webhook")) return problem("PAYPAL_WEBHOOK_ID", "wrong address", `The webhook in PAYPAL_WEBHOOK_ID sends to ${hook?.url}, not to /api/billing/webhook on this app.`);
       const events = (hook.event_types || []).map((e) => e.name);
       const lacking = events.includes("*") ? [] : REQUIRED_EVENTS.filter((e) => !events.includes(e));
-      return lacking.length ? `The PayPal webhook doesn't send: ${lacking.join(", ")}` : null;
+      return lacking.length ? problem("PAYPAL_WEBHOOK_ID", "missing events", `The PayPal webhook doesn't send: ${lacking.join(", ")}`) : null;
     }),
     plan("PAYPAL_PLAN_ID_PRO"),
     plan("PAYPAL_PLAN_ID_TEAM"),
   ]);
-  return [...new Set(found.filter(Boolean))];
+  // Wrong sign-in details fail all three questions with one and the same problem.
+  return [...new Map(found.filter(Boolean).map((p) => [p.message, p])).values()];
 }
 
 /** Returns a function that gives the list of problems (empty = ready to sell), asking PayPal at most every few minutes. */
 export function createSetupCheck({ paypal, env = process.env, now = Date.now, log = console.error }) {
-  let last = null; // { at, answer: Promise<string[]>, keep }
+  let last = null; // { at, answer: Promise<problem[]>, keep }
   return () => {
     if (last && now() - last.at < last.keep) return last.answer;
     const entry = { at: now(), keep: BAD_FOR };
     entry.answer = findProblems(paypal, env).then((problems) => {
       if (!problems.length) entry.keep = GOOD_FOR;
-      problems.forEach((p) => log(`PayPal checkout is closed: ${p}`));
+      problems.forEach((p) => log(`PayPal checkout is closed: ${p.message}`));
       return problems;
     });
     last = entry;

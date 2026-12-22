@@ -74,7 +74,7 @@ Add these under the app's **Environment Variables** section in hPanel:
 
 Checkout stays closed until PayPal confirms all of it: the client id and secret, both plans (switched on), and a webhook that sends to
 `/api/billing/webhook` with at least the activated, cancelled, suspended, expired and `PAYMENT.SALE.COMPLETED` events. If it's closed, the
-server log says why in lines starting "PayPal checkout is closed". Sandbox and live have separate client ids, secrets, plans and webhooks.
+server log says why in lines starting "PayPal checkout is closed", and `/api/billing/config` names the setting to fix. Sandbox and live have separate client ids, secrets, plans and webhooks.
 
 The app auto-detects which data store to use: if `DB_HOST`, `DB_USER`, and `DB_NAME` are
 all set, it uses MySQL; otherwise it falls back to the local JSON file (useful for local

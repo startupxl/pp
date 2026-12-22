@@ -29,8 +29,10 @@ function appUrl() {
 // Public (no auth) — tells the client which PayPal client-id/env to load the
 // JS SDK with, and whether PayPal is set up well enough to sell (see paypalSetup.js).
 router.get("/config", async (req, res) => {
+  const problems = await paypalProblems();
   res.json({
-    configured: (await paypalProblems()).length === 0,
+    configured: problems.length === 0,
+    fix: problems.map(({ setting, reason }) => ({ setting, reason })), // the setting's name, never its value
     clientId: process.env.PAYPAL_CLIENT_ID || null,
     env: process.env.PAYPAL_ENV || "sandbox",
   });
