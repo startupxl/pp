@@ -10,6 +10,7 @@ import { requireAuth } from "./auth.js";
 import aiRouter from "./ai.js";
 import billingRouter from "./billing.js";
 import accountRouter from "./account.js";
+import { paypalProblems } from "./paypalSetup.js";
 import { webHeaders } from "./webHeaders.js";
 import { limitPerMinute } from "./limits.js";
 import { InvalidInput, pick, queryText } from "./validate.js";
@@ -282,6 +283,7 @@ async function start() {
         store.usingMysql ? "MySQL" : "JSON file"
       })`
     );
+    paypalProblems(); // logs what's wrong, if anything, right after a deploy
   });
 }
 

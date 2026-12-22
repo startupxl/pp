@@ -126,11 +126,23 @@ test("account keeps delete behind a typed confirmation", async () => {
 });
 
 test("billing refreshes the plan everywhere once PayPal confirms the upgrade", async () => {
-  api.confirmSubscription.mockResolvedValue({});
+  api.confirmSubscription.mockResolvedValue({ plan: "pro", status: "active" });
   show(Billing, "/billing?subscription_id=I-123");
   await screen.findByText(/subscription is confirmed/);
   expect(api.confirmSubscription).toHaveBeenCalledWith("I-123");
   expect(resetPlanCache).toHaveBeenCalled();
+});
+
+test("billing doesn't say it's confirmed while PayPal is still working, or when it isn't active", async () => {
+  api.confirmSubscription.mockResolvedValue({ plan: "free", status: "approved" });
+  const { unmount } = show(Billing, "/billing?subscription_id=I-123");
+  await screen.findByText(/PayPal is still processing your payment/);
+  expect(screen.queryByText(/is confirmed/)).toBeNull();
+  unmount();
+  api.confirmSubscription.mockResolvedValue({ plan: "free", status: "cancelled" });
+  show(Billing, "/billing?subscription_id=I-123");
+  await screen.findByText(/isn't active in PayPal/);
+  expect(screen.queryByText(/is confirmed/)).toBeNull();
 });
 
 test("billing refreshes the plan everywhere after cancelling", async () => {

@@ -9,6 +9,7 @@ import * as store from "./store.js";
 import { planLimitsFor, hasPaidAccess } from "./plans.js";
 import * as paypal from "./paypal.js";
 import { PayPalConfigError } from "./paypal.js";
+import { paypalProblems } from "./paypalSetup.js";
 import { applyWebhookEvent, confirmSubscription } from "./billingEvents.js";
 import { limitPerMinute } from "./limits.js";
 
@@ -26,10 +27,10 @@ function appUrl() {
 }
 
 // Public (no auth) — tells the client which PayPal client-id/env to load the
-// JS SDK with, and whether billing is even configured yet.
-router.get("/config", (req, res) => {
+// JS SDK with, and whether PayPal is set up well enough to sell (see paypalSetup.js).
+router.get("/config", async (req, res) => {
   res.json({
-    configured: paypal.isPayPalConfigured(),
+    configured: (await paypalProblems()).length === 0,
     clientId: process.env.PAYPAL_CLIENT_ID || null,
     env: process.env.PAYPAL_ENV || "sandbox",
   });
@@ -68,12 +69,10 @@ router.post("/subscribe", requireAuth(), limit, async (req, res, next) => {
         error: `You already have ${current.plan === "team" ? "Team" : "Pro"}${ends}. To change plans, email hello@principlepitch.com.`,
       });
     }
-    const planId = planIdGetter();
-    if (!planId) {
-      return res.status(503).json({
-        error: `Billing is not fully configured — set PAYPAL_PLAN_ID_${plan.toUpperCase()} on the server.`,
-      });
+    if ((await paypalProblems()).length) {
+      return res.status(503).json({ error: "Checkout is unavailable right now. Email hello@principlepitch.com if you want to upgrade and we'll set it up." });
     }
+    const planId = planIdGetter();
 
     const { id, approveUrl } = await paypal.createSubscription({
       planId,

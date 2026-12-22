@@ -103,7 +103,7 @@ export async function applyWebhookEvent(event, { store, paypal }) {
     case "BILLING.SUBSCRIPTION.PAYMENT.FAILED":
       // Don't downgrade on the first failed charge — PayPal retries on its own
       // dunning schedule and sends SUSPENDED or CANCELLED if it gives up.
-      console.warn(`PayPal payment failed for subscription ${paypalSubscriptionId} (user ${userId})`);
+      console.warn(`PayPal payment failed for subscription ${paypalSubscriptionId}`);
       break;
     case "BILLING.SUBSCRIPTION.CANCELLED":
       // Cancelled (in the app or inside PayPal): access continues to the end of

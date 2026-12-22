@@ -68,7 +68,15 @@ export default function Billing() {
     if (subscriptionId) {
       api
         .confirmSubscription(subscriptionId)
-        .then(() => {
+        .then(({ status: paid } = {}) => {
+          if (["approval_pending", "approved", "pending"].includes(paid)) {
+            // The address keeps the subscription id, so reloading asks PayPal again.
+            return setMessage("PayPal is still processing your payment. Your plan starts as soon as it's done, usually within a few minutes. Reload this page to check.");
+          }
+          if (paid !== "active") {
+            setSearchParams({}, { replace: true });
+            return setMessage("This subscription isn't active in PayPal, so your plan hasn't changed. If you were charged, email hello@principlepitch.com.");
+          }
           resetPlanCache(); // the sidebar and coach pick up the new plan now, not next session
           setMessage("Your subscription is confirmed. Thanks for upgrading!");
           setSearchParams({}, { replace: true });

@@ -9,7 +9,7 @@ import { SignJWT, exportJWK, generateKeyPair } from "jose";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-export async function startServer() {
+export async function startServer(extraEnv = {}) {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "pp-http-"));
   const { publicKey, privateKey } = await generateKeyPair("RS256", { extractable: true });
   const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "RS256", use: "sig" };
@@ -27,6 +27,7 @@ export async function startServer() {
     PAYPAL_CLIENT_SECRET: "test-only",
     PAYPAL_WEBHOOK_ID: "wh",
     PAYPAL_ENV: "sandbox",
+    ...extraEnv,
   };
   if (process.env.TEST_MYSQL !== "1") Object.assign(env, { DB_HOST: "", DB_USER: "", DB_NAME: "" });
   const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(here, "fakeProviders.mjs")).href, "server/index.js"], {

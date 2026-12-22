@@ -55,7 +55,7 @@ Covers app.principlepitch.com (this repo). The marketing site's admin is covered
 | PC7 | Edge protection | Gap | Medium | Hostinger's CDN only | S1 |
 | PC8 | Email and domain | Gap | Medium | SPF and DKIM set; DMARC is `p=none`; no CAA | F5 |
 | AP2–AP4 | Auth, limits, fields returned | Done | – | Tests above | Public routes have no limit (S1) |
-| AP5 | Webhooks | Done | – | `webhook.test.js`; unsigned calls refused before PayPal is asked | – |
+| AP5 | Webhooks | Done | – | `webhook.test.js`; unsigned calls refused before PayPal is asked. Checkout stays closed until PayPal confirms the webhook and both plans (`paypalSetup.test.js`) | Not yet tried against PayPal itself, sandbox or live |
 | AP6 | Calls out | Done | – | OpenAI 60 s timeout; replies treated as untrusted (`coach.js`) | – |
 | AP7 | Third-party scripts | Done | – | Only Google's sign-in helper, named in the CSP | – |
 | MB1–MB9 | Mobile | N/A | – | No mobile app | – |

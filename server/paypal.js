@@ -41,7 +41,7 @@ async function getAccessToken() {
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`PayPal auth failed (${res.status}): ${body.slice(0, 300)}`);
+    throw Object.assign(new Error(`PayPal auth failed (${res.status}): ${body.slice(0, 300)}`), { status: res.status });
   }
   const json = await res.json();
   cachedToken = { value: json.access_token, expiresAt: Date.now() + json.expires_in * 1000 };
@@ -98,6 +98,11 @@ export async function createSubscription({ planId, userId, returnUrl, cancelUrl 
 export async function getSubscription(subscriptionId) {
   return ppFetch(`/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}`);
 }
+
+// For paypalSetup.js. A short wait, because the billing page waits for the answer.
+const quick = () => ({ signal: AbortSignal.timeout(6_000) });
+export const getWebhook = (id) => ppFetch(`/v1/notifications/webhooks/${encodeURIComponent(id)}`, quick());
+export const getPlan = (id) => ppFetch(`/v1/billing/plans/${encodeURIComponent(id)}`, quick());
 
 export async function cancelSubscription(subscriptionId, reason = "Cancelled by customer") {
   await ppFetch(`/v1/billing/subscriptions/${encodeURIComponent(subscriptionId)}/cancel`, {
