@@ -14,3 +14,10 @@ test("filled icons still work, and the file stays small", () => {
   expect(Object.keys(font.variationAxes)).toEqual(["FILL"]);
   expect(fs.statSync("src/assets/icons.woff2").size).toBeLessThan(200_000);
 });
+
+test("icons under an older name, which the package's own list leaves out, are kept too", () => {
+  for (const name of ["auto_awesome", "delete_forever"]) {
+    expect(usedIcons()).toContain(name);
+    expect(font.layout(name, ["liga"]).glyphs).toHaveLength(1);
+  }
+});
