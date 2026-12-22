@@ -14,12 +14,32 @@ import { TERMS_VERSION } from "./legal";
 import { resetPlanCache } from "./hooks/usePlan";
 
 // Records which Terms/Privacy version a new account accepted. Never blocks
-// sign-up: if it fails, it's logged and the account still works.
-async function recordConsent(method) {
+// sign-up: if it fails, it's kept in this browser and sent the next time the
+// same person opens the app.
+const TERMS_KEY = "pp.terms";
+
+async function recordConsent(method, uid) {
   try {
     await api.recordConsent({ termsVersion: TERMS_VERSION, method });
+    localStorage.removeItem(TERMS_KEY);
   } catch (err) {
     console.error("Could not record terms acceptance", err);
+    try {
+      localStorage.setItem(TERMS_KEY, JSON.stringify({ uid, method, terms: TERMS_VERSION }));
+    } catch {
+      /* storage is off */
+    }
+  }
+}
+
+function resendConsent(uid) {
+  try {
+    const waiting = JSON.parse(localStorage.getItem(TERMS_KEY));
+    if (!uid || waiting?.uid !== uid) return;
+    if (waiting.terms === TERMS_VERSION) recordConsent(waiting.method, uid);
+    else localStorage.removeItem(TERMS_KEY); // they accepted an earlier text, not this one
+  } catch {
+    /* storage is off, or not ours */
   }
 }
 
@@ -40,6 +60,7 @@ export function AuthProvider({ children }) {
       if (lastUid !== undefined && uid !== lastUid) resetPlanCache();
       lastUid = uid;
       setUser(firebaseUser);
+      resendConsent(uid);
       setLoading(false);
     });
     return unsubscribe;
@@ -55,13 +76,13 @@ export function AuthProvider({ children }) {
     if (name) {
       await updateProfile(cred.user, { displayName: name });
     }
-    await recordConsent("signup");
+    await recordConsent("signup", cred.user.uid);
     return cred;
   }, []);
 
   const loginWithGoogle = useCallback(async () => {
     const cred = await signInWithPopup(auth, googleProvider);
-    if (getAdditionalUserInfo(cred)?.isNewUser) await recordConsent("google");
+    if (getAdditionalUserInfo(cred)?.isNewUser) await recordConsent("google", cred.user.uid);
     return cred;
   }, []);
 

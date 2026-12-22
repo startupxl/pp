@@ -6,7 +6,7 @@ const MESSAGES = [
   [["network-request-failed"], "We couldn't reach the sign-in service. Check your connection, then try again."],
   [["user-disabled"], "This account has been turned off. Contact us if you think that's a mistake."],
   [["email-already-in-use"], "There's already an account with this email. Sign in instead."],
-  [["weak-password"], "Use a password of at least 6 characters."],
+  [["weak-password"], "Use a password of at least 8 characters."],
   [["invalid-email"], "That email address doesn't look right. Check it and try again."],
 ];
 

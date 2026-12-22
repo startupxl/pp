@@ -87,5 +87,6 @@ export const api = {
   // Account
   recordConsent: (payload) =>
     request("/account/consent", { method: "POST", body: JSON.stringify(payload) }),
+  exportData: () => request("/account/export"),
   deleteAccount: () => request("/account", { method: "DELETE" }),
 };

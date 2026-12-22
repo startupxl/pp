@@ -54,6 +54,7 @@ function TitleField({ title, onRename }) {
       autoFocus
       aria-label="Title"
       value={value}
+      maxLength={255}
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={(e) => {
         if (e.key === "Enter") finish(true);

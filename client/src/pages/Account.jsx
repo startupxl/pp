@@ -12,8 +12,9 @@ import { api } from "../api";
 import { auth, googleProvider } from "../firebase";
 import { useAuth } from "../AuthContext";
 import { LEGAL_LINKS } from "../legal";
+import { btn } from "../components/ui";
 
-// Account & privacy: what we hold, how to get a copy, and self-serve account
+// Account & privacy: what we hold, a copy to download, and self-serve account
 // deletion. Deletion order: confirm it's really the user (fresh sign-in), the
 // API deletes our data (cancelling any live PayPal subscription first), then
 // the Firebase sign-in itself is deleted.
@@ -27,6 +28,23 @@ export default function Account() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [copy, setCopy] = useState(""); // "", "busy", "done" or "failed"
+
+  async function handleDownload() {
+    setCopy("busy");
+    try {
+      const data = await api.exportData();
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `principle-pitch-data-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setCopy("done");
+    } catch {
+      setCopy("failed");
+    }
+  }
 
   async function reauthenticate() {
     const current = auth.currentUser;
@@ -87,12 +105,23 @@ export default function Account() {
         <section aria-labelledby="your-data" className="mb-6 rounded-[16px] border border-line bg-bg p-6">
           <h2 id="your-data" className="mb-2 text-[17px] font-semibold text-ink">Your data</h2>
           <p className="text-sm text-ink-2 mb-3">
-            We keep your workspaces, your plan details and a count of your AI-assist use. We never use your data to
+            We keep your workspaces, your plan details, a record of your AI-assist use and the date you accepted our terms. We never use your data to
             train AI models. The <a href={LEGAL_LINKS.privacy} target="_blank" rel="noopener" className="underline">Privacy Policy</a>{" "}
             explains everything we collect and who processes it.
           </p>
+          <p className="mb-3 text-sm text-ink-2">
+            You can download all of it as one file (JSON, which other software can read).
+          </p>
+          <button type="button" onClick={handleDownload} disabled={copy === "busy"} className={`${btn} mb-3 disabled:opacity-60`}>
+            <Icon name="download" className="text-[18px]" />
+            {copy === "busy" ? "Getting your data…" : "Download my data"}
+          </button>
+          {copy === "done" && <p role="status" className="mb-3 text-sm text-ink-2">Your data is in your downloads.</p>}
+          {copy === "failed" && (
+            <p role="alert" className="mb-3 text-sm text-flag">We couldn&apos;t get your data. Check your connection, then try again.</p>
+          )}
           <p className="text-sm text-ink-2">
-            For a copy of your data, or to correct it, email{" "}
+            To correct something you can&apos;t change yourself, email{" "}
             <a href="mailto:hello@principlepitch.com?subject=My%20data" className="underline">hello@principlepitch.com</a> from
             this account&apos;s email address. Your plan is on{" "}
             <Link to="/billing" className="underline">Plan and billing</Link>.
@@ -159,6 +188,10 @@ export default function Account() {
             </button>
           </form>
         </section>
+
+        <p className="mt-6 text-[13px] text-ink-3">
+          Principle Pitch is built with open-source software. <a href="/licenses.md" target="_blank" rel="noopener" className="underline">Open-source licences</a>
+        </p>
       </div>
     </Layout>
   );

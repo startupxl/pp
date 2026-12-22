@@ -53,12 +53,12 @@ export default function SignUp() {
         </div>
         <div>
           <label className={label} htmlFor="password">Password</label>
-          <input id="password" type="password" autoComplete="new-password" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="password-hint" className={field} />
-          <p id="password-hint" className="mt-1 text-xs text-ink-3">At least 6 characters.</p>
+          <input id="password" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} aria-describedby="password-hint" className={field} />
+          <p id="password-hint" className="mt-1 text-xs text-ink-3">At least 8 characters.</p>
         </div>
         <div>
           <label className={label} htmlFor="confirm-password">Confirm password</label>
-          <input id="confirm-password" type="password" autoComplete="new-password" required minLength={6} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={field} />
+          <input id="confirm-password" type="password" autoComplete="new-password" required minLength={8} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={field} />
         </div>
         <button type="submit" disabled={busy} className={primary}>
           {busy ? "Creating account…" : "Create account"}

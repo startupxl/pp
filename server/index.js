@@ -11,6 +11,8 @@ import aiRouter from "./ai.js";
 import billingRouter from "./billing.js";
 import accountRouter from "./account.js";
 import { webHeaders } from "./webHeaders.js";
+import { limitPerMinute } from "./limits.js";
+import { InvalidInput, pick, queryText } from "./validate.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CLIENT_DIST = process.env.CLIENT_DIST || path.join(__dirname, "..", "client", "dist");
@@ -24,6 +26,9 @@ const PORT = process.env.PORT || 4000;
 // The only pages worth finding in a search engine; the rest need an account.
 const PUBLIC_PAGES = ["/signin", "/signup"];
 
+// Starting work is something people do a few times a minute at most.
+const limitNew = limitPerMinute("new", 30);
+
 // Small helper so route handlers can stay readable without try/catch everywhere.
 function asyncRoute(fn) {
   return (req, res, next) => fn(req, res, next).catch(next);
@@ -33,7 +38,7 @@ function asyncRoute(fn) {
 app.get(
   "/api/frameworks",
   asyncRoute(async (req, res) => {
-    const { category, complexity, q } = req.query;
+    const [category, complexity, q] = [req.query.category, req.query.complexity, req.query.q].map(queryText);
     const result = await store.getFrameworks({ category, complexity, q });
     res.json(result);
   })
@@ -67,14 +72,10 @@ app.get(
 app.post(
   "/api/sessions",
   requireAuth(),
+  limitNew,
   asyncRoute(async (req, res) => {
-    const { title, frameworkId, contextText } = req.body;
-    const session = await store.createSession({
-      userId: req.user.uid,
-      title,
-      frameworkId,
-      contextText,
-    });
+    const fields = pick(req.body, ["title", "frameworkId", "contextText"]);
+    const session = await store.createSession({ ...fields, userId: req.user.uid });
     res.status(201).json(session);
   })
 );
@@ -93,7 +94,7 @@ app.patch(
   "/api/sessions/:id",
   requireAuth(),
   asyncRoute(async (req, res) => {
-    const session = await store.updateSession(req.params.id, req.user.uid, req.body);
+    const session = await store.updateSession(req.params.id, req.user.uid, pick(req.body, ["title", "frameworkId", "contextText", "stage", "committed"]));
     if (!session) return res.status(404).json({ error: "Not found" });
     res.json(session);
   })
@@ -116,7 +117,7 @@ app.post(
     const existing = await store.getSession(req.params.id, req.user.uid);
     if (!existing) return res.status(404).json({ error: "Not found" });
 
-    const contextText = req.body.contextText ?? existing.contextText;
+    const contextText = pick(req.body, ["contextText"]).contextText ?? existing.contextText;
     const session = await store.updateSession(req.params.id, req.user.uid, {
       contextText,
       stage: "analysis",
@@ -166,10 +167,11 @@ app.get(
 app.post(
   "/api/documents",
   requireAuth(),
+  limitNew,
   asyncRoute(async (req, res) => {
-    const { type, title, data } = req.body;
-    if (!type) return res.status(400).json({ error: "type is required" });
-    const doc = await store.createDocument({ userId: req.user.uid, type, title, data });
+    const fields = pick(req.body, ["type", "title", "data"]);
+    if (!fields.type) return res.status(400).json({ error: "Say which framework this document is for." });
+    const doc = await store.createDocument({ ...fields, userId: req.user.uid });
     res.status(201).json(doc);
   })
 );
@@ -188,7 +190,7 @@ app.patch(
   "/api/documents/:id",
   requireAuth(),
   asyncRoute(async (req, res) => {
-    const doc = await store.updateDocument(req.params.id, req.user.uid, req.body);
+    const doc = await store.updateDocument(req.params.id, req.user.uid, pick(req.body, ["title", "data"]));
     if (!doc) return res.status(404).json({ error: "Not found" });
     res.json(doc);
   })
@@ -250,6 +252,7 @@ if (fs.existsSync(CLIENT_DIST)) {
 
 // Basic error handler so a failed DB query returns JSON, not a stack trace.
 app.use((err, req, res, next) => {
+  if (err instanceof InvalidInput) return res.status(400).json({ error: err.message });
   // The body couldn't be read: the request's fault, not ours.
   if (err.type === "entity.too.large") return res.status(413).json({ error: "This is too large to save. Split it into two documents." });
   if (err.expose && err.status >= 400 && err.status < 500) return res.status(err.status).json({ error: "That request couldn't be read." });

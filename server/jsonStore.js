@@ -90,7 +90,8 @@ export async function updateSession(id, userId, patch) {
   const db = readDB();
   const session = db.sessions.find((s) => s.id === Number(id) && s.userId === userId);
   if (!session) return null;
-  Object.assign(session, patch, { updatedAt: new Date().toISOString() });
+  for (const k of ["title", "frameworkId", "contextText", "stage", "committed"]) if (patch[k] !== undefined) session[k] = patch[k];
+  session.updatedAt = new Date().toISOString();
   writeDB(db);
   return session;
 }
@@ -150,7 +151,8 @@ export async function updateDocument(id, userId, patch) {
   const db = readDB();
   const doc = db.documents.find((d) => d.id === Number(id) && d.userId === userId);
   if (!doc) return null;
-  Object.assign(doc, patch, { updatedAt: new Date().toISOString() });
+  for (const k of ["title", "data"]) if (patch[k] !== undefined) doc[k] = patch[k];
+  doc.updatedAt = new Date().toISOString();
   writeDB(db);
   return doc;
 }
@@ -267,6 +269,19 @@ export async function recordConsent({ userId, termsVersion, method }) {
 export async function listConsents(userId) {
   const db = readDB();
   return db.consents.filter((c) => c.userId === userId);
+}
+
+// ---------- A person's own copy of everything tagged with their Firebase UID ----------
+export async function exportUserData(userId) {
+  const db = readDB();
+  const mine = (rows) => rows.filter((r) => r.userId === userId).map(({ userId: _, ...rest }) => rest);
+  return {
+    documents: mine(db.documents),
+    swotSessions: mine(db.sessions).map((s) => ({ ...s, analysis: db.analyses.find((a) => a.sessionId === s.id) || null })),
+    plan: mine(db.subscriptions)[0] || null,
+    aiUsage: { byMonth: mine(db.aiUsage), requests: mine(db.aiUsageLog) },
+    termsAccepted: mine(db.consents),
+  };
 }
 
 // ---------- Account deletion: every row tagged with this Firebase UID ----------

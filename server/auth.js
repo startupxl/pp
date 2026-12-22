@@ -32,7 +32,7 @@ const limit = limitPerMinute("all", 300);
 
 /**
  * Express middleware: requires a valid `Authorization: Bearer <idToken>`
- * header, attaches `req.user = { uid, email, name }` on success.
+ * header, attaches `req.user = { uid, email, name, signedInAt }` on success.
  */
 export function requireAuth() {
   return async (req, res, next) => {
@@ -47,6 +47,7 @@ export function requireAuth() {
         uid: payload.sub,
         email: payload.email,
         name: payload.name || payload.email,
+        signedInAt: Number(payload.auth_time) || 0, // when they last typed a password or used Google, in seconds
       };
     } catch (err) {
       return res.status(401).json({ error: "Invalid or expired session, please sign in again" });
@@ -54,4 +55,12 @@ export function requireAuth() {
     res.set("Cache-Control", "no-store"); // someone's own data
     limit(req, res, next);
   };
+}
+
+const RECENT_SECONDS = 10 * 60;
+
+/** After requireAuth(): for actions that can't be undone, only a sign-in from the last ten minutes counts. */
+export function requireRecentSignIn(req, res, next) {
+  if (Date.now() / 1000 - req.user.signedInAt <= RECENT_SECONDS) return next();
+  res.status(401).json({ error: "Sign in again to confirm it's you, then try once more. Nothing was deleted.", code: "RECENT_SIGN_IN_REQUIRED" });
 }

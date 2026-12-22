@@ -25,6 +25,7 @@ function RenameField({ initial, onSave, onCancel }) {
     <input
       ref={ref}
       value={value}
+      maxLength={255}
       aria-label="New name"
       onChange={(e) => setValue(e.target.value)}
       onKeyDown={(e) => {

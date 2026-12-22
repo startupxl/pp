@@ -13,6 +13,7 @@ const { auth, api, sendPasswordResetEmail, resetPlanCache } = vi.hoisted(() => (
     listDocuments: vi.fn(),
     getSessions: vi.fn(),
     deleteAccount: vi.fn(),
+    exportData: vi.fn(),
     confirmSubscription: vi.fn(),
     cancelSubscription: vi.fn(),
   },
@@ -84,6 +85,35 @@ test("billing shows the current plan", async () => {
   expect(current).toHaveTextContent("Pro");
   expect(current).toHaveTextContent("12 of 150 AI actions used this month");
   expect(screen.getByRole("button", { name: "Cancel my subscription" })).toBeInTheDocument();
+});
+
+test("sign up asks for at least 8 characters in a password", async () => {
+  show(SignUp);
+  expect(screen.getByLabelText("Password")).toHaveAttribute("minlength", "8");
+  expect(screen.getByLabelText("Password")).toHaveAccessibleDescription("At least 8 characters.");
+  expect(screen.getByLabelText("Confirm password")).toHaveAttribute("minlength", "8");
+});
+
+test("account gives people a file with all their data", async () => {
+  const link = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function () { link.file = this.download; });
+  URL.createObjectURL = vi.fn(() => "blob:x");
+  URL.revokeObjectURL = vi.fn();
+  api.exportData.mockResolvedValue({ documents: [{ title: "Plan" }] });
+  show(Account);
+  await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
+  expect(await screen.findByRole("status")).toHaveTextContent("Your data is in your downloads.");
+  expect(link.file).toMatch(/^principle-pitch-data-\d{4}-\d\d-\d\d\.json$/);
+  expect(await URL.createObjectURL.mock.calls[0][0].text()).toContain('"title": "Plan"');
+
+  api.exportData.mockRejectedValue(new Error("down"));
+  await userEvent.click(screen.getByRole("button", { name: "Download my data" }));
+  expect(await screen.findByText(/couldn't get your data/)).toBeInTheDocument();
+  link.mockRestore();
+});
+
+test("account links the open-source licences", () => {
+  show(Account);
+  expect(screen.getByRole("link", { name: "Open-source licences" })).toHaveAttribute("href", "/licenses.md");
 });
 
 test("account keeps delete behind a typed confirmation", async () => {

@@ -41,5 +41,6 @@ export const {
   logAIUsage,
   recordConsent,
   listConsents,
+  exportUserData,
   deleteUserData,
 } = impl;

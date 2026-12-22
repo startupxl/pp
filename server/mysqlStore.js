@@ -18,6 +18,7 @@ export const pool = mysql.createPool({
   database: process.env.DB_NAME,
   waitForConnections: true,
   connectionLimit: 10,
+  stringifyObjects: true, // an object where a value belongs is written as text, never as column = value pairs
 });
 
 function rowToFramework(row) {
@@ -409,6 +410,33 @@ export async function listConsents(userId) {
     method: r.method,
     acceptedAt: toIso(r.accepted_at),
   }));
+}
+
+// ---------- A person's own copy of everything tagged with their Firebase UID ----------
+export async function exportUserData(userId) {
+  const own = ({ userId: _, ...rest }) => rest;
+  const [documents, sessions, subscription, consents] = await Promise.all([
+    listDocuments(null, userId),
+    listSessions(userId),
+    getSubscription(userId),
+    listConsents(userId),
+  ]);
+  const [analyses] = await pool.query(
+    "SELECT a.* FROM analyses a JOIN sessions s ON s.id = a.session_id WHERE s.user_id = ?",
+    [userId]
+  );
+  const [months] = await pool.query("SELECT * FROM ai_usage WHERE user_id = ? ORDER BY period", [userId]);
+  const [requests] = await pool.query("SELECT * FROM ai_usage_log WHERE user_id = ? ORDER BY id", [userId]);
+  return {
+    documents: documents.map(own),
+    swotSessions: sessions.map((s) => ({ ...own(s), analysis: rowToAnalysis(analyses.find((a) => a.session_id === s.id)) })),
+    plan: subscription ? own(subscription) : null,
+    aiUsage: {
+      byMonth: months.map((m) => ({ period: m.period, used: m.used, addonBalance: m.addon_balance })),
+      requests: requests.map((r) => ({ feature: r.feature, tool: r.tool, tokensIn: r.tokens_in, tokensOut: r.tokens_out, createdAt: toIso(r.created_at) })),
+    },
+    termsAccepted: consents.map(own),
+  };
 }
 
 // ---------- Account deletion: every row tagged with this Firebase UID ----------

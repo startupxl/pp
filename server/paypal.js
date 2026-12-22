@@ -113,6 +113,8 @@ export async function cancelSubscription(subscriptionId, reason = "Cancelled by 
 export async function verifyWebhookSignature(headers, rawEvent) {
   const webhookId = process.env.PAYPAL_WEBHOOK_ID;
   if (!webhookId) return false;
+  // PayPal always sends these. Without them there's nothing to check, so don't ask PayPal.
+  if (!["transmission-id", "transmission-time", "transmission-sig", "cert-url", "auth-algo"].every((h) => headers[`paypal-${h}`])) return false;
   try {
     const json = await ppFetch("/v1/notifications/verify-webhook-signature", {
       method: "POST",
