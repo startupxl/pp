@@ -1,15 +1,21 @@
-# Ship-ready baseline: Principle Pitch app, 2026-12-21
+# Ship-ready baseline: Principle Pitch app, 2026-12-22
 
-**Scope:** Wave 5 of the redesign only (ICE Scoring, MoSCoW, Sales Pipeline, Lead Management, Content Calendar, Social Media Strategy, Product Analytics, and the old colour names) and Wave 6 (Offer Fit, Market Gap, credit lines), plus the fixes that closed every gap those waves listed (branch `fix-open-gaps`). The rest of the app has not been audited against this register yet. Rows marked "Not audited" need a whole-app pass.
+**Scope:** Wave 5 of the redesign only (ICE Scoring, MoSCoW, Sales Pipeline, Lead Management, Content Calendar, Social Media Strategy, Product Analytics, and the old colour names) and Wave 6 (Offer Fit, Market Gap, credit lines), plus the fixes that closed every gap those waves listed (branch `fix-open-gaps`). Privacy, C1, C8 and C12 were then checked across the whole app on 2026-12-22, with `docs/compliance/register.md` and `docs/security/register.md`. The states table still covers only the screens it names.
 
 ## Privacy (P1–P10)
 
 | # | Item | Status | Evidence | Note |
 |---|---|---|---|---|
-| P1 | Data inventory | Not audited | – | This wave adds no new kind of data. Lead Management already stored lead names and companies people type in |
+| P1 | Data inventory | Done | `docs/compliance/register.md`, from the code | Workspaces can hold other people's names, such as leads |
+| P2 | Consent | Done | Nothing optional runs in the app | – |
+| P3 | Policy matches the code | Done | Marketing release of 2026-12-22, checked by `AppParityTest.php` there | Live once both are deployed |
+| P4 | Tracking choice | N/A | No analytics or ads in the app; the website asks first | – |
 | P5 | Minimisation | Done | `pages/*/model.js` | No new personal field collected |
 | P10 | Third parties | Done | `client/package.json` unchanged | No new SDK, script or provider |
-| P2–P4, P6–P9 | Consent, policy, encryption, passwords, retention, deletion | Not audited | – | Not touched by this wave |
+| P6 | Encryption | Done in transit | HTTPS and HSTS; secrets only in Hostinger's variables | Encryption at rest is the host's: [CONFIRM] |
+| P7 | Passwords | Done | Held and hashed by Firebase, never seen by our server | – |
+| P8 | Retention | Gap | Data goes when the account does | No rule for unused accounts, and the host's log and backup periods aren't confirmed |
+| P9 | Delete and export | Done | `deletion.test.js`, `accounts.test.js`; Account page rendered at 1024 and 375 with a sample user | – |
 
 ## States
 
@@ -30,11 +36,13 @@
 | C4 | Accessibility | Done | Lighthouse accessibility 100: Home, Library, Sales Pipeline, Lead Management, Content Calendar (desktop), ICE Scoring, MoSCoW, Social Media Strategy, Product Analytics, Offer Fit (phone), Market Gap (desktop); every control has a unique name, and on the Wave 6 pages it starts with the visible label | No screen reader run by a person |
 | C5 | Performance | Done for sign-in, measured locally | Largest text at 0.6 s with no layout shift, desktop with no slowdown applied; icon font 4 MB → 20 KB; first script about 1,050 KB → 456 KB (142 KB compressed) | Not measured on a mid-range phone or signed in. Every page is its own file |
 | C6 | Resilience | Done | `useFrameworkDoc.test.jsx` | Waiting edits are sent when the page closes; failed ones kept for Retry |
-| C7 | Security basics | Done for what's listed under Security below | `npm audit` 0 for client and server | Whole-app security register still to do |
+| C7 | Security basics | Done for what's listed under Security below | `docs/security/register.md` | – |
 | C9 | Words | Done | Guide and Library text corrected where it promised features the pages don't have | – |
 | C10 | Screen sizes | Done | 42 views in Wave 5 and 33 in Wave 6 at 1440, 1280 and 375: no sideways scroll or cut-off text | Light theme only, by design |
 | C11 | Data safety | Done | "opening saves nothing" and "keeps every other field" tests on each page | No migration; stored data keeps its shape |
-| C1, C8, C12 | First run, permissions, help | Not audited | – | Not touched by this wave |
+| C1 | First run | Gap | Home asks what you're trying to do and suggests a framework | You need an account before trying one. The website shows a demo first |
+| C8 | Permissions and notifications | N/A | The app asks for none and sends none | – |
+| C12 | Help and trust | Gap | hello@principlepitch.com on Account and in errors | No app version shown |
 
 ## Security: fixed in `fix-open-gaps`
 
@@ -55,13 +63,13 @@
 | S1 | Limits are per account, so floods from people who aren't signed in aren't stopped by the app | Medium | Cloudflare or the host's own limits in front |
 | S2 | Several AI requests sent at the same moment can pass the monthly allowance by a few | Low | Reserve the action before calling the provider |
 | S3 | The CSP allows inline styles, which the charts need. Scripts are strict | Low | Leave |
-| Q1 | Whole-app privacy, legal and security registers aren't written yet | – | Own task |
 | Q2 | Signed-in pages were checked with sample data, not with a real account on the live site | – | The owner signs in and looks around |
 
 ## Closed gaps
 
 | ID | Gap | Fixed by |
 |---|---|---|
+| Q1 | No whole-app privacy, legal and security registers | `docs/compliance/register.md`, `docs/security/register.md` |
 | G1 | A network failure said the document "may have been deleted" | Own message and Try again unless the server answered 404: `FramePlaceholder.jsx`, `reload` in `useFrameworkDoc.js`, all 73 framework pages |
 | G6 | Text stored in a number field showed as an empty box | "Saved as: 25k" in `NumberField.jsx` |
 | G7 | A coach number the app can't read ("$25,000", "60%") was saved as 0 or a made-up default. First listed as seven pages; it was sixteen | `coachNumber` / `coachText` on all sixteen; Equity also refuses a share class it doesn't know |

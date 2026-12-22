@@ -35,7 +35,7 @@ const PLANS = [
     name: "Team",
     price: "$39/user/mo",
     actions: 400,
-    blurb: "For sales, consulting, and leadership teams working together.",
+    blurb: "For teams who use the AI coach every day. Each person has their own account.",
   },
 ];
 

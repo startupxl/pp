@@ -1,6 +1,6 @@
 # Deploying Principle Pitch on Hostinger
 
-Repo: https://github.com/startupxl/principlepitch
+Repo: https://github.com/startupxl/pp
 
 This app is a single Express process that serves both the API (`/api/*`) and the built
 React frontend (everything else), which matches Hostinger's Node.js Web Apps model of
@@ -12,7 +12,7 @@ From the project root:
 
 ```bash
 git init                     # only if the repo isn't already initialized here
-git remote add origin https://github.com/startupxl/principlepitch.git
+git remote add origin https://github.com/startupxl/pp.git
 git add .
 git commit -m "Principle Pitch: full-stack app"
 git branch -M main
@@ -30,7 +30,7 @@ git push -u origin main
 ## 2. Hostinger hPanel setup (Node.js Web App)
 
 In hPanel → **Websites** → **Add Website** → **Node.js Apps** → **Import Git Repository**,
-authorize GitHub, and select `startupxl/principlepitch`.
+authorize GitHub, and select `startupxl/pp`.
 
 Hostinger will try to auto-detect the framework. Since this repo has both a frontend
 (`client/`) and a backend (`server/`) it may be detected as **"Other"** — that's fine, just
